@@ -36,6 +36,7 @@ The full history lives in markdown files that the apps never download:
 | App file | History file | Also in the app file |
 |---|---|---|
 | `src/index.src.html` (builds `index.html`) | `CHANGELOG-admin.md` | bump `CODE_BUILD`; add a one-line entry at the top of `HTML_CHANGELOG` (the "What's new" popup) and remove the oldest so it keeps **15** entries |
+| `results.html` | `CHANGELOG-results.md` (new line at the top of section 1) | bump `RES_BUILD` |
 | `student_portal.html` | `CHANGELOG-portal.md` (new `VERSION : vX.YY (date) -- ...` line at the top of the VERSION list) | bump `APP_VERSION` + the topbar / footer version strings |
 | other app files | their own changelog / version header | — |
 | student widget source (kept out of git) | `W<nn>_CHANGES.md` in the widget folder | — |
