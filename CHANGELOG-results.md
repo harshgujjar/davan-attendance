@@ -5,6 +5,7 @@ Newest entries go at the top of section 1 (short, 2-5 sentences). Moved out of r
 ## 1. Main list
 
 ```
+ r500 | 30-Nov-2026 IST | Topbar, footer and sidebar showed the old r445 / 31-Jul-2026 until the script ran: the text written in the HTML now matches RES_BUILD / RES_BUILD_DATE (resRenderVersionFooter still fills them). No data change.
  r499 | 30-Nov-2026 IST | Passed-out students (joining year in the register number + courseYears <= current academic year; courseYears / ayStartMonth in univ-ranks.json) are hidden on every tab through a view of the loaded data (RES_ALL_DOCS = view, RES_ALL_DOCS_FULL = real docs; edits and saves unchanged). One 👋 Show passed-out button (green when on) brings them back. University Rank: holders card always uses the full data, CGPA list has Current students / Passed out chip. Excellence and the student modal keep everyone (Excellence rule to decide later). Opens from a copy saved on the phone (IndexedDB, per login, cleared on logout) and refreshes in the background; old change notes moved here. Functions: resIsPassout, resPassView, resBuildView, resTogglePassout, resCacheRead/Save/Refresh, resUnivRenderChips.
  r280 | 15-Mar-2026 15:55 IST | Fix students tab showing wrong batch: refresh RES_DATA from full combined view when switching to Students tab
 

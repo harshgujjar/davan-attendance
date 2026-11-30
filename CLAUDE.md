@@ -41,6 +41,8 @@ The full history lives in markdown files that the apps never download:
 | other app files | their own changelog / version header | — |
 | student widget source (kept out of git) | `W<nn>_CHANGES.md` in the widget folder | — |
 
+**Every version bump also updates every place the version / date is SHOWN** (user, 30-Nov-2026: "always update footer version date etc"): topbar, footer, sidebar, settings / About text, the "Updated" date, manifest or json version fields - including the fallback text written in the HTML (e.g. results.html #topbar-version / #footer-version / #footer-updated / #res-sidebar-version, student_portal topbar + footer). grep the old number before committing; none may be left.
+
 Every change adds its entry **in the same commit**. An entry is **short** (2–5 sentences):
 1. What changed for the user, and why (the request / bug).
 2. Data touched (database paths) and the Firebase cost if it adds reads or writes.
