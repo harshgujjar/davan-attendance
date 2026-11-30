@@ -12,6 +12,7 @@ UPDATE 26-Nov: user cannot recover the keys -> Instagram move NOT done; instead 
 ## 🎓 University Rank tab - BUILT 30-Nov-2026 (results.html r497)
 Admin-only tab in results.html: all BCA/BBA/BCom students by CGPA (ties 1,2,2,3), anyone with a fail / absent in any loaded sem or on a backlog list left out; same chips, column sort, search, Excel.
 University rank holders = `univ-ranks.json` on main (one block per year, newest first, matched by URN). Next year: add a new year block from the university PDF (scanned - type it in). 2025-26: 6 ranks, all DI (BBA II, III, IV, V; B.Com V, IX).
+r498 (same day): results.html loads all batches in parallel (was one read at a time) + Excel libs deferred.
 Not checked live: whether the 2023 batch's May/June 2026 Sem VI file (with CGPA) is uploaded - if not, the holders card shows "result not in this selection".
 
 ## 🖥️ PC Doctor daily job (28-Nov-2026, staff v2044 / worker v31)
