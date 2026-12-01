@@ -263,7 +263,8 @@ function A-Events {
     PD-Db PUT ('lab/events/' + $h + '/e' + $e.t + $e.id) $e | Out-Null
     if ($e.k -eq 'bsod') { $c = PD-Cfg; $w = if ($e.code -and $c.bsod.($e.code)) { $c.bsod.($e.code).w } else { 'Blue screen' }
       PD-Alert ('bsod_' + $e.code) ("💙 $env:COMPUTERNAME blue screen $($e.code)") $w 'red' }
-    if ($e.k -in 'whea','ntfs') { PD-Alert $e.k ("🔴 $env:COMPUTERNAME: " + $e.txt) $e.msg 'red' }
+    # 1.86: a corrected WHEA error on a non-memory part (PCIe ...) is no alert - it only counts towards hw_bus (many in 7 days)
+    if ($e.k -eq 'ntfs' -or ($e.k -eq 'whea' -and $e.wk -ne 'bus')) { PD-Alert $e.k ("🔴 $env:COMPUTERNAME: " + $e.txt) $e.msg 'red' }
     if ($e.k -eq 'hang' -and $e.prog) { $S.hangs[$e.prog] = 1 + [int]$S.hangs[$e.prog] }
     if ($e.k -eq 'kp41' -or $e.k -eq 'unexpected') { A-FreezeMark $e }
   }
@@ -286,6 +287,9 @@ function A-Metrics {
     $list = @(); if ($ev) { $list = @($ev.PSObject.Properties | ForEach-Object { $_.Value }) }
     $S.ev7 = $list }
   $cnt = { param($k) @($list | Where-Object { $_.k -eq $k }).Count }
+  # 1.86: WHEA split by part - ev.whea = memory only (the RAM rule), ev.wheaFatal = not corrected, other part; ev.wheaBus = corrected, other part
+  # (events saved before 1.86 have no wk: classified from their id + text)
+  $wh = @{ mem = 0; fatal = 0; bus = 0 }; foreach ($x in @($list | Where-Object { $_.k -eq 'whea' })) { $wk = if ($x.wk) { [string]$x.wk } else { (PD-WheaKind ([int]$x.id) ([string]$x.msg)).k }; $wh[$wk]++ }
   # 1.65: service start failures in the 10 minutes after a crash restart (blue screen / switched off) are the crash's own after-effects, not a damaged Windows
   $crashT = @($list | Where-Object { $_.k -in 'bsod','kp41','unexpected' } | ForEach-Object { [double]$_.t })
   $scmN = @($list | Where-Object { $e = $_; $_.k -eq 'scm' -and -not (@($crashT | Where-Object { ([double]$e.t - $_) -ge 0 -and ([double]$e.t - $_) -le 600000 }).Count) }).Count
@@ -306,7 +310,7 @@ function A-Metrics {
   $tmax = ($perf | ForEach-Object { $_.tc } | Where-Object { $_ } | Measure-Object -Maximum).Maximum
   @{
     smart = @{ realloc = [int]($sm | Measure-Object realloc -Sum).Sum; pending = [int]($sm | Measure-Object pending -Sum).Sum; uncorr = [int]($sm | Measure-Object uncorr -Sum).Sum; crc = [int]($sm | Measure-Object crc -Maximum).Maximum; wear = [int]($sm | Measure-Object wear -Maximum).Maximum }
-    ev = @{ disk7 = @($list | Where-Object { $_.k -eq 'disk' -and $_.id -eq 7 }).Count; whea = (& $cnt 'whea'); scm = $scmN; apperr = (& $cnt 'apperr'); throttle = $(if ($tmax -ge 80) { & $cnt 'throttle' } else { 0 })
+    ev = @{ disk7 = @($list | Where-Object { $_.k -eq 'disk' -and $_.id -eq 7 }).Count; whea = $wh.mem; wheaFatal = $wh.fatal; wheaBus = $wh.bus; scm = $scmN; apperr = (& $cnt 'apperr'); throttle = $(if ($tmax -ge 80) { & $cnt 'throttle' } else { 0 })
             hangTop = [string]$hang.Name; hangTopN = [int]$hang.Count; kp41nob = @($list | Where-Object { $_.k -eq 'kp41' -and $_.nobsod }).Count; clockJump = @($list | Where-Object { $_.k -eq 'clock' -and $_.jump -lt -60 }).Count }
     mdiag = @{ fail = @($list | Where-Object { $_.k -eq 'mdiag' -and $_.id -in 1202,1102 }).Count }
     bsod = @{ n7 = $bs.Count; ram = $(if ([int]$bsk['ram'] -ge 2) { [int]$bsk['ram'] } else { 0 }); ram1 = $(if ([int]$bsk['ram'] -eq 1) { 1 } else { 0 }); windows = [int]$bsk['windows']; last = $(if ($bs.Count) { ($bs | Select-Object -Last 1).code } else { '' }) }

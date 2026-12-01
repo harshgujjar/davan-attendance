@@ -26,6 +26,12 @@ r501 (01-Dec-2026): BATCH row (Running / Passed out <year>, never mixed) replace
 OPEN: 🌟 Excellence tab rule for passed-out students - user: "we'll come back to this tab later" (now it keeps everyone).
 Not checked live: whether the 2023 batch's May/June 2026 Sem VI file (with CGPA) is uploaded - if not, the holders card shows "result not in this selection".
 
+## 🖥️ PC Doctor WHEA fix (01-Dec-2026, Agent 1.86 / Console 1.28)
+NUTANANEW (new desktop) showed 🔴 RAM error from one corrected PCIe WHEA event (28 Nov). Now ev.whea = memory only; ev.wheaFatal -> rule hw_fatal, ev.wheaBus -> rule hw_bus (5+ / 7 days).
+New rule ids are added to DB5 lab/cfg/rules by lab_cfg_seed.py (daily job / DB5 rules Action) - run "DB5 rules" if hw_bus / hw_fatal are missing.
+B8 (Windows LAB-1, hwid a56da38abe4ca323): registered 26 Nov 3:21 pm, agent NEVER ran (no ver/now/events). User to re-run setup as admin (thawed) and send a photo of any red step.
+Lab 2 B1-B4, B6, B10 offline = lab closed for theory exams (user, 01-Dec) - not a problem; B7 + B8 are on for exam work.
+
 ## 🖥️ PC Doctor daily job (28-Nov-2026, staff v2044 / worker v31)
 No timer any more (user: run only when I want). Button "▶ Run PC Doctor daily job now" on the PC Doctor page -> worker `?labdaily=1` -> davan-scraper lab-daily.yml.
 

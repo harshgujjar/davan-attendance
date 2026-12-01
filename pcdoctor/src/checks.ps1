@@ -117,6 +117,14 @@ $PD_EVENTS = @(
   @{ L = 'Microsoft-Windows-SmbClient/Connectivity'; P = $null; I = 30803,30804,30805,30806,30807,30808,30809,30810,30811,30812,30813,30814; k = 'smb'; icon = '📁'; txt = 'Shared folder / printer connection problem' },
   @{ L = 'Microsoft-Windows-Diagnostics-Performance/Operational'; P = $null; I = 100,101,102,103,104,105,106,107,108,109,110,200,201,202,203; k = 'perf'; icon = '🐢'; txt = 'Slow startup / shutdown' }
 )
+# 1.86 (user, 01-Dec-2026: NUTANANEW was called "RAM error" for ONE corrected "PCI Express Root Port" error): a WHEA event is a RAM error only
+# when the part is memory (or id 47 = corrected memory error). mem = memory, fatal = not corrected (id 18), bus = corrected, other part (PCIe ...)
+function PD-WheaKind([int]$Id, [string]$Msg) {
+  $comp = ''; if ($Msg -match 'Component:\s*([^\r\n]+)') { $comp = $Matches[1].Trim() }
+  if ($Id -eq 47 -or $comp -match 'Memory') { return @{ k = 'mem'; comp = $comp; txt = 'Memory error (WHEA)' + $(if ($comp) { ' - ' + $comp } else { '' }) } }
+  if ($Id -eq 18 -or $Msg -match 'fatal hardware error') { return @{ k = 'fatal'; comp = $comp; txt = 'Hardware error, not corrected (WHEA)' + $(if ($comp) { ' - ' + $comp } else { '' }) } }
+  @{ k = 'bus'; comp = $comp; txt = 'Corrected hardware error' + $(if ($comp) { ' - ' + $comp } else { '' }) + ' (not RAM)' }
+}
 function PD-ReadEvents([datetime]$Since, [int]$Max = 60) {
   $out = @()
   foreach ($d in $PD_EVENTS) {
@@ -137,6 +145,7 @@ function PD-ReadEvents([datetime]$Since, [int]$Max = 60) {
       if ($d.k -in 'hang','apperr') { try { $x.prog = [string]$e.Properties[0].Value } catch {} }
       if ($d.k -eq 'perf' -and $e.Id -eq 100) { try { $x.bootMs = [int64]$e.Properties[5].Value; $x.txt = 'Startup took ' + [math]::Round($x.bootMs / 1000) + ' s' } catch {} }
       if ($d.k -eq 'perf' -and $e.Id -in 101,102,103,106,109) { try { $x.prog = [string]$e.Properties[2].Value; $x.ms = [int64]$e.Properties[5].Value } catch {} }
+      if ($d.k -eq 'whea') { $wk = PD-WheaKind $e.Id ([string]$e.Message); $x.wk = $wk.k; $x.comp = $wk.comp; $x.txt = $wk.txt }
       if ($d.k -eq 'throttle') { try { $x.pct = [int]$e.Properties[2].Value } catch {} }
       if ($d.k -eq 'clock') { try { $old = [datetime]$e.Properties[1].Value; $new = [datetime]$e.Properties[0].Value; $x.jump = [int]($new - $old).TotalMinutes } catch {} }
       $out += $x
