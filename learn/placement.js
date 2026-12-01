@@ -168,7 +168,7 @@
       const pick = S.a.qod, short = q.o.every(o => o.length <= 12);
       qh = `<div class="k"><div class="row" style="justify-content:space-between"><span class="kick" style="color:#1A5C8A">🧠 QUESTION OF THE DAY</span><span class="pill" style="background:#cfe0ff">🏷 ${esc(q.tag || '')}</span></div>
         <div style="font-weight:700;font-size:17px;margin:10px 0">${esc(q.q)}</div>` +
-        (done && pick == null ? `<div class="mu">✅ Answered today · a new one tomorrow</div>` :
+        (done && pick == null ? qShow(q) :
         `<div class="${short ? 'g2' : ''}">` + q.o.map((o, i) => { const c = pick != null ? (i === q.a ? 'ok' : i === pick ? 'no' : '') : '';
           return short ? `<button class="tile ${c}" onclick="PLC.qod(${i})"><span class="kick">${'ABCD'[i]}</span><span class="bb" style="font-size:30px">${esc(o)}</span></button>` : `<button class="opt ${c}" onclick="PLC.qod(${i})">${esc(o)}</button>`; }).join('') + '</div>' +
         (pick != null ? `<div class="k pop" style="margin-bottom:0;background:${pick === q.a ? 'var(--gr)' : 'var(--ro)'}"><b>${pick === q.a ? '🎉 NAILED IT · +20 XP' : '😅 SO CLOSE · it’s ' + esc(q.o[q.a])}</b><div>${esc(q.e)}</div></div>` : '')) + '</div>';
@@ -315,9 +315,18 @@
         <div class="row"><button class="b dk" onclick="PLC.install()">📲 Install the widget</button><button class="b w" onclick="PLC.recheck()">✅ I answered - check again</button></div></div>
       <div class="k" style="background:var(--li)"><div class="kick" style="color:#5B3E96">✨ TODAY'S WORD (a taste)</div><div class="bb" style="font-size:30px;margin-top:4px">${esc(w.w.toUpperCase())}</div><div>${esc(w.m)} · <b>${esc(w.kn)}</b></div></div>`;
   }
+  // v16 (user, 01-Dec): tap the answered card to see the right answer + why (pick kept in this browser only - plc_qp)
+  function qShow(q) {
+    let mine = -1; try { const v = localStorage.getItem('plc_qp') || '', k = ist() + ':' + q.id + ':'; if (v.startsWith(k)) mine = +v.slice(k.length); } catch (e) {}
+    const on = !!S.qs, short = q.o.every(o => o.length <= 12), pk = mine >= 0 ? mine : q.a;
+    return `<div class="mu" style="cursor:pointer" onclick="PLC.qs()">✅ Answered today · a new one tomorrow<br><b style="color:#1A5C8A">${on ? '🙈 Hide the answer' : '👀 Tap to see the answer'}</b></div>` + (!on ? '' :
+      `<div class="${short ? 'g2' : ''}" style="margin-top:8px">` + q.o.map((o, i) => { const c = i === q.a ? 'ok' : i === pk ? 'no' : '';
+        return short ? `<button class="tile ${c}" onclick="PLC.qs()"><span class="kick">${'ABCD'[i]}</span><span class="bb" style="font-size:30px">${esc(o)}</span></button>` : `<button class="opt ${c}" onclick="PLC.qs()">${esc(o)}</button>`; }).join('') + '</div>' +
+      `<div class="k pop" style="margin-bottom:0;background:var(--gr)"><b>✅ ANSWER · ${esc(q.o[q.a].toUpperCase())}</b><div>${esc(q.e || '')}</div>${mine < 0 ? '' : `<div class="mu">${mine === q.a ? 'You got it right 🎉' : 'You picked ' + esc(q.o[mine])}</div>`}</div>`);
+  }
   function qod(i) {
     const q = today().q, p = P(); if (S.a.qod != null || p.qd === ist()) return;
-    S.a.qod = i; p.qd = ist(); stat(q, i); put('PATCH', 'stats/' + ist() + '/q/' + q.id, { n: inc, ['p' + i]: inc }); touch(i === q.a ? 20 : 5); log('qod', q.tr, 0, i === q.a ? 1 : 0, 1); draw();
+    S.a.qod = i; p.qd = ist(); try { localStorage.setItem('plc_qp', ist() + ':' + q.id + ':' + i); } catch (e) {} stat(q, i); put('PATCH', 'stats/' + ist() + '/q/' + q.id, { n: inc, ['p' + i]: inc }); touch(i === q.a ? 20 : 5); log('qod', q.tr, 0, i === q.a ? 1 : 0, 1); draw();
   }
   function speak() {
     const L = S.bank.speak, i = (S.a.i == null ? dayNo() : S.a.i) % L.length, s = L[i], r = S.a.res;
@@ -758,6 +767,7 @@
     draw();
   }
   window.PLC = {
+    qs: () => { S.qs = !S.qs; draw(); },
     open, go: (v, a) => { if (v === 'report') S.flags = undefined; go(v, a); if (v === 'report' && a && a.sel) showLog(a.sel); }, say, slow: t => { try { const u = new SpeechSynthesisUtterance(t); u.lang = 'en-IN'; u.rate = .6; speechSynthesis.speak(u); } catch (e) {} },
     start, pick, next, qod, mic, hide, edit, csv, mock, repRead, fbm, fbAi, fbReload: () => { S.fb = null; draw(); }, fbCopy: b => { try { if (window.dvCopyText) return window.dvCopyText(S.fbText || '', b); navigator.clipboard.writeText(S.fbText || ''); } catch (e) {} }, install: () => { if (S.o.onInstall) S.o.onInstall(); }, recheck: () => open(S.el, S.o), reload: () => { S.all = null; S.qs = null; draw(); },
     previewOf: id => { const p = S.all[id] || {}; if (!S.o.preview) S.back = S.o; S.v = 'home'; open(S.el, { id, name: p.n, cls: p.c, role: p.r, course: (String(p.c).toUpperCase().replace(/[.\s]/g, '').match(/BCA|BBA|BCOM/) || [''])[0], preview: true, sa: false, onHome: S.back && S.back.onHome }); },

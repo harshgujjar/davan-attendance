@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2045 · 01-Dec-2026 IST
+User: "Question of the day - when I click it, open it; I want to know the answer and how". learn/placement.js (v16): after answering, the 🧠 card says "👀 Tap to see the answer"; a tap shows the options with the right one, the explanation and what you picked (kept in this browser only, localStorage plc_qp). No new DB reads / writes. Pairs with portal v11.134, student test 1035, staff widget w375. placement.js `qShow`, `qod`, `PLC.qs`.
+
 ## v2044 · 28-Nov-2026 IST
 User: the PC Doctor daily job used up free GitHub Actions minutes and is not needed every night. PC Doctor page: new button "▶ Run PC Doctor daily job now" (staff app `pcdRunDaily`, worker v31 `?labdaily=1` starts davan-scraper lab-daily.yml); its nightly timer is removed. No database use; saves ~30 Actions min/month. Pairs with worker v31.
 
