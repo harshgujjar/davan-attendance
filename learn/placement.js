@@ -146,7 +146,7 @@
   // ── views ──
   function go(v, a) { S.v = v; S.a = a || {}; draw(); try { S.el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {} }
   function draw() {
-    const h = { home, track: trackV, lesson, quiz, speak, jp: jpV, cert, report, qbank, fb: fbV, rep: repV, gate: () => gate0() + (S.o.hist ? lockedList() : ''), mocks, hhome, hlog, hsol, hlevel, htips, hpick }[S.v] || (S.o.hist ? hhome : home);
+    const h = { home, qpast, track: trackV, lesson, quiz, speak, jp: jpV, cert, report, qbank, fb: fbV, rep: repV, gate: () => gate0() + (S.o.hist ? lockedList() : ''), mocks, hhome, hlog, hsol, hlevel, htips, hpick }[S.v] || (S.o.hist ? hhome : home);
     // v4 (user, 18-Oct): no big preview banner - a small 👀 ↩ chip (back to me) and 🏠 (the app's home) on the Placement home only
     const top = S.v !== 'home' || (!S.o.onHome && !S.o.preview) ? '' : '<div class="row" style="gap:6px;margin-bottom:6px">' +
       (S.o.onHome ? '<button class="b w" style="padding:6px 12px" title="Home" onclick="PLC.home()">🏠</button>' : '') +
@@ -171,7 +171,7 @@
         (done && pick == null ? qShow(q) :
         `<div class="${short ? 'g2' : ''}">` + q.o.map((o, i) => { const c = pick != null ? (i === q.a ? 'ok' : i === pick ? 'no' : '') : '';
           return short ? `<button class="tile ${c}" onclick="PLC.qod(${i})"><span class="kick">${'ABCD'[i]}</span><span class="bb" style="font-size:30px">${esc(o)}</span></button>` : `<button class="opt ${c}" onclick="PLC.qod(${i})">${esc(o)}</button>`; }).join('') + '</div>' +
-        (pick != null ? `<div class="k pop" style="margin-bottom:0;background:${pick === q.a ? 'var(--gr)' : 'var(--ro)'}"><b>${pick === q.a ? '🎉 NAILED IT · +20 XP' : '😅 SO CLOSE · it’s ' + esc(q.o[q.a])}</b><div>${esc(q.e)}</div></div>` : '')) + '</div>';
+        (pick != null ? `<div class="k pop" style="margin-bottom:0;background:${pick === q.a ? 'var(--gr)' : 'var(--ro)'}"><b>${pick === q.a ? '🎉 NAILED IT · +20 XP' : '😅 SO CLOSE · it’s ' + esc(q.o[q.a])}</b>${howH(q)}</div>` : '')) + (done || pick != null ? pastBtn() : '') + '</div>';
     }
     const tips = S.bank.tips, cats = [...new Set(tips.map(x => x.c))], ci = S.a.tc || tips[dayNo() % tips.length].c, tip = tips.filter(x => x.c === ci)[dayNo() % tips.filter(x => x.c === ci).length];
     if (S.act == null) { S.act = 0; get('stats/' + ist() + '/act', 'shallow=true').then(v => { S.act = v ? Object.keys(v).length : 0; if (S.v === 'home') draw(); }).catch(() => {}); }
@@ -315,6 +315,19 @@
         <div class="row"><button class="b dk" onclick="PLC.install()">📲 Install the widget</button><button class="b w" onclick="PLC.recheck()">✅ I answered - check again</button></div></div>
       <div class="k" style="background:var(--li)"><div class="kick" style="color:#5B3E96">✨ TODAY'S WORD (a taste)</div><div class="bb" style="font-size:30px;margin-top:4px">${esc(w.w.toUpperCase())}</div><div>${esc(w.m)} · <b>${esc(w.kn)}</b></div></div>`;
   }
+  // v17: step-by-step answer (bank "h") + 📅 past 14 days
+  const howH = q => (q.h && q.h.length ? q.h.map((x, i) => `<div>${q.h.length > 1 ? (i + 1) + '. ' : ''}${esc(x)}</div>`).join('') : `<div>${esc(q.e || '')}</div>`);
+  const pastBtn = () => `<button class="b w" style="width:100%;margin-top:10px" onclick="PLC.go('qpast')">📅 Past questions & answers</button>`;
+  function qpast() {
+    const ap = allApt(); if (!ap.length) return hdr('📅 PAST QUESTIONS');
+    let h = hdr('📅 PAST QUESTIONS') + '<div class="mu" style="margin-bottom:8px">The question of the day from the last 14 days, with the answer and how to get it. Tap a question to open it.</div>';
+    const op = S.a.op == null ? 1 : S.a.op;
+    for (let ago = 1; ago <= 14; ago++) { const q = ap[(((dayNo() - ago) * 7) % ap.length + ap.length) % ap.length], on = op === ago;
+      const dt = new Date(Date.now() - ago * 864e5).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' });
+      h += `<div class="k" style="cursor:pointer;${on ? 'background:var(--gr)' : ''}" onclick="PLC.go('qpast',{op:${on ? 0 : ago}})"><div class="row" style="justify-content:space-between"><span class="kick" style="color:#1A5C8A">${ago === 1 ? 'YESTERDAY · ' : ''}${esc(dt.toUpperCase())}</span><span class="pill" style="background:#cfe0ff">🏷 ${esc(q.tag || '')}</span></div><div style="font-weight:700;font-size:16px;margin:8px 0">${esc(q.q)}</div>` +
+        (on ? `<div class="bb" style="font-size:24px">✅ ${esc(q.o[q.a].toUpperCase())}</div>${howH(q)}` : '<div class="mu"><b style="color:#1A5C8A">👀 Tap to see the answer</b></div>') + '</div>'; }
+    return h;
+  }
   // v16 (user, 01-Dec): tap the answered card to see the right answer + why (pick kept in this browser only - plc_qp)
   function qShow(q) {
     let mine = -1; try { const v = localStorage.getItem('plc_qp') || '', k = ist() + ':' + q.id + ':'; if (v.startsWith(k)) mine = +v.slice(k.length); } catch (e) {}
@@ -322,7 +335,7 @@
     return `<div class="mu" style="cursor:pointer" onclick="PLC.qs()">✅ Answered today · a new one tomorrow<br><b style="color:#1A5C8A">${on ? '🙈 Hide the answer' : '👀 Tap to see the answer'}</b></div>` + (!on ? '' :
       `<div class="${short ? 'g2' : ''}" style="margin-top:8px">` + q.o.map((o, i) => { const c = i === q.a ? 'ok' : i === pk ? 'no' : '';
         return short ? `<button class="tile ${c}" onclick="PLC.qs()"><span class="kick">${'ABCD'[i]}</span><span class="bb" style="font-size:30px">${esc(o)}</span></button>` : `<button class="opt ${c}" onclick="PLC.qs()">${esc(o)}</button>`; }).join('') + '</div>' +
-      `<div class="k pop" style="margin-bottom:0;background:var(--gr)"><b>✅ ANSWER · ${esc(q.o[q.a].toUpperCase())}</b><div>${esc(q.e || '')}</div>${mine < 0 ? '' : `<div class="mu">${mine === q.a ? 'You got it right 🎉' : 'You picked ' + esc(q.o[mine])}</div>`}</div>`);
+      `<div class="k pop" style="margin-bottom:0;background:var(--gr)"><b>✅ ANSWER · ${esc(q.o[q.a].toUpperCase())}</b>${howH(q)}${mine < 0 ? '' : `<div class="mu">${mine === q.a ? 'You got it right 🎉' : 'You picked ' + esc(q.o[mine])}</div>`}</div>`);
   }
   function qod(i) {
     const q = today().q, p = P(); if (S.a.qod != null || p.qd === ist()) return;

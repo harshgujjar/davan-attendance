@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2046 · 01-Dec-2026 IST
+User: the explanation was only one line, and wanted earlier days' questions. learn/bank.json: every aptitude question (174) got step-by-step "h" lines; placement.js (v17) shows them after answering / on 👀 Tap to see the answer, and a new "📅 Past questions & answers" page lists the last 14 days' questions with answer + steps (computed from the date, no DB reads). Pairs with portal v11.135, student test 1036, staff widget w376. placement.js `howH`, `pastBtn`, `qpast`.
+
 ## v2045 · 01-Dec-2026 IST
 User: "Question of the day - when I click it, open it; I want to know the answer and how". learn/placement.js (v16): after answering, the 🧠 card says "👀 Tap to see the answer"; a tap shows the options with the right one, the explanation and what you picked (kept in this browser only, localStorage plc_qp). No new DB reads / writes. Pairs with portal v11.134, student test 1035, staff widget w375. placement.js `qShow`, `qod`, `PLC.qs`.
 
