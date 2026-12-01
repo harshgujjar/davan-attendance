@@ -18,12 +18,22 @@ if (Get-Service DFServ -ErrorAction SilentlyContinue) { Say 'Deep Freeze found -
 New-Item -ItemType Directory -Force $Root, "$Root\bin", "$Root\setup", "$Root\state", "$Root\req", "$Root\log", "$Root\dl", "$Root\out", "$Root\good" | Out-Null
 # files: newest from GitHub, SHA-256 checked against lab-version.json (offline: the src folder next to the installer)
 Step 2 'Downloading PC Doctor' 'about 10-30 s'
-$v = $null; try { $v = Invoke-RestMethod ($Raw + 'lab-version.json?t=' + [DateTime]::UtcNow.Ticks) -TimeoutSec 40 } catch {}
+# 01-Dec-2026 (user, B8: setup hung at "Getting the newest installer" - that PC could not reach raw.githubusercontent.com): every download tries
+# GitHub raw, then our worker, then GitHub's API (the loader's same 3 roads), each with a time limit
+function I-Get([string]$path, [string]$out = '', [int]$sec = 40) {
+  $pq = $path -replace '\?.*$', ''
+  foreach ($u in @(($Raw + $path), ('https://davan-release.harshgujjar.workers.dev/lab/raw?p=' + [uri]::EscapeDataString($pq) + '&t=' + [DateTime]::UtcNow.Ticks), ('https://api.github.com/repos/harshgujjar/davan-attendance/contents/pcdoctor/' + $pq + '?ref=main'))) {
+    try { $h = @{ 'User-Agent' = 'DavanPCDoctor'; 'Cache-Control' = 'no-cache' }; if ($u -like '*api.github.com*') { $h.Accept = 'application/vnd.github.raw' }
+      if ($out) { Invoke-WebRequest -UseBasicParsing -Uri $u -Headers $h -OutFile $out -TimeoutSec $sec; return $true }
+      $r = Invoke-RestMethod -Uri $u -Headers $h -TimeoutSec $sec; if ($r -is [string]) { $r = $r | ConvertFrom-Json }; return $r }
+    catch { Say ('(' + ([uri]$u).Host + ' did not answer - trying the next way)') DarkGray } }
+  $null }
+$v = $null; try { $v = I-Get ('lab-version.json?t=' + [DateTime]::UtcNow.Ticks) '' 30 } catch {}
 if ($v) {
   $fl = @($v.files.PSObject.Properties); $fi = 0
   Say ('version ' + $v.agent.ver + ' (build ' + $v.agent.build + ', ' + $v.agent.ist + ')')
   foreach ($f in $fl) { $o = "$Root\setup\" + $f.Name; $fi++; Say ("  ($fi/" + $fl.Count + ') ' + $f.Name)
-    Invoke-WebRequest -UseBasicParsing ($Raw + 'src/' + $f.Name + '?v=' + $f.Value) -OutFile $o -TimeoutSec 120
+    if (!(I-Get ('src/' + $f.Name + '?v=' + $f.Value) $o 120)) { Say "Could not download $($f.Name) - check the internet and run again" Red; exit 1 }
     if ((Get-FileHash -Algorithm SHA256 $o).Hash.ToLower() -ne $f.Value) { Say "REFUSED $($f.Name) - its SHA-256 does not match" Red; exit 1 } }
   @{ ver = $v.agent.ver; build = $v.agent.build; at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); prev = 0 } | ConvertTo-Json | Set-Content "$Root\state\running.json" -Encoding UTF8
 } elseif ($Here -and (Test-Path "$Here\src\agent.ps1")) {
