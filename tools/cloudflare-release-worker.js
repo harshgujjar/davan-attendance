@@ -21,6 +21,7 @@
  *    davan_pub/sa_push (staff app -> ☁️ Cloud alerts -> "This laptop"). Cloud jobs must send {repo, run} = their own running GitHub run,
  *    which is checked with GH_TOKEN, so nobody else can post job alerts. 9:30 pm IST (cron 0,15 16 = 9:30 usage + 9:45 backup release):
  *    DB2 usage of the day as one alert; events older than 30 days are deleted. A timer that cannot start a job sends a red alert.
+ *  - v32 (01-Dec-2026): POST /lab/diag - the PCDoctor-Check.bat report (text + screenshot) straight to DB5 lab/diag/<hwid> (B8 cannot reach GitHub).
  *  - v28 (07-Nov-2026): secret printPw (the office printer login, Console Settings) + POST /lab/pcsecret so PC Doctor PCs fill it in by themselves.
  *  - v27 (07-Nov-2026): PC Doctor pushes carry the exact place (🩺 Fixes of that PC / the PC page) - a tap on the push opens it; kind cm<id> = an approved command finished.
  *  - v26 (07-Nov-2026): 🩺 PC Doctor Fixes - pushes of kind fx<id> / pb<id> (a fix done / a problem reported) go to the 🔔 switch lab_fix, never held back by
@@ -808,6 +809,20 @@ async function labCmd(env, b) {
     ids.push({ h, id, pc: String(nm) }); }
   return { ok: true, ids };
 }
+// v32 (user, 01-Dec-2026: B8 cannot reach GitHub / maybe Firebase - "collect all information, even a picture, and send it straight to the server"):
+// POST /lab/diag {hwid, key (the PC's id.json - checked like /lab/pc), name, text, img (JPEG base64, optional)} -> DB5 lab/diag/<hwid>/d<time>.
+// A PC with no id.json goes to lab/diag/x_<NAME> (marked unverified). Text max 80k chars, picture max 900k chars; only the newest 5 per PC are kept.
+async function labDiag(env, b) {
+  const name = clip(String(b.name || '').toUpperCase().replace(/[^A-Z0-9-]/g, ''), 20) || 'UNKNOWN', now = Date.now();
+  let hwid = String(b.hwid || '').replace(/[^a-f0-9]/g, '').slice(0, 16), ok = false;
+  if (hwid && b.key) { const k = await db5(env, 'GET', 'lab/pckey/' + hwid); ok = !!(k && k.h === await sha256(String(b.key))); }
+  const node = ok ? hwid : 'x_' + name;
+  const img = /^[A-Za-z0-9+\/=]+$/.test(String(b.img || '')) ? String(b.img).slice(0, 900000) : '';
+  await db5(env, 'PUT', 'lab/diag/' + node + '/d' + now, { t: now, name, verified: ok, text: String(b.text || '').slice(0, 80000), img: img || null });
+  const all = (await db5(env, 'GET', 'lab/diag/' + node, undefined, 'shallow=true')) || {};
+  const old = Object.keys(all).sort().slice(0, -5); if (old.length) { const pt = {}; old.forEach(k => pt[k] = null); await db5(env, 'PATCH', 'lab/diag/' + node, pt); }
+  return { ok: true, node, verified: ok, img: !!img };
+}
 async function labCmdRes(env, b) {
   if (!(await labSaAuth(env, b))) return { ok: false, msg: 'Only the Super Admin laptop can read the answers.' };
   const out = []; for (const x of (Array.isArray(b.ids) ? b.ids : []).slice(0, 40)) { const h = labHw([x.h])[0], id = String(x.id || '').replace(/[^a-z0-9]/gi, '').slice(0, 24); if (!h || !id) continue;
@@ -1072,7 +1087,7 @@ export default {
     }
     if (request.method === 'POST' && u.pathname.startsWith('/lab/')) {   // v18: 🖥️ PC Doctor (DB5)
       let b = {}; try { b = JSON.parse(await request.text()); } catch (e) {}
-      const fn = { '/lab/tok': labTok, '/lab/pc': labPc, '/lab/alert': labAlert, '/lab/ai': labAi, '/lab/cmd': labCmd, '/lab/cmdres': labCmdRes, '/lab/purge': labPurge, '/lab/mesh': labMesh, '/lab/secret': labSecret, '/lab/pcsecret': labPcSecret, '/lab/setpw': labSetPw }[u.pathname];
+      const fn = { '/lab/tok': labTok, '/lab/pc': labPc, '/lab/alert': labAlert, '/lab/ai': labAi, '/lab/cmd': labCmd, '/lab/cmdres': labCmdRes, '/lab/purge': labPurge, '/lab/mesh': labMesh, '/lab/secret': labSecret, '/lab/pcsecret': labPcSecret, '/lab/setpw': labSetPw, '/lab/diag': labDiag }[u.pathname];
       let r; try { r = fn ? await fn(env, b) : { ok: false, msg: 'unknown /lab route' }; } catch (e) { r = { ok: false, msg: String(e.message || e) }; }
       return new Response(JSON.stringify(r), { headers: CORS });
     }
