@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2048 · 01-Dec-2026 IST
+User: "explanation is still one line" - phones and browsers kept the question bank downloaded earlier that day. New tiny file learn/bank-v.txt (= bank.json "v", now 3): placement.js (v18) fetches the bank again when it is newer; widgets check it every ~2 h (GitHub only, no DB reads). Raise both numbers with every bank change. Pairs with portal v11.136, student test 1037, staff widget w377. placement.js `loadBank`, widgets Placement.sync.
+
 ## v2047 · 01-Dec-2026 IST
 User: "how can I know it's on or off" - the Widget updates buttons showed the chosen one only as green text on yellow. Now the active button is fully green with ✅ (the On/Off rule), also the selected filter on the widget report (wurList), Student help (shpList) and Student questions (sqOpenQ) pages. No data change. `gswRelShow`.
 

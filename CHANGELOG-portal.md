@@ -39,6 +39,7 @@ VERSION BUMP CHECKLIST : APP_VERSION/BUILD_DATE (~line 6447) are the source of
   text shows through. At each version bump, update APP_VERSION/BUILD_DATE AND
   grep for the old version string in these HTML fallback spans so they never
   silently drift out of sync (this drifted for months before being caught).
+VERSION : v11.136 (01-Dec-2026) -- Placement fetches a newer question bank the same day (learn/bank-v.txt); placement.js?v=18. Pairs with staff app v2048, student test 1037.
 VERSION : v11.135 (01-Dec-2026) -- Placement Question of the day: answer step by step + 📅 Past questions & answers (last 14 days); learn/placement.js?v=17. Pairs with staff app v2046, student test 1036.
 VERSION : v11.134 (01-Dec-2026) -- Placement Question of the day: after answering, tap the card to see the right answer and why (learn/placement.js?v=16, qShow). No new DB reads. Pairs with staff app v2045, student test 1035.
 VERSION : v11.133 (18-Nov-2026) -- User: 71 students were on "Meet the Director" and cannot come. The widget card now shows a clear step-by-step install guide (English + Kannada: download, allow unknown apps, Play Protect "Install anyway") and "Meet the Director" appears only after the student really tried and it failed (tapped can't, install error, cancelled or 3 downloads); waiting 5 days alone no longer sends them. Others see "Still not working? tap 🆘 Help". Data: same DB2 davan_pub/wupd reads, no extra cost. Pairs with staff app v2040. Functions: wuDirCheck, wuShow (guide, helpHint).

@@ -41,10 +41,12 @@
   async function loadBank() {
     if (S.bank) return;
     const ck = 'plc_bank_v' + VER;
-    try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && c.day === ist()) S.bank = c.b; } catch (e) {}
+    const base0 = ((document.querySelector('script[src*="learn/placement.js"]') || {}).src || '').replace(/placement\.js.*$/, '');
+    const BANK_MIN = await fetch(base0 + 'bank-v.txt?t=' + Math.floor(Date.now() / 6e5)).then(r => r.ok ? r.text() : '0').then(t => +t || 0).catch(() => 0);   // v18: learn/bank-v.txt > cached bank v = fetch again
+    try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && c.day === ist() && +(c.b || {}).v >= BANK_MIN) S.bank = c.b; } catch (e) {}   // v18: a newer bank (learn/bank.json v) is fetched again the same day
     if (!S.bank) {
       const base = (document.querySelector('script[src*="learn/placement.js"]') || {}).src || '';
-      const r = await fetch(base.replace(/placement\.js.*$/, 'bank.json') + '?d=' + ist());
+      const r = await fetch(base.replace(/placement\.js.*$/, 'bank.json') + '?d=' + ist() + '.' + BANK_MIN);
       S.bank = await r.json();
       try { localStorage.setItem(ck, JSON.stringify({ day: ist(), b: S.bank })); } catch (e) {}
     }
