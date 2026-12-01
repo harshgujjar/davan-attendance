@@ -15,6 +15,7 @@ University rank holders = `univ-ranks.json` on main (one block per year, newest 
 r498 (same day): results.html loads all batches in parallel (was one read at a time) + Excel libs deferred.
 r499 (same day): PASSED-OUT students hidden on every tab (joining year in URN + courseYears <= academic year; courseYears / ayStartMonth in univ-ranks.json, July turnover - nothing to do yearly). 👋 Show passed-out button brings them back. RES_ALL_DOCS = view (Proxy, writes go to the real doc), RES_ALL_DOCS_FULL = everyone (University Rank card, Excellence, student modal). University Rank list: Current / Passed out chip. Opens from an IndexedDB copy (per uid, cleared on logout) + background refresh. Changelog moved to CHANGELOG-results.md.
 r500: results.html version text in the HTML (topbar/footer/sidebar) now matches RES_BUILD; CLAUDE.md rule: every bump updates every shown version/date.
+r506: phone top bar - version visible, ← arrow only, 'Admin' once.
 r505: section = the student's BATCH section from the attendance list (any sem) + remembered in app_data/res_sections; toppers per real class (9 attendance classes). 2023 batch sections were never captured (they left the list before r505) → shown as one group.
 r503: own Results app icon. r504: Highest/Hardest subject skip Hindi/Sanskrit/Urdu + subjects < 10 students (results-config.json statsSkipLanguages / statsMinStudents); college labels on Dashboard.
 r502: ticker text scrolls inside its own box (resStripMarquee), not under the badge.
