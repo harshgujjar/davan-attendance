@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2047 · 01-Dec-2026 IST
+User: "how can I know it's on or off" - the Widget updates buttons showed the chosen one only as green text on yellow. Now the active button is fully green with ✅ (the On/Off rule), also the selected filter on the widget report (wurList), Student help (shpList) and Student questions (sqOpenQ) pages. No data change. `gswRelShow`.
+
 ## v2046 · 01-Dec-2026 IST
 User: the explanation was only one line, and wanted earlier days' questions. learn/bank.json: every aptitude question (174) got step-by-step "h" lines; placement.js (v17) shows them after answering / on 👀 Tap to see the answer, and a new "📅 Past questions & answers" page lists the last 14 days' questions with answer + steps (computed from the date, no DB reads). Pairs with portal v11.135, student test 1036, staff widget w376. placement.js `howH`, `pastBtn`, `qpast`.
 
