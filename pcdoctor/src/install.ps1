@@ -20,13 +20,15 @@ New-Item -ItemType Directory -Force $Root, "$Root\bin", "$Root\setup", "$Root\st
 Step 2 'Downloading PC Doctor' 'about 10-30 s'
 # 01-Dec-2026 (user, B8: setup hung at "Getting the newest installer" - that PC could not reach raw.githubusercontent.com): every download tries
 # GitHub raw, then our worker, then GitHub's API (the loader's same 3 roads), each with a time limit
+$script:deadHosts = @()
 function I-Get([string]$path, [string]$out = '', [int]$sec = 40) {
   $pq = $path -replace '\?.*$', ''
   foreach ($u in @(($Raw + $path), ('https://davan-release.harshgujjar.workers.dev/lab/raw?p=' + [uri]::EscapeDataString($pq) + '&t=' + [DateTime]::UtcNow.Ticks), ('https://api.github.com/repos/harshgujjar/davan-attendance/contents/pcdoctor/' + $pq + '?ref=main'))) {
+    $hn = ([uri]$u).Host; if ($script:deadHosts -contains $hn) { continue }   # a road that did not answer once is skipped for the other files
     try { $h = @{ 'User-Agent' = 'DavanPCDoctor'; 'Cache-Control' = 'no-cache' }; if ($u -like '*api.github.com*') { $h.Accept = 'application/vnd.github.raw' }
       if ($out) { Invoke-WebRequest -UseBasicParsing -Uri $u -Headers $h -OutFile $out -TimeoutSec $sec; return $true }
       $r = Invoke-RestMethod -Uri $u -Headers $h -TimeoutSec $sec; if ($r -is [string]) { $r = $r | ConvertFrom-Json }; return $r }
-    catch { Say ('(' + ([uri]$u).Host + ' did not answer - trying the next way)') DarkGray } }
+    catch { $script:deadHosts += $hn; Say ('(' + $hn + ' did not answer - trying the next way)') DarkGray } }
   $null }
 $v = $null; try { $v = I-Get ('lab-version.json?t=' + [DateTime]::UtcNow.Ticks) '' 30 } catch {}
 if ($v) {
