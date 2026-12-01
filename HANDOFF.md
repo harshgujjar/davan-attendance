@@ -3,6 +3,8 @@
 Last updated: 14-Nov-2026. Old detail (history, done items, numbers): `HANDOFF-old.md` - grep it only when a task needs it.
 Keep THIS file short: replace old lines, do not append history (history goes in the changelogs / commit messages).
 
+**01-Dec-2026: "Widget release FAILED" alerts every half hour = the 27-Nov hand release had committed git stash clash markers into release-state.json + davan-widget-version.json (invalid JSON). Fixed (kept the 10:17 values). After any hand release, check the jsons parse: `python3 -m json.tool <file>`.**
+
 ## 💸 GitHub Actions minutes ran out (26-Nov-2026) - IN PROGRESS
 **RULE until 30-Nov-2026 (resets 1-Dec-2026, user 27-Nov): the 2000 free min are OVER. Every Action in the PRIVATE davan-scraper (DB2 peek, DB5 book/peek, jobs) FAILS in ~2 s with "2000 min is over" - that is expected: do NOT debug it, retry it or ask the user about it; say once "Actions minutes over till 1 Dec" and work without it (no DB2 / DB5 reads). Public davan-attendance Actions still run (release-widgets rerun worked 27-Nov). If a release workflow fails the same way, release by hand like the workflow does (copy -next APK to the public APK, bump the public json: display +1, names, times, releasedAt; update release-state.json). From 1-Dec Actions work again - then remove this rule.**
 Free 2,000 min/month used up (resets 1 Dec). Private davan-scraper is the user; public davan-attendance minutes are free. Top users: Instagram posts ~440, PUC scrape ~300, Scrape ~240.
