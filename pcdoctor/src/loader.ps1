@@ -64,7 +64,7 @@ function L-Fetch([switch]$Manual) {
 }
 function L-Start {
   $a = "$Bin\agent.ps1"; if (!(Test-Path $a)) { return $null }
-  Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$a`"" -WindowStyle Hidden -PassThru
+  Start-Process "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$a`"" -WindowStyle Hidden -PassThru
 }
 function L-Rollback($why) {
   $run = L-Json "$Root\state\running.json"; $bad = @(L-Json "$Root\state\bad.json") + @($run.build) | Where-Object { $_ }

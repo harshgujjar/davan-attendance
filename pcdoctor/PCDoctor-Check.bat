@@ -1,6 +1,7 @@
 @echo off
 rem Davan PC Doctor - full check of this PC (read-only: changes nothing, deletes nothing). Double-click, say Yes to the admin question.
 rem Sends the report + a screenshot straight to the PC Doctor server (DB5 lab/diag) and saves a copy next to this file and on the Desktop.
+set "PATH=%SystemRoot%\System32\WindowsPowerShell\v1.0;%SystemRoot%\System32;%SystemRoot%;%PATH%"
 net session >nul 2>&1 || (powershell -NoProfile -Command "Start-Process -Verb RunAs -FilePath '%~f0'" & exit /b)
 title PC Doctor check - %COMPUTERNAME%
 echo.

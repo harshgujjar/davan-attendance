@@ -40,7 +40,7 @@ function PD-RunUsbFix([string]$drive, [switch]$Asked) {
   foreach ($s in @($m.scripts)) {
     $f = Join-Path $dir $s.file
     if (!(Test-Path $f) -or (PD-Sha256File $f) -ne $s.sha256) { $done += @{ file = $s.file; ok = $false; txt = 'refused - file changed or missing' }; continue }
-    try { $o = & powershell -NoProfile -ExecutionPolicy Bypass -File $f 2>&1 | Out-String; $done += @{ file = $s.file; label = $s.label; ok = ($LASTEXITCODE -eq 0); txt = $o.Substring(0, [math]::Min(2000, $o.Length)) } }
+    try { $o = & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $f 2>&1 | Out-String; $done += @{ file = $s.file; label = $s.label; ok = ($LASTEXITCODE -eq 0); txt = $o.Substring(0, [math]::Min(2000, $o.Length)) } }
     catch { $done += @{ file = $s.file; ok = $false; txt = $_.Exception.Message } }
   }
   foreach ($x in @($m.drivers)) { $p = Join-Path $dir $x; Get-ChildItem $p -Recurse -Filter *.inf -ErrorAction SilentlyContinue | ForEach-Object { $o = pnputil /add-driver $_.FullName /install 2>&1 | Out-String; $done += @{ file = $_.Name; ok = $true; txt = 'driver: ' + ($o -split "`n" | Select-Object -Last 3) -join ' ' } } }

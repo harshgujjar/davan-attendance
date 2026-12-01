@@ -124,7 +124,7 @@ Remove-Item `$PSCommandPath -Force
 "@
   $f = Join-Path $env:windir 'Temp\DavanPCDoctor-uninstall.ps1'
   [IO.File]::WriteAllText($f, $us, (New-Object Text.UTF8Encoding($true)))
-  $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$f`""
+  $act = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$f`""
   Register-ScheduledTask -TaskName 'Davan PC Doctor Uninstall' -Action $act -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
   Start-ScheduledTask -TaskName 'Davan PC Doctor Uninstall'
 }

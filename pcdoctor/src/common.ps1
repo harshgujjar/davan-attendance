@@ -194,7 +194,7 @@ function PD-TrayLauncher {
     'If WScript.Arguments.Count > 0 Then',
     '  If WScript.Arguments(0) = "/show" Then x = " -show"',
     'End If',
-    ('CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File ""' + $tp + '""" & x, 0, False')) -join "`r`n")   # 1.28: own brackets - the comma bound tighter than + and put the path on its own line
+    ('CreateObject("WScript.Shell").Run "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File ""' + $tp + '""" & x, 0, False')) -join "`r`n")   # 1.28: own brackets - the comma bound tighter than + and put the path on its own line
   try { if (!(Test-Path $v) -or (Get-Content $v -Raw -ErrorAction Stop).Trim() -ne $body) { [IO.File]::WriteAllText($v, $body, [Text.Encoding]::ASCII) } } catch {}
   $run = 'wscript.exe "' + $v + '"'; $k = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
   try { if ((Get-ItemProperty $k -Name DavanPCDoctor -ErrorAction SilentlyContinue).DavanPCDoctor -ne $run) { Set-ItemProperty $k 'DavanPCDoctor' $run } } catch {}

@@ -20,13 +20,15 @@ New-Item -ItemType Directory -Force $Root, "$Root\bin", "$Root\setup", "$Root\st
 Step 2 'Downloading PC Doctor' 'about 10-30 s'
 # 01-Dec-2026 (user, B8: setup hung at "Getting the newest installer" - that PC could not reach raw.githubusercontent.com): every download tries
 # GitHub raw, then our worker, then GitHub's API (the loader's same 3 roads), each with a time limit
+$script:deadHosts = @()
 function I-Get([string]$path, [string]$out = '', [int]$sec = 40) {
   $pq = $path -replace '\?.*$', ''
   foreach ($u in @(($Raw + $path), ('https://davan-release.harshgujjar.workers.dev/lab/raw?p=' + [uri]::EscapeDataString($pq) + '&t=' + [DateTime]::UtcNow.Ticks), ('https://api.github.com/repos/harshgujjar/davan-attendance/contents/pcdoctor/' + $pq + '?ref=main'))) {
+    $hn = ([uri]$u).Host; if ($script:deadHosts -contains $hn) { continue }   # a road that did not answer once is skipped for the other files
     try { $h = @{ 'User-Agent' = 'DavanPCDoctor'; 'Cache-Control' = 'no-cache' }; if ($u -like '*api.github.com*') { $h.Accept = 'application/vnd.github.raw' }
       if ($out) { Invoke-WebRequest -UseBasicParsing -Uri $u -Headers $h -OutFile $out -TimeoutSec $sec; return $true }
       $r = Invoke-RestMethod -Uri $u -Headers $h -TimeoutSec $sec; if ($r -is [string]) { $r = $r | ConvertFrom-Json }; return $r }
-    catch { Say ('(' + ([uri]$u).Host + ' did not answer - trying the next way)') DarkGray } }
+    catch { $script:deadHosts += $hn; Say ('(' + $hn + ' did not answer - trying the next way)') DarkGray } }
   $null }
 $v = $null; try { $v = I-Get ('lab-version.json?t=' + [DateTime]::UtcNow.Ticks) '' 30 } catch {}
 if ($v) {
@@ -66,6 +68,11 @@ if (Test-Path "$Root\id.json") { icacls "$Root\id.json" /inheritance:r /grant:r 
 if ($r -and $r.known -and $r.name -and $r.name -ne $env:COMPUTERNAME -and $r.name -match '^[A-Z0-9-]{1,15}$') { try { Rename-Computer -NewName $r.name -Force; Say ("Windows will be named " + $r.name + ' after the restart') Green } catch {} }
 # service (Safe Mode too): a tiny service built HERE from C# source (no downloaded .exe) that keeps loader.ps1 running
 Step 4 'Building the PC Doctor service (also runs in Safe Mode)' 'about 10 s'
+# 01-Dec-2026 (user, B8 / LAB-1: the agent NEVER ran - Windows' PATH had lost the PowerShell folder, so the service and the boot task could not
+# start "powershell.exe"): everything now starts PowerShell by its full path, and the Windows default PATH entry is put back
+$psDir = "$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+try { $mp = [Environment]::GetEnvironmentVariable('Path', 'Machine'); if (($mp -split ';' | ForEach-Object { $_.TrimEnd('\') }) -notcontains $psDir -and ($mp -split ';') -notcontains '%SystemRoot%\System32\WindowsPowerShell\v1.0') {
+    [Environment]::SetEnvironmentVariable('Path', ($mp.TrimEnd(';') + ';' + $psDir), 'Machine'); Say 'Windows PATH was missing the PowerShell folder - put back (Windows default)' Yellow } } catch {}
 # a re-run must not leave the OLD copies running (they hold their locks, so the new loader / tray would quit at once): stop them first
 foreach ($pp in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'DavanPCDoctor\\(loader|bin\\agent|bin\\tray)\.ps1' -and $_.ProcessId -ne $PID })) {
   try { Invoke-CimMethod -InputObject $pp -MethodName Terminate | Out-Null } catch {} }
@@ -77,7 +84,7 @@ public class PCDoctorSvc : ServiceBase {
   public PCDoctorSvc() { ServiceName = "PCDoctorSvc"; CanStop = true; CanShutdown = true; }
   protected override void OnStart(string[] a) { new Thread(Loop) { IsBackground = true }.Start(); }
   void Loop() { while (!stop) { try { if (p == null || p.HasExited) {
-    var i = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\DavanPCDoctor\\loader.ps1\"");
+    var i = new ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\DavanPCDoctor\\loader.ps1\"");
     i.CreateNoWindow = true; i.UseShellExecute = false; p = Process.Start(i); } } catch { } Thread.Sleep(30000); } }
   protected override void OnStop() { stop = true; try { if (p != null && !p.HasExited) p.Kill(); } catch { } }
   protected override void OnShutdown() { OnStop(); }
@@ -93,7 +100,7 @@ sc.exe failure PCDoctorSvc reset= 86400 actions= restart/30000/restart/60000/res
 foreach ($m in 'Minimal','Network') { New-Item "HKLM:\SYSTEM\CurrentControlSet\Control\SafeBoot\$m\PCDoctorSvc" -Force | Out-Null; Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\SafeBoot\$m\PCDoctorSvc" '(default)' 'Service' }
 # boot task (SYSTEM, before login) - a second way in; the loader's lock keeps one copy running
 Step 5 'Boot task (starts PC Doctor before anyone logs in)' 'a second'
-$act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Root\loader.ps1`""
+$act = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Root\loader.ps1`""
 $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 99 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -Priority 7
 Register-ScheduledTask -TaskName 'Davan PC Doctor' -Action $act -Trigger (New-ScheduledTaskTrigger -AtStartup) -Settings $set -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
 # tray app for every user
