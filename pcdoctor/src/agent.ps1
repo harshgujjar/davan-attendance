@@ -329,6 +329,22 @@ function A-WallLogo($wc, $st) {
       Get-ChildItem $d -Filter 'logo.*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
       Copy-Item $bi (Join-Path $d 'logo.jpg') -Force; $st.logoVer = ''; $cur = Get-Item (Join-Path $d 'logo.jpg') } }
   $cur }
+# 1.98 (user, 02-Dec-2026: NUTANANEW = Windows 11 25H2 showed the logo full screen, not centred): Windows 11 ignores "Center" for a locked
+# background, so PC Doctor makes the picture itself - black, the PC's screen size, the picture at its real size in the middle (smaller only if it is
+# bigger than the screen) - the same look on Windows 10 and 11, nothing left for Windows to stretch
+function A-WallCompose([string]$src) {
+  try { $w = 0; $h = 0; foreach ($v in @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue)) { if ([int]$v.CurrentHorizontalResolution -gt $w) { $w = [int]$v.CurrentHorizontalResolution; $h = [int]$v.CurrentVerticalResolution } }
+    if ($w -lt 640 -or $h -lt 480) { $w = 1920; $h = 1080 }
+    $fi = Get-Item $src; $tag = ('{0}x{1}-{2}-{3}' -f $w, $h, $fi.Length, $fi.LastWriteTimeUtc.Ticks); $out = Join-Path (A-WallDir) ("desk-$tag.png")
+    if (Test-Path $out) { return $out }
+    Add-Type -AssemblyName System.Drawing
+    $img = [Drawing.Image]::FromFile($src); $bmp = New-Object Drawing.Bitmap $w, $h; $g = [Drawing.Graphics]::FromImage($bmp)
+    $g.Clear([Drawing.Color]::Black); $g.InterpolationMode = 'HighQualityBicubic'
+    $k = [math]::Min(1.0, [math]::Min(($w * 0.9) / $img.Width, ($h * 0.9) / $img.Height)); $iw = [int]($img.Width * $k); $ih = [int]($img.Height * $k)
+    $g.DrawImage($img, [int](($w - $iw) / 2), [int](($h - $ih) / 2), $iw, $ih); $g.Dispose(); $img.Dispose()
+    Get-ChildItem (A-WallDir) -Filter 'desk-*.png' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue   # only PC Doctor's own older copies
+    $bmp.Save($out, [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose(); return $out
+  } catch { PD-Log ('wallpaper compose: ' + $_.Exception.Message); return $src } }
 function A-WallLock([string]$path) {
   foreach ($k in $PD_WALLK, $PD_WALLK2) { if (!(Test-Path $k)) { New-Item $k -ErrorAction SilentlyContinue | Out-Null } }   # never -Force: Policies\System holds UAC settings
   Set-ItemProperty $PD_WALLK Wallpaper $path -Type String; Set-ItemProperty $PD_WALLK WallpaperStyle '0' -Type String
@@ -358,6 +374,7 @@ function A-Wall([switch]$Boot, [switch]$Full) {
   $mode = if (!$wc.on) { 'off' } else { [string]$st.mode }
   $path = ''; if ($mode -eq 'own') { $o = @(Get-ChildItem $d -Filter 'own.*' -ErrorAction SilentlyContinue) | Select-Object -First 1; if ($o) { $path = $o.FullName } else { $mode = 'logo' } }
   if ($mode -eq 'logo') { if ($logo) { $path = $logo.FullName } else { $mode = 'off' } }
+  if ($mode -in 'logo', 'own' -and $path) { $path = A-WallCompose $path }   # 1.98: the finished full-screen picture
   $sig = $mode + '|' + $path + '|' + [string]$st.logoVer
   if ($sig -ne $was -or $Full -or $Boot) {
     if ($mode -in 'logo', 'own') { A-WallLock $path } else { A-WallUnlock }
