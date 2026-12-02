@@ -100,7 +100,7 @@ body.embed header.top{position:static}
    token from the worker davan-release /lab/tok (staff login -> Super Admin check). Opens inside the staff app (?embed=1) or on its own
    (installable, same staff login). Reads summaries (lab/now, lab/pcs, lab/load), never raw minute rows except "just before the freeze".
    Changelog: CHANGELOG-lab.md. Versions: pcdoctor/lab-version.json (console.build = LAB_BUILD below). */
-const LAB_BUILD = 38, LAB_VER = '1.' + LAB_BUILD;
+const LAB_BUILD = 39, LAB_VER = '1.' + LAB_BUILD;
 try { document.getElementById('brandVer').textContent = 'v' + LAB_VER; } catch (e) {}   // 1.6 (user, 05-Nov-2026): version always under the name
 const DEL_SW = ['clean_temp', 'spooler', 'startup_off', 'android_clean'];   // fixes that delete: never automatic (strict rule 04-Nov)
 const WK = 'https://davan-release.harshgujjar.workers.dev', DB5 = 'https://davan-lab-default-rtdb.asia-southeast1.firebasedatabase.app', K5 = 'AIzaSyAdebhgQpyjd3ZQgUl_UNhLXYUDRJK1C1s';
@@ -271,7 +271,7 @@ async function fixBtn(h, fx, args) {
   if (fx === 'stop_program') { const n = prompt('Program name to stop (e.g. studio64, chrome). Empty = the hung one:', ''); if (n === null) return; args = { name: n.trim() }; }
   if (fx === 'printer_ip') { const ip = prompt('Printer IP address:'); if (!ip) return; const d = prompt('Exact driver name (as in Windows, e.g. "HP LaserJet Pro M404-M405 PCL 6"):'); if (!d) return; args = { ip: ip.trim(), driver: d.trim() }; }
   if (fx === 'printer_driver') { const d = prompt('Exact driver name:'); if (!d) return; args = { driver: d.trim(), url: (prompt('Driver zip URL (optional):') || '').trim() }; }
-  if (fx === 'startup_off') { const n = prompt('Startup item name (as in the PC\'s Startup list):'); if (!n) return; args = { name: n.trim() }; }
+  if (fx === 'startup_off' && !(args && args.name)) { const n = prompt('Startup item name (as in the PC\'s Startup list):'); if (!n) return; args = { name: n.trim() }; }
   if (fx === 'rollback_driver') { const n = prompt('Driver to remove (oemNN.inf - see Drivers on this page):'); if (!n) return; args = { inf: n.trim() }; }
   if (fx === 'uninstall_update') { const n = prompt('Update to uninstall + block (KB number):'); if (!n) return; args = { kb: n.trim() }; }
   if (fx === 'smb_share') { if (!confirm('Set network Private + discovery + File and Printer Sharing on ' + pcName(h) + '? (A saved login for another PC is typed on the PC itself through 🖥️ Remote screen - passwords never go through DB5.)')) return; args = { guest: false }; }
@@ -487,7 +487,7 @@ async function pcDetail(h, soft) {
   const st = STEPS[V.vk || n.vk]; if (st && s.lv !== 'green') html += '<div class="card"><h3>What to do</h3><ol style="margin:0;padding-left:20px">' + st.map(x => '<li style="margin:4px 0">' + esc(x) + '</li>').join('') + '</ol></div>';
   html += freezeCard(h, evs);
   html += timeline(evs, daily);
-  html += startupCard(inv);
+  html += startupCard(inv, h);
   html += drivesCard(h, I, n);
   html += hwCard(I, inv);
   html += editCard(h, p, edits);
@@ -533,10 +533,19 @@ function timeline(evs, daily) {
       (Object.values(grp).length ? Object.values(grp).slice(0, 12).map(l => '<div class="e">' + esc(l[0].icon || '•') + ' ' + esc(l[0].txt) + (l[0].prog ? ' <span class="mono small">' + esc(l[0].prog) + '</span>' : '') + (l[0].dir ? ' <span class="mono small dim">' + esc(l[0].dir) + '</span>' : '') + (l[0].code ? ' <span class="mono small">' + esc(l[0].code) + '</span>' : '') + (l.length > 1 ? ' <span class="muted">×' + l.length + '</span>' : '') + ' <span class="tiny dim">' + new Date(l[0].t + 5.5 * 36e5).toISOString().slice(11, 16) + '</span></div>').join('') : '<div class="e dim">nothing</div>');
   }).join('') + '</div><div style="margin-top:8px">' + cpBtn('tl') + '</div></div>';
 }
-function startupCard(inv) { const s = (inv || {}).startup; if (!s || !s.sec) return '';
-  const top = s.top || [], mx = Math.max(1, ...top.map(x => x.ms));
-  return '<div class="card"><h3>Startup</h3><div class="small">Power on → desktop: <b>' + s.sec + ' s</b>' + (s.biosSec ? ' (BIOS ' + s.biosSec + ' s)' : '') + (s.sec > cfgThr('slowBootS', 120) ? ' - 🟡 slow' : ' - 🟢 OK') + '</div>' +
-    top.map(x => '<div style="margin:6px 0"><div class="row small"><span style="flex:1">' + esc(x.n) + ' <span class="dim">(' + esc(x.what) + ')</span></span><span class="mono">' + (x.ms / 1000).toFixed(1) + ' s</span></div><div class="bar"><i style="width:' + (100 * x.ms / mx) + '%;background:var(--o)"></i></div></div>').join('') + '</div>'; }
+// 1.39 (user, 02-Dec-2026: "SearchApp 0.0 s with a full orange bar - fix the bar and list why the PC starts slowly"): each bar = its share of the
+// whole start (items under 0.5 s are left out); under it, from the inventory, what makes this PC start slowly, with ⛔ Turn off per program
+function startupCard(inv, h) { const s = (inv || {}).startup; if (!s || !s.sec) return '';
+  const tot = Math.max(1, s.sec * 1000), top = (s.top || []).filter(x => x.ms >= 500), I = (inv || {}).inv || {};
+  const apps = (I.startup || []).filter(x => x.n && !/SecurityHealth|DavanPCDoctor|RTHDVCPL/i.test(x.n) && !/S-1-5-(18|19|20)\\/.test(x.where || ''));
+  const svc = I.svcStopped || [], slow = s.sec > 60, why = [];
+  if (apps.length) why.push('🚀 <b>' + apps.length + ' program' + (apps.length > 1 ? 's start' : ' starts') + ' with Windows</b> - each one adds a few seconds:' + apps.map(x => '<div class="row small" style="margin:3px 0 3px 18px;gap:6px;align-items:center"><span style="flex:1">' + esc(x.n.replace(/_[0-9A-F]{20,}$/, '')) + '</span><button class="btn sm" onclick="fixBtn(\'' + h + '\',\'startup_off\',{name:' + esc(JSON.stringify(x.n)).replace(/"/g, '&quot;') + '})">⛔ Turn off</button></div>').join(''));
+  if (svc.length) why.push('⚙️ <b>' + svc.length + ' service' + (svc.length > 1 ? 's are' : ' is') + ' set to start with Windows but not running</b> (' + svc.map(esc).join(', ') + ') - Windows tries them at every start and can wait up to 30 s for each. Not needed in the lab → set them to Manual.');
+  if (s.biosSec > 12) why.push('🔌 <b>BIOS ' + s.biosSec + ' s</b> (before Windows) - Fast Boot in the BIOS settings usually brings it under 5 s.');
+  if (s.mainMs > 45000) why.push('🪟 <b>Windows itself ' + Math.round(s.mainMs / 1000) + ' s</b> - Deep Freeze and the items above add to it; a lab PC with an SSD usually needs 20-30 s.');
+  return '<div class="card"><h3>Startup</h3><div class="small">Power on → desktop: <b>' + s.sec + ' s</b>' + (s.biosSec ? ' (BIOS ' + s.biosSec + ' s)' : '') + (s.sec > cfgThr('slowBootS', 120) ? ' - 🟡 slow' : slow ? ' - 🟢 OK, could be faster' : ' - 🟢 OK') + '</div>' +
+    (top.length ? '<div class="tiny dim" style="margin-top:6px">Programs Windows says slowed this start (bar = share of the whole start):</div>' + top.map(x => '<div style="margin:6px 0"><div class="row small"><span style="flex:1">' + esc(x.n) + ' <span class="dim">(' + esc(x.what) + ')</span></span><span class="mono">' + (x.ms / 1000).toFixed(1) + ' s</span></div><div class="bar"><i style="width:' + Math.max(1, Math.min(100, 100 * x.ms / tot)) + '%;background:var(--o)"></i></div></div>').join('') : '<div class="tiny dim" style="margin-top:4px">No single program slowed this start.</div>') +
+    (slow && why.length ? '<div class="small" style="margin-top:10px"><b>Why it starts slowly</b></div>' + why.map(w => '<div class="small" style="margin:6px 0">' + w + '</div>').join('') : '') + '</div>'; }
 function drivesCard(h, I, n) {
   const df = I.df || {}, dm = I.drives || {}, cp = (L.det.inv || {}).cleanGB;
   // 1.38 (user, 02-Dec-2026: B7 freed 22 GB but the card still said 8 GB free): C: comes from the live minute row (lab/now), not the daily inventory
@@ -758,7 +767,7 @@ async function fixArgs(h, fx) {   // the same questions as the fix buttons on th
   if (fx === 'stop_program') { const n = prompt('Program name to stop (e.g. studio64, chrome). Empty = the hung one:', ''); if (n === null) return null; args = { name: n.trim() }; }
   if (fx === 'printer_ip') { const ip = prompt('Printer IP address:'); if (!ip) return null; const d = prompt('Exact driver name (as in Windows):'); if (!d) return null; args = { ip: ip.trim(), driver: d.trim() }; }
   if (fx === 'printer_driver') { const d = prompt('Exact driver name:'); if (!d) return null; args = { driver: d.trim(), url: (prompt('Driver zip URL (optional):') || '').trim() }; }
-  if (fx === 'startup_off') { const n = prompt('Startup item name:'); if (!n) return null; args = { name: n.trim() }; }
+  if (fx === 'startup_off' && !(args && args.name)) { const n = prompt('Startup item name:'); if (!n) return null; args = { name: n.trim() }; }
   if (fx === 'rollback_driver') { const n = prompt('Driver to remove (oemNN.inf):'); if (!n) return null; args = { inf: n.trim() }; }
   if (fx === 'uninstall_update') { const n = prompt('Update to uninstall + block (KB number):'); if (!n) return null; args = { kb: n.trim() }; }
   if (fx === 'rename') { const n = prompt('New Windows name:', pcName(h)); if (!n) return null; args = { name: n.trim().toUpperCase() }; }

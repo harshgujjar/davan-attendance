@@ -1,5 +1,5 @@
 ﻿# Davan PC Doctor loader (ROADMAP-pcdoctor.md 6). Installed by PCDoctor-Setup.cmd; started at boot (SYSTEM task, before login) and by the
-# PCDoctorSvc service (also in Safe Mode). Every boot + every hour: reads pcdoctor/lab-version.json from GitHub, downloads newer files,
+# PCDoctorSvc service (also in Safe Mode). Every boot + every 10 minutes (1.96, was hourly): reads pcdoctor/lab-version.json from GitHub, downloads newer files,
 # checks the SHA-256 of every file (a changed / fake file is refused), runs agent.ps1. Channel: the test PCs (lab/cfg/test) get a new
 # version at once; everyone else when lab/cfg/relOk says the test PCs are healthy, or testHoldH (2 h) after it was published.
 # A new version that stays silent 10 min (no heartbeat) -> back to the last good version + ☁️ alert.
@@ -44,7 +44,10 @@ function L-Fetch([switch]$Manual) {
   $test = $cfg -and (@($cfg.test) -contains $env:COMPUTERNAME -or ($id -and @($cfg.test) -contains $id.hwid))
   if (Test-Path "$Root\state\laptop.flag") { $test = $true }
   if ($Manual) { $test = $true }   # asked from the tray: no waiting   # 04-Nov: the Super Admin laptop always gets a new build at once
-  $hold = if ($cfg -and $cfg.testHoldH) { [double]$cfg.testHoldH } else { 2 }
+  $hold = if ($cfg -and $null -ne $cfg.testHoldH) { [double]$cfg.testHoldH } else { 2 }
+  # 1.96 (user, 02-Dec-2026: "ASHOK came on but did not update until I clicked; my tray says a new update but 'later' - why?"): the 2-h wait is only
+  # for a test round - with no test PCs in lab/cfg test there is nobody to wait for, so every PC takes a new build at once
+  if (!($cfg -and @($cfg.test | Where-Object { $_ }).Count)) { $hold = 0 }
   $age = ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [int64]$v.agent.at) / 3600000
   if (!$test -and $run -and !($cfg -and $cfg.relOk -ge $v.agent.build) -and $age -lt $hold) { L-Log "build $($v.agent.build) waits for the test PCs ($([math]::Round($age,1)) h of $hold h)"; L-Res ('Build ' + $v.agent.build + ' comes here in ' + [math]::Ceiling($hold - $age) + ' h (after the test PCs) - or tap Update now') $false; return $null }
   $nf = @($v.files.PSObject.Properties).Count; $k = 0; $to = [string]$v.agent.ver
@@ -81,7 +84,8 @@ while ($true) {
   try {
     # 1.32 (user, 05-Nov-2026: "for my laptop and PC make the update reach in 5 min, not one hour"): the Super Admin laptop and the test PCs
     # (lab/cfg test list) look every 5 minutes (cfg fastMin changes it); every other PC keeps the hourly look
-    $ivm = 60; $c0 = L-Json "$Root\state\cfg.json"; $id0 = L-Json "$Root\id.json"
+    $c0 = L-Json "$Root\state\cfg.json"; $ivm = $(if ($c0 -and $c0.updMin) { [double]$c0.updMin } else { 10 });   # 1.96: every PC looks every 10 min (was 60; lab/cfg updMin changes it)
+    $id0 = L-Json "$Root\id.json"
     if ((Test-Path "$Root\state\laptop.flag") -or ($c0 -and (@($c0.test) -contains $env:COMPUTERNAME -or ($id0 -and @($c0.test) -contains $id0.hwid)))) { $ivm = $(if ($c0 -and $c0.fastMin) { [double]$c0.fastMin } else { 5 }) }
     if (((Get-Date) - $lastCheck).TotalMinutes -ge $ivm -or (Test-Path "$Root\req\update.flag") -or ($script:failAt -and ((Get-Date) - $script:failAt).TotalMinutes -ge 5)) { $script:failAt = $null
       $man = Test-Path "$Root\req\update.flag"; Remove-Item "$Root\req\update.flag" -Force -ErrorAction SilentlyContinue; $lastCheck = Get-Date

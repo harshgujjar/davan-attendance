@@ -188,13 +188,19 @@ function Fix-smb_share($a) {
   Fix-net_private $a | Out-Null
   @{ ok = $true; txt = 'Sharing set up' + $(if ($a.host) { ' + saved login for ' + $a.host } else { '' }) + $(if ($a.guest) { ' + guest access' } else { '' }); undo = @{ fix = 'smb_share'; old = $old } }
 }
+# 1.96 (user, 02-Dec-2026: B7 starts in 112 s - "list why, turn things off"): also each user's Run key (HKU\<SID>) and the Startup folders
+# (all users + each user; the shortcut is MOVED to a "DavanOff" folder next to it, never deleted). ↩ Undo puts every copy back.
+function PD-StartupKeys { @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run') +
+  @(Get-ChildItem 'Registry::HKEY_USERS' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^S-1-5-21-[\d-]+$' } | ForEach-Object { "Registry::HKEY_USERS\$($_.PSChildName)\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" }) }
+function PD-StartupDirs { @("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Startup") + @(PD-UserDirs | ForEach-Object { "$($_.FullName)\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup" }) }
 function Fix-startup_off($a) {
   $n = [string]$a.name; if (!$n) { return @{ ok = $false; txt = 'Which startup item? (args.name)' } }
-  $done = $false
-  foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run') {
-    $v = (Get-ItemProperty $k -ErrorAction SilentlyContinue).$n
-    if ($v) { New-Item "$k-DavanOff" -Force | Out-Null; Set-ItemProperty "$k-DavanOff" $n $v; Remove-ItemProperty $k $n; $done = $true } }
-  @{ ok = $done; txt = $(if ($done) { "Startup item '$n' turned off (kept a copy for ↩ Undo)" } else { "'$n' not found in the machine Run keys" }); undo = @{ fix = 'startup_on'; name = $n } }
+  $done = @()
+  foreach ($k in PD-StartupKeys) { $v = (Get-ItemProperty $k -ErrorAction SilentlyContinue).$n
+    if ($v) { if (!(Test-Path "$k-DavanOff")) { New-Item "$k-DavanOff" -Force | Out-Null }; Set-ItemProperty "$k-DavanOff" $n $v; Remove-ItemProperty $k $n; $done += $k } }
+  foreach ($d in PD-StartupDirs) { foreach ($f in @(Get-ChildItem $d -File -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -eq $n -or $_.Name -eq $n })) {
+      $o = Join-Path $d 'DavanOff'; New-Item -ItemType Directory -Force $o | Out-Null; (Get-Item $o -Force).Attributes = 'Directory, Hidden'; Move-Item $f.FullName $o -Force; $done += $f.FullName } }
+  @{ ok = [bool]$done.Count; txt = $(if ($done.Count) { "Startup item '$n' turned off (kept a copy for ↩ Undo)" } else { "'$n' not found in the Run keys or Startup folders" }); undo = @{ fix = 'startup_on'; name = $n } }
 }
 # ---------- heavy (background, low priority, pause when busy) ----------
 function Fix-repair_windows($a) {
@@ -557,7 +563,9 @@ function PD-Undo($u) {
                     Restart-Service Spooler -Force; 'printer RPC settings put back' }
     'printer_remove' { Remove-Printer -Name $u.name -ErrorAction SilentlyContinue; "printer $($u.name) removed" }
     'smb_share'   { Set-SmbClientConfiguration -EnableInsecureGuestLogons ([bool]$u.old.guest) -Force -ErrorAction SilentlyContinue; 'sharing settings put back' }
-    'startup_on'  { foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run') { $v = (Get-ItemProperty "$k-DavanOff" -ErrorAction SilentlyContinue).($u.name); if ($v) { Set-ItemProperty $k $u.name $v; Remove-ItemProperty "$k-DavanOff" $u.name } }; "startup item $($u.name) back on" }
+    'startup_on'  { foreach ($k in PD-StartupKeys) { $v = (Get-ItemProperty "$k-DavanOff" -ErrorAction SilentlyContinue).($u.name); if ($v) { Set-ItemProperty $k $u.name $v; Remove-ItemProperty "$k-DavanOff" $u.name -ErrorAction SilentlyContinue } }
+      foreach ($d in PD-StartupDirs) { foreach ($f in @(Get-ChildItem (Join-Path $d 'DavanOff') -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -eq $u.name -or $_.Name -eq $u.name })) { Move-Item $f.FullName $d -Force } }
+      "startup item '$($u.name)' is back" }
     'rename'      { Rename-Computer -NewName $u.old -Force; "name back to $($u.old) at restart" }
     'upgrade_hold' { $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'; $k2 = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\OSUpgrade'
       foreach ($n in $PD_UPG_VALS) { $v = $u.old.$n; if ($null -eq $v) { Remove-ItemProperty $k $n -ErrorAction SilentlyContinue } else { Set-ItemProperty $k $n $v } }
