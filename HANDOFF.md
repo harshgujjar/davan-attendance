@@ -27,7 +27,7 @@ OPEN: 🌟 Excellence tab rule for passed-out students - user: "we'll come back 
 Not checked live: whether the 2023 batch's May/June 2026 Sem VI file (with CGPA) is uploaded - if not, the holders card shows "result not in this selection".
 
 ## 🛑 PC Doctor upgrade_hold (02-Dec-2026, Agent 1.89 / Console 1.29)
-B8 started the Win11 / feature upgrade 02-Dec 9:31 am; user wants every PC to STAY ON WINDOWS 10. Fix upgrade_hold (policy + stops SetupHost / WindowsUpdateBox, no delete, Undo). Open from 01-Dec: B7 false "Windows damaged" (Office/Oracle service failures) + SSD pending=6 too red - user to say build; printer \\LAB-1 vs rename to B8 - user to choose.
+B8 started the Win11 / feature upgrade 02-Dec 9:31 am; user wants every PC to STAY ON WINDOWS 10. B8: 1.90, upgrade_hold DONE 11:44 (Win10 22H2, no upgrade program running). B7 02-Dec: pending sectors back to 0 (disk alarm was transient), C: 1.8 GB free - Clean frees 12.2 GB. Fix upgrade_hold (policy + stops SetupHost / WindowsUpdateBox, no delete, Undo). Open from 01-Dec: B7 false "Windows damaged" (Office/Oracle service failures) + SSD pending=6 too red - user to say build; printer \\LAB-1 vs rename to B8 - user to choose.
 
 ## 🖥️ PC Doctor WHEA fix (01-Dec-2026, Agent 1.86 / Console 1.28)
 NUTANANEW (new desktop) showed 🔴 RAM error from one corrected PCIe WHEA event (28 Nov). Now ev.whea = memory only; ev.wheaFatal -> rule hw_fatal, ev.wheaBus -> rule hw_bus (5+ / 7 days).
