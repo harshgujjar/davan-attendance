@@ -26,7 +26,8 @@ r501 (01-Dec-2026): BATCH row (Running / Passed out <year>, never mixed) replace
 OPEN: 🌟 Excellence tab rule for passed-out students - user: "we'll come back to this tab later" (now it keeps everyone).
 Not checked live: whether the 2023 batch's May/June 2026 Sem VI file (with CGPA) is uploaded - if not, the holders card shows "result not in this selection".
 
-## 🖼️ Desktop logo + 🏷️ remote names (02-Dec-2026, Agent 1.93 / Console 1.32 / worker v34)
+## 🖼️ Desktop logo + 🏷️ remote names (02-Dec-2026, Agent 1.93-1.95 / Console 1.32-1.37 / worker v34)
+Later same day: B8 logo + black confirmed (1.94 SetSysColors); Console self-updates (lab-version console.build), 🔄 Reload in staff app, standalone reads staff login; B7 Clean freed 22 GB (keepAvd 0 works); 1.95 live Clean progress + rename-same-name loop fixed. Offered (not built): 'Tidy desktop' fix (move loose desktop files to a dated folder, no delete).
 Logo: lab/cfg/wall {on, groups A,B,PUC,D, url (Cloudinary dat0khbet / davan_students preset, folder pcdoctor), ver}; per PC lab/pcs wall/wallT, PC reports wallSt; files C:\ProgramData\DavanPCDoctor\wallpaper (logo.*, own.*, state.json); tray 🖼️ Background (pw). Mesh names: davan-scraper mesh-names.yml + tools/mesh_names.py -> lab/meshdup; First run 02-Dec: 12 renamed OK (editdevice works), 1 duplicate (old offline Gujjarsony), client5 offline not linked (no PC Doctor). Wallpaper not yet seen on a real PC - check wallSt in lab/pcs after PCs reach 1.93.
 
 ## 🛑 PC Doctor upgrade_hold (02-Dec-2026, Agent 1.89 / Console 1.29)
