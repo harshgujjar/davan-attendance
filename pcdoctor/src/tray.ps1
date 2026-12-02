@@ -437,7 +437,10 @@ function Uninstall {
 # ---------- 🖼️ desktop background (1.93, user 02-Dec-2026): the agent locks the logo (policy); this window - running as the logged-on user -
 # sets black + Center for this user and refreshes the screen at once. 🖼️ Background (tray password, checked again by the agent): choose a
 # picture / unlock / lock what is on the screen / college logo - each acts within a few seconds.
-try { Add-Type -Namespace DvW -Name U -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int SystemParametersInfo(int a, int b, string c, int d);' -ErrorAction Stop } catch {}
+try { Add-Type -Namespace DvW -Name U -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int SystemParametersInfo(int a, int b, string c, int d); [DllImport("user32.dll")] public static extern bool SetSysColors(int n, int[] el, int[] rgb);' -ErrorAction Stop } catch {}
+# 1.94 (user, 02-Dec-2026, B8: logo centred but the background stayed brown): the colour in the registry is read only at the next login -
+# SetSysColors(COLOR_DESKTOP) changes it on the screen at once
+function WallColor([string]$c) { try { $p = @($c -split '\s+' | ForEach-Object { [int]$_ }); if ($p.Count -eq 3) { [void][DvW.U]::SetSysColors(1, @(1), @($p[0] + 256 * $p[1] + 65536 * $p[2])) } } catch {} }
 $script:wallT = 0
 function WallApply {
   $w = J 'wallapply.json'; if (!$w -or [int64]$w.t -le $script:wallT) { return }; $script:wallT = [int64]$w.t
@@ -446,9 +449,10 @@ function WallApply {
     if (!(Test-Path $of)) { try { New-Item -ItemType Directory -Force $od | Out-Null; $dd = Get-ItemProperty $dk -ErrorAction SilentlyContinue
         @{ path = [string]$dd.WallPaper; style = [string]$dd.WallpaperStyle; tile = [string]$dd.TileWallpaper; color = [string](Get-ItemProperty $ck -ErrorAction SilentlyContinue).Background } | ConvertTo-Json | Set-Content $of -Encoding UTF8 } catch {} }
     Set-ItemProperty $ck Background ([string]$w.color) -ErrorAction SilentlyContinue; Set-ItemProperty $dk WallpaperStyle '0' -ErrorAction SilentlyContinue; Set-ItemProperty $dk TileWallpaper '0' -ErrorAction SilentlyContinue
+    WallColor ([string]$w.color)
     try { [void][DvW.U]::SystemParametersInfo(20, 0, [string]$w.path, 3) } catch {} }
   elseif ($w.mode -eq 'off' -and (Test-Path $of)) {   # Off: this user's own old background back
-    try { $o = Get-Content $of -Raw | ConvertFrom-Json; if ($o.color) { Set-ItemProperty $ck Background $o.color }; if ($o.style) { Set-ItemProperty $dk WallpaperStyle $o.style }; if ($o.tile) { Set-ItemProperty $dk TileWallpaper $o.tile }
+    try { $o = Get-Content $of -Raw | ConvertFrom-Json; if ($o.color) { Set-ItemProperty $ck Background $o.color; WallColor $o.color }; if ($o.style) { Set-ItemProperty $dk WallpaperStyle $o.style }; if ($o.tile) { Set-ItemProperty $dk TileWallpaper $o.tile }
       [void][DvW.U]::SystemParametersInfo(20, 0, [string]$o.path, 3); Remove-Item $of -Force } catch {} }
   try { Start-Process rundll32.exe -ArgumentList 'user32.dll,UpdatePerUserSystemParameters 1, True' -WindowStyle Hidden } catch {}
 }
