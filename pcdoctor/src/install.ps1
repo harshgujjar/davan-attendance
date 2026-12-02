@@ -50,7 +50,7 @@ if ($v) {
     Copy-Item $lvf "$Root\state\labver.json" -Force; Say ('version ' + $lv.agent.ver + ' (build ' + $lv.agent.build + ') from the pendrive') }
   else { Copy-Item "$Here\src\*.ps1" "$Root\setup" -Force; Copy-Item "$Here\src\notes.txt" "$Root\setup" -Force -ErrorAction SilentlyContinue } }
 else { Say 'No internet - connect the PC and run again.' Red; exit 1 }
-Copy-Item "$Root\setup\*.ps1" "$Root\bin" -Force; Copy-Item "$Root\setup\notes.txt" "$Root\bin" -Force -ErrorAction SilentlyContinue; Copy-Item "$Root\setup\loader.ps1" "$Root\loader.ps1" -Force
+Copy-Item "$Root\setup\*.ps1" "$Root\bin" -Force; Copy-Item "$Root\setup\notes.txt" "$Root\bin" -Force -ErrorAction SilentlyContinue; Copy-Item "$Root\setup\davan-logo.jpg" "$Root\bin" -Force -ErrorAction SilentlyContinue; Copy-Item "$Root\setup\loader.ps1" "$Root\loader.ps1" -Force
 # rights: id.json (the per-PC key) only SYSTEM + Administrators; the tray (a normal user) reads state\ and writes requests to req\
 icacls $Root /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'Administrators:(OI)(CI)F' 'Users:(OI)(CI)RX' /Q | Out-Null
 icacls "$Root\req" /grant 'Users:(OI)(CI)M' /Q | Out-Null

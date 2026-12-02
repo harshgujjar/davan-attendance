@@ -21,6 +21,7 @@
  *    davan_pub/sa_push (staff app -> ☁️ Cloud alerts -> "This laptop"). Cloud jobs must send {repo, run} = their own running GitHub run,
  *    which is checked with GH_TOKEN, so nobody else can post job alerts. 9:30 pm IST (cron 0,15 16 = 9:30 usage + 9:45 backup release):
  *    DB2 usage of the day as one alert; events older than 30 days are deleted. A timer that cannot start a job sends a red alert.
+ *  - v34 (02-Dec-2026): GET /lab/wall (desktop logo through the worker), ?meshnames=1 + POST /lab/meshdel (remote-screen names sync / remove old duplicates).
  *  - v33 (02-Dec-2026): every PC Doctor alert names the PC (title) + a PC line (lab, IP, user, IST) + what it means / what to do (labAlertPc, LAB_ALERT_HELP, lab/cfg/alertHelp).
  *  - v32 (01-Dec-2026): POST /lab/diag - the PCDoctor-Check.bat report (text + screenshot) straight to DB5 lab/diag/<hwid> (B8 cannot reach GitHub).
  *  - v28 (07-Nov-2026): secret printPw (the office printer login, Console Settings) + POST /lab/pcsecret so PC Doctor PCs fill it in by themselves.
@@ -126,7 +127,24 @@ async function actionsCapCheck(env) {
   await db2('PUT', 'davan_pub/actions_cap/st', { m: mon, min, pct, lvl: Math.max(lvl, prev), day, at: Date.now() });
 }
 // v31 (user, 28-Nov-2026: "PC Doctor daily - run only when I want"): the staff app's PC Doctor page button starts davan-scraper lab-daily.yml (no timer any more).
-let _labDailyLast = 0;
+let _labDailyLast = 0, _meshNamesLast = 0;
+// v34 (user, 02-Dec-2026: the remote-screen list showed old Windows names): davan-scraper mesh-names.yml renames every MeshCentral device to its
+// PC Doctor name and lists old duplicates (lab/meshdup). ?meshnames=1 = sync (anyone may start it - it only renames, max once a minute);
+// POST /lab/meshdel {token (Super Admin), ids} = remove those old entries (the job removes only ids that are still offline duplicates).
+async function startMeshNames(env, op, ids) {
+  if (!env.GH_TOKEN) return { ok: false, msg: 'GH_TOKEN secret is not set' };
+  if (op === 'sync' && Date.now() - _meshNamesLast < 60000) return { ok: true, msg: 'already started a moment ago' };
+  if (op === 'sync') _meshNamesLast = Date.now();
+  const r = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/mesh-names.yml/dispatches', { method: 'POST', headers: GH_HDR(env),
+    body: JSON.stringify({ ref: 'main', inputs: { op, ids: (ids || []).join(',') } }) });
+  return { ok: r.status === 204, msg: r.status === 204 ? 'mesh-names.yml started (' + op + ')' : 'GitHub said ' + r.status };
+}
+async function labMeshDel(env, b) {
+  if ((await labSaAuth(env, b)) !== 'sa') return { ok: false, msg: 'Only the Super Admin can remove remote devices.' };
+  const ids = (Array.isArray(b.ids) ? b.ids : []).map(x => String(x).replace(/[^A-Za-z0-9@$\/_-]/g, '')).filter(Boolean).slice(0, 60);
+  if (!ids.length) return { ok: false, msg: 'Nothing chosen.' };
+  return startMeshNames(env, 'remove', ids);
+}
 async function startLabDaily(env) {
   if (!env.GH_TOKEN) return { ok: false, msg: 'GH_TOKEN secret is not set' };
   if (Date.now() - _labDailyLast < 45000) return { ok: true, msg: 'already started a moment ago' };
@@ -1116,7 +1134,7 @@ export default {
     }
     if (request.method === 'POST' && u.pathname.startsWith('/lab/')) {   // v18: 🖥️ PC Doctor (DB5)
       let b = {}; try { b = JSON.parse(await request.text()); } catch (e) {}
-      const fn = { '/lab/tok': labTok, '/lab/pc': labPc, '/lab/alert': labAlert, '/lab/ai': labAi, '/lab/cmd': labCmd, '/lab/cmdres': labCmdRes, '/lab/purge': labPurge, '/lab/mesh': labMesh, '/lab/secret': labSecret, '/lab/pcsecret': labPcSecret, '/lab/setpw': labSetPw, '/lab/diag': labDiag }[u.pathname];
+      const fn = { '/lab/tok': labTok, '/lab/pc': labPc, '/lab/alert': labAlert, '/lab/ai': labAi, '/lab/cmd': labCmd, '/lab/cmdres': labCmdRes, '/lab/purge': labPurge, '/lab/mesh': labMesh, '/lab/secret': labSecret, '/lab/pcsecret': labPcSecret, '/lab/setpw': labSetPw, '/lab/diag': labDiag, '/lab/meshdel': labMeshDel }[u.pathname];
       let r; try { r = fn ? await fn(env, b) : { ok: false, msg: 'unknown /lab route' }; } catch (e) { r = { ok: false, msg: String(e.message || e) }; }
       return new Response(JSON.stringify(r), { headers: CORS });
     }
@@ -1128,6 +1146,12 @@ export default {
     if (u.searchParams.get('marks')) return new Response(JSON.stringify(await startMarks(env, String(u.searchParams.get('marks')).trim(), u.searchParams.get('cls') || '')), { headers: CORS });
     if (u.searchParams.get('log')) return new Response(JSON.stringify(await logRequest(env, String(u.searchParams.get('log')).trim().toUpperCase())), { headers: CORS });
     if (u.searchParams.get('ig') === '1') return new Response(JSON.stringify(await startIg(env)), { headers: CORS });   // v10: the staff app's Instagram page - Run now / after a command
+    if (u.searchParams.get('meshnames') === '1') return new Response(JSON.stringify(await startMeshNames(env, 'sync')), { headers: CORS });   // v34
+    if (request.method === 'GET' && u.pathname === '/lab/wall') {   // v34: the desktop logo (Cloudinary) for PCs that cannot reach Cloudinary themselves
+      const w = (await db5(env, 'GET', 'lab/cfg/wall').catch(() => null)) || {}, url = String(w.url || '');
+      if (!/^https:\/\/res\.cloudinary\.com\//.test(url)) return new Response('no logo', { status: 404, headers: CORS });
+      const r = await fetch(url); return new Response(await r.arrayBuffer(), { status: r.status, headers: Object.assign({}, CORS, { 'Content-Type': r.headers.get('Content-Type') || 'image/jpeg', 'Cache-Control': 'no-store' }) });
+    }
     if (u.searchParams.get('labdaily') === '1') return new Response(JSON.stringify(await startLabDaily(env)), { headers: CORS });   // v31: PC Doctor page button
     if (u.searchParams.get('now') === '1') return new Response(JSON.stringify(await startRelease(env, 'Release now button')), { headers: CORS });
     // 07-Oct-2026 (user: "show whether my new Cloudflare worker is connected"): gh = the GitHub key really opens the release job

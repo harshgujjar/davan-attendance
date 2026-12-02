@@ -313,7 +313,7 @@ function Fix-upgrade_hold($a) {
   $w11 = [int]$cur.CurrentBuildNumber -ge 22000
   $prod = if ($w11) { 'Windows 11' } else { 'Windows 10' }; $info = if ($w11) { [string]$cur.DisplayVersion } else { '22H2' }
   $old = @{}; $o1 = Get-ItemProperty $k -ErrorAction SilentlyContinue; foreach ($n in $PD_UPG_VALS) { $old[$n] = $o1.$n }; $old.AllowOSUpgrade = (Get-ItemProperty $k2 -ErrorAction SilentlyContinue).AllowOSUpgrade
-  New-Item $k -Force -ErrorAction SilentlyContinue | Out-Null; New-Item $k2 -Force -ErrorAction SilentlyContinue | Out-Null
+  foreach ($kk in $k, $k2) { if (!(Test-Path $kk)) { New-Item $kk -Force -ErrorAction SilentlyContinue | Out-Null } }   # 1.93: never -Force on a key that exists (keeps its other values)
   Set-ItemProperty $k ProductVersion $prod -Type String; Set-ItemProperty $k TargetReleaseVersion 1 -Type DWord; Set-ItemProperty $k TargetReleaseVersionInfo $info -Type String
   Set-ItemProperty $k DisableOSUpgrade 1 -Type DWord; Set-ItemProperty $k2 AllowOSUpgrade 0 -Type DWord
   # the upgrade programs that are running now are stopped (their downloaded files stay - nothing is deleted)

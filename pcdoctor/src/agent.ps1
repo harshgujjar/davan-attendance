@@ -279,6 +279,72 @@ function A-FreezeMark($e) {
   PD-Event 'freeze' '🧊' ('Stopped without shutdown - last minute row ' + $(if ($t) { PD-IST $t } else { 'unknown (Frozen PC wiped it; DB5 has the rows)' })) @{ lastRow = $t; code = $e.code; nobsod = $e.nobsod } | Out-Null
 }
 
+# ---------- 🖼️ desktop background (1.93, user 02-Dec-2026: "college logo as a permanent backdrop, black, Center, locked - admin can change it
+# at once with the password; must work without internet") ----------
+# The logo is kept on the PC (wallpaper\logo.*; the built-in copy ships with PC Doctor as bin\davan-logo.jpg) - putting it back never needs the
+# internet. A new logo (Console -> Settings -> 🖼️ Desktop background, stored in Cloudinary; lab/cfg/wall {on, groups, url, ver}) is downloaded once.
+# Lock = the Windows policy Wallpaper + NoChangingWallPaper (Personalise is greyed out). Modes: logo / own (a picture chosen in the tray, or what
+# was on the screen when 🔒 Lock was pressed) / unlocked / off. The newest choice wins (Console lab/pcs wall + wallT, or the tray with the password);
+# "unlocked" from the tray ends at the next start (back to the logo). The tray (running as each user) sets black + Center and refreshes the screen.
+$PD_WALLK = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'; $PD_WALLK2 = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\ActiveDesktop'
+function A-WallDir { $d = Join-Path $PD.Root 'wallpaper'; if (!(Test-Path $d)) { New-Item -ItemType Directory -Force $d | Out-Null }; $d }
+function A-WallImg([string]$f) { try { $b = [IO.File]::ReadAllBytes($f) } catch { return '' }; if ($b.Length -lt 500) { return '' }
+  if ($b[0] -eq 0xFF -and $b[1] -eq 0xD8) { 'jpg' } elseif ($b[0] -eq 0x89 -and $b[1] -eq 0x50) { 'png' } elseif ($b[0] -eq 0x42 -and $b[1] -eq 0x4D) { 'bmp' } else { '' } }
+function A-WallPwOk([string]$pw) { $c = PD-Cfg; $want = if ($c -and $c.trayPw) { [string]$c.trayPw } else { '' }
+  $hp = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes('davanlab:' + $pw)) | ForEach-Object { $_.ToString('x2') })
+  $def = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes('davanlab:2531')) | ForEach-Object { $_.ToString('x2') })
+  ($want -and $hp -eq $want) -or (!$want -and $hp -eq $def) }
+function A-WallLogo($wc, $st) {
+  $d = A-WallDir; $cur = @(Get-ChildItem $d -Filter 'logo.*' -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'logo.new' }) | Select-Object -First 1
+  if ($wc.url -and [string]$st.logoVer -ne [string]$wc.ver) {   # a new logo: Cloudinary, else through our worker; no internet = keep the one we have
+    $tmp = Join-Path $d 'logo.new'
+    foreach ($u in @([string]$wc.url, ($PD.Worker + '/lab/wall?v=' + [uri]::EscapeDataString([string]$wc.ver)))) {
+      try { Invoke-WebRequest -UseBasicParsing -Uri $u -OutFile $tmp -TimeoutSec 40 -Headers @{ 'User-Agent' = 'DavanPCDoctor' }; $ext = A-WallImg $tmp
+        if ($ext) { Get-ChildItem $d -Filter 'logo.*' | Where-Object { $_.Name -ne 'logo.new' } | Remove-Item -Force -ErrorAction SilentlyContinue
+          Move-Item $tmp (Join-Path $d "logo.$ext") -Force; $st.logoVer = [string]$wc.ver; PD-Log "wallpaper: new logo $($wc.ver)"; break } } catch {} }
+    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+    $cur = @(Get-ChildItem $d -Filter 'logo.*' -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'logo.new' }) | Select-Object -First 1 }
+  $bi = Join-Path $PD.Root 'bin\davan-logo.jpg'
+  if ((!$wc.url -and $st.logoVer) -or !$cur) { if (Test-Path $bi) {   # back to (or first copy of) the built-in logo
+      Get-ChildItem $d -Filter 'logo.*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+      Copy-Item $bi (Join-Path $d 'logo.jpg') -Force; $st.logoVer = ''; $cur = Get-Item (Join-Path $d 'logo.jpg') } }
+  $cur }
+function A-WallLock([string]$path) {
+  foreach ($k in $PD_WALLK, $PD_WALLK2) { if (!(Test-Path $k)) { New-Item $k -ErrorAction SilentlyContinue | Out-Null } }   # never -Force: Policies\System holds UAC settings
+  Set-ItemProperty $PD_WALLK Wallpaper $path -Type String; Set-ItemProperty $PD_WALLK WallpaperStyle '0' -Type String
+  Set-ItemProperty $PD_WALLK2 NoChangingWallPaper 1 -Type DWord }
+function A-WallUnlock { Remove-ItemProperty $PD_WALLK -Name Wallpaper, WallpaperStyle -ErrorAction SilentlyContinue; Remove-ItemProperty $PD_WALLK2 -Name NoChangingWallPaper -ErrorAction SilentlyContinue }
+function A-Wall([switch]$Boot, [switch]$Full) {
+  $d = A-WallDir; $sf = Join-Path $d 'state.json'; $st = PD-H (PD-ReadJson $sf); $was = [string]$st.sig
+  if (!$st.mode) { $st.mode = 'logo'; $st.t = 0; $st.src = 'start' }
+  $c = PD-Cfg; $w = $c.wall; $groups = if ($w -and $w.groups) { @($w.groups) } else { @('A', 'B', 'PUC', 'D') }
+  $wc = @{ on = (!$w -or $w.on -ne $false) -and ($groups -contains [string]$S.pc.grp); url = [string]$w.url; ver = [string]$w.ver }
+  # the Console's choice for this PC (newer than the last choice)
+  $pw = [string]$S.pc.wall; if ($pw -in 'logo', 'unlocked', 'off' -and [int64]$S.pc.wallT -gt [int64]$st.t) { $st.mode = $pw; $st.t = [int64]$S.pc.wallT; $st.src = 'console' }
+  # the tray's choice (password checked again here - req\ is writable by every user)
+  $rf = Join-Path $PD.Root 'req\wall.json'; $rq = PD-ReadJson $rf
+  if ($rq) { Remove-Item $rf -Force -ErrorAction SilentlyContinue; $res = @{ t = (PD-NowMs); ok = $false; msg = 'Wrong password - nothing changed.' }
+    if (A-WallPwOk ([string]$rq.pw)) {
+      if ([string]$rq.mode -eq 'own') { $src = Join-Path $PD.Root ('req\' + ([string]$rq.file -replace '[^A-Za-z0-9._-]', '')); $ext = A-WallImg $src
+        if ($ext) { Get-ChildItem $d -Filter 'own.*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue; Move-Item $src (Join-Path $d "own.$ext") -Force
+          $st.mode = 'own'; $st.t = PD-NowMs; $st.src = 'tray'; $res = @{ t = (PD-NowMs); ok = $true; msg = 'Your picture is on the desktop and locked.' } }
+        else { $res.msg = 'That file is not a JPG / PNG / BMP picture.' } }
+      elseif ([string]$rq.mode -in 'logo', 'unlocked') { $st.mode = [string]$rq.mode; $st.t = PD-NowMs; $st.src = 'tray'
+        $res = @{ t = (PD-NowMs); ok = $true; msg = $(if ($rq.mode -eq 'logo') { 'College logo is back and locked.' } else { 'Unlocked - change it in Settings -> Personalise -> Background, then press 🔒 Lock (or it goes back to the logo at the next restart).' }) } } }
+    Remove-Item (Join-Path $PD.Root 'req\wallown.*') -Force -ErrorAction SilentlyContinue
+    PD-WriteJson (Join-Path $PD.Root 'state\wallres.json') $res }
+  if ($Boot -and $st.mode -eq 'unlocked' -and $st.src -eq 'tray') { $st.mode = 'logo'; $st.src = 'restart' }   # forgot to lock -> logo again
+  $logo = if ($wc.on -or $Full) { A-WallLogo $wc $st } else { $null }
+  $mode = if (!$wc.on) { 'off' } else { [string]$st.mode }
+  $path = ''; if ($mode -eq 'own') { $o = @(Get-ChildItem $d -Filter 'own.*' -ErrorAction SilentlyContinue) | Select-Object -First 1; if ($o) { $path = $o.FullName } else { $mode = 'logo' } }
+  if ($mode -eq 'logo') { if ($logo) { $path = $logo.FullName } else { $mode = 'off' } }
+  $sig = $mode + '|' + $path + '|' + [string]$st.logoVer
+  if ($sig -ne $was -or $Full -or $Boot) {
+    if ($mode -in 'logo', 'own') { A-WallLock $path } else { A-WallUnlock }
+    if ($sig -ne $was -or $Boot) { PD-WriteJson (Join-Path $PD.Root 'state\wallapply.json') @{ t = (PD-NowMs); mode = $mode; path = $path; color = '0 0 0' } }
+    if ($sig -ne $was) { PD-Db PATCH ('lab/pcs/' + (A-Hwid)) @{ wallSt = $mode; wallAt = (PD-NowMs) } | Out-Null; PD-Log "wallpaper: $mode $path" } }
+  $st.sig = $sig; PD-WriteJson $sf $st
+}
 # ---------- verdict: 7 days of events from DB5 (Deep Freeze cannot wipe them) + today's checks ----------
 function A-Metrics {
   $h = A-Hwid; $since = (PD-NowMs) - 7 * 86400000
@@ -504,6 +570,7 @@ function A-Do([string]$kind, $a, [string]$by, [string]$id) {
     '^(undo)$'       { @{ ok = $true; txt = (PD-Undo $a.undo) } }
     '^(save_usb)$'   { $u = A-Usb -Force; @{ ok = [bool]$u; txt = $(if ($u) { "Saved to $u" } else { 'No pendrive' }) } }
     '^(loader_log)$' { $lf = Join-Path $PD.Root 'log\loader.log'; @{ ok = $true; txt = 'Last updater log lines'; data = @($(if (Test-Path $lf) { Get-Content $lf -Tail 30 } else { 'no log' })) } }   # 1.25 read-only
+    '^(wall_sync)$'  { A-SyncPc; PD-Cfg -Force | Out-Null; A-Wall -Full; $ws = PD-ReadJson (Join-Path (A-WallDir) 'state.json'); @{ ok = $true; txt = 'Desktop background: ' + [string]$ws.sig.Split('|')[0] } }
     '^(update_now)$' { Set-Content (Join-Path $PD.Root 'req\update.flag') '1'; @{ ok = $true; txt = 'Update check asked' } }
     '^(mesh_install)$' { $r = A-MeshInstall $id; @{ ok = $r.ok; txt = $r.txt; data = @{ steps = @($r.steps) } } }
     '^(laptop)$'     { $S.laptop = $true; @{ ok = $true; txt = 'Super Admin laptop mode on' } }
@@ -884,11 +951,12 @@ while ($true) {
       # inventory, which runs BEFORE the agent installs it (and a Frozen PC installs it again, with a new id, at every start) - now sent every hour
       $mn = PD-MeshNode; if ($mn -and $mn -ne [string]$S.meshSent) { PD-Db PATCH ('lab/pcs/' + (A-Hwid)) @{ meshId = $mn } | Out-Null; $S.meshSent = $mn; PD-Log 'remote agent id sent' }
     }
+    try { A-Wall -Boot:$first -Full:($first -or ($t0 - $S.lastHour).TotalSeconds -lt 5) } catch { PD-Log ('wallpaper: ' + $_.Exception.Message) }
     A-Events; try { A-NetInfo } catch {}; A-Minute; try { A-Watch } catch { PD-Log ('watch: ' + $_.Exception.Message) }; A-Cmds; A-TrayEdits; A-TrayReq
     try { A-BookReq; A-BookSync; A-BookRun; A-PrintPwSync } catch { PD-Log ('book: ' + $_.Exception.Message) }   # 1.71 🩺 Fixes: approved fixes run by themselves once the PC is on
     if ($first -or ($t0 - $S.last5).TotalMinutes -ge 5) { $S.last5 = $t0; A-Peers; PD-FlushQueue | Out-Null; A-AlertRetry; A-TrayFresh; A-ThawRun; A-Laptop; A-Usb | Out-Null; A-Verdict }
     $first = $false
     foreach ($i in 1..4) { Start-Sleep -Seconds 14; if (Test-Path (Join-Path $PD.Root 'req\refresh.flag')) { Remove-Item (Join-Path $PD.Root 'req\refresh.flag') -Force -ErrorAction SilentlyContinue; try { PD-Cfg -Force | Out-Null } catch {}; try { A-NetInfo } catch {}; A-Minute; try { A-Events } catch {}; try { A-Peers } catch {}; try { PD-FlushQueue | Out-Null } catch {}; try { A-TrayFresh } catch {}; try { A-Verdict } catch {} }   # 1.63: tray Refresh = fresh read; 1.67 (user, 05-Nov-2026: "refresh should check all possible areas"): + settings, new events, other PCs, unsent rows, the verdictings at once
-      if (Test-Path (Join-Path $PD.Root 'req\now.flag')) { Remove-Item (Join-Path $PD.Root 'req\now.flag') -Force; A-NetInfo -Speed; A-Daily -Force; A-Verdict; A-Minute }; A-TrayEdits; A-TrayReq; try { A-BookReq } catch {}; A-Cmds; A-LabPoll }   # 1.36: commands are picked up every 14 s (was once a minute)
+      if (Test-Path (Join-Path $PD.Root 'req\now.flag')) { Remove-Item (Join-Path $PD.Root 'req\now.flag') -Force; A-NetInfo -Speed; A-Daily -Force; A-Verdict; A-Minute }; A-TrayEdits; A-TrayReq; if (Test-Path (Join-Path $PD.Root 'req\wall.json')) { try { A-Wall } catch {} }; try { A-BookReq } catch {}; A-Cmds; A-LabPoll }   # 1.36: commands are picked up every 14 s (was once a minute)
   } catch { PD-Log ('loop error: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber); Start-Sleep 30 }
 }

@@ -411,9 +411,10 @@ function RefreshNow { try { Set-Content "$Rq\refresh.flag" '1'; Set-Content "$Rq
   $script:rfUntil = (Get-Date).AddSeconds(30); $msg.Text = 'Refreshing - new readings within about 15 s; a newer PC Doctor (if any) installs by itself.'; $trf.Start() }
 Btn 'Refresh' 12 ($by + 108) 206 { RefreshNow } | Out-Null
 Btn 'Open Console' 222 ($by + 108) 210 { OpenConsole } | Out-Null
-Btn '⚙ Name / group / notes' 12 ($by + 72) 316 { if ($script:unlocked -or (Pw 'changing this PC')) { Edit } } | Out-Null
+Btn '⚙ Name / group / notes' 12 ($by + 72) 196 { if ($script:unlocked -or (Pw 'changing this PC')) { Edit } } | Out-Null
 # 1.11 (user, 05-Nov-2026): Uninstall with the password - shows exactly what is removed, the agent (SYSTEM) does it and checks the password again
 Btn 'Uninstall' 332 ($by + 72) 100 { Uninstall } | Out-Null
+Btn '🖼️ Background' 212 ($by + 72) 116 { WallDlg } | Out-Null
 # 1.16 (user, 05-Nov-2026: "Open Console button on every tray"): opens the Console (lab.html) in the browser - on every PC. The tray password
 # is asked first (unless the window is already unlocked) and the Console has its OWN login + lock-out, so a student gets nowhere.
 # The address is data: DB5 lab/cfg consoleUrl (fallback below), so a moved site needs no new build.
@@ -433,6 +434,44 @@ function Uninstall {
   W 'uninstall.json' @{ pw = $pw; mesh = ($mesh -eq 'Yes'); who = $env:USERNAME; t = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
   $script:unAsked = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); $msg.Text = 'Uninstall asked - checking the password (about a minute) ...'
 }
+# ---------- 🖼️ desktop background (1.93, user 02-Dec-2026): the agent locks the logo (policy); this window - running as the logged-on user -
+# sets black + Center for this user and refreshes the screen at once. 🖼️ Background (tray password, checked again by the agent): choose a
+# picture / unlock / lock what is on the screen / college logo - each acts within a few seconds.
+try { Add-Type -Namespace DvW -Name U -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int SystemParametersInfo(int a, int b, string c, int d);' -ErrorAction Stop } catch {}
+$script:wallT = 0
+function WallApply {
+  $w = J 'wallapply.json'; if (!$w -or [int64]$w.t -le $script:wallT) { return }; $script:wallT = [int64]$w.t
+  $od = "$env:LOCALAPPDATA\DavanPCDoctor"; $of = "$od\wall-orig.json"; $dk = 'HKCU:\Control Panel\Desktop'; $ck = 'HKCU:\Control Panel\Colors'
+  if ($w.mode -in 'logo', 'own' -and $w.path -and (Test-Path $w.path)) {
+    if (!(Test-Path $of)) { try { New-Item -ItemType Directory -Force $od | Out-Null; $dd = Get-ItemProperty $dk -ErrorAction SilentlyContinue
+        @{ path = [string]$dd.WallPaper; style = [string]$dd.WallpaperStyle; tile = [string]$dd.TileWallpaper; color = [string](Get-ItemProperty $ck -ErrorAction SilentlyContinue).Background } | ConvertTo-Json | Set-Content $of -Encoding UTF8 } catch {} }
+    Set-ItemProperty $ck Background ([string]$w.color) -ErrorAction SilentlyContinue; Set-ItemProperty $dk WallpaperStyle '0' -ErrorAction SilentlyContinue; Set-ItemProperty $dk TileWallpaper '0' -ErrorAction SilentlyContinue
+    try { [void][DvW.U]::SystemParametersInfo(20, 0, [string]$w.path, 3) } catch {} }
+  elseif ($w.mode -eq 'off' -and (Test-Path $of)) {   # Off: this user's own old background back
+    try { $o = Get-Content $of -Raw | ConvertFrom-Json; if ($o.color) { Set-ItemProperty $ck Background $o.color }; if ($o.style) { Set-ItemProperty $dk WallpaperStyle $o.style }; if ($o.tile) { Set-ItemProperty $dk TileWallpaper $o.tile }
+      [void][DvW.U]::SystemParametersInfo(20, 0, [string]$o.path, 3); Remove-Item $of -Force } catch {} }
+  try { Start-Process rundll32.exe -ArgumentList 'user32.dll,UpdatePerUserSystemParameters 1, True' -WindowStyle Hidden } catch {}
+}
+function WallDlg {
+  if (!$script:lastPw -and !(Pw 'the desktop background')) { return }
+  $w = J 'wallapply.json'; $now = switch ([string]$w.mode) { 'logo' { '🟢 College logo (locked)' } 'own' { '🖼️ Own picture (locked)' } 'unlocked' { '🔓 Unlocked' } 'off' { '⚪ Off (not managed here)' } default { '…' } }
+  $f = New-Object Windows.Forms.Form -Property @{ Text = '🖼️ Desktop background'; Width = 380; Height = 330; BackColor = $CL.bg; ForeColor = $CL.tx; StartPosition = 'CenterScreen'; FormBorderStyle = 'FixedDialog'; TopMost = $true; MaximizeBox = $false; MinimizeBox = $false }
+  $l = New-Object Windows.Forms.Label -Property @{ Text = "Now: $now"; Left = 14; Top = 12; Width = 340; Height = 22; Font = $FT.n; ForeColor = $CL.ac }; $f.Controls.Add($l)
+  $script:wallMsg = New-Object Windows.Forms.Label -Property @{ Text = ''; Left = 14; Top = 238; Width = 340; Height = 44; Font = $FT.s; ForeColor = $CL.mu }; $f.Controls.Add($script:wallMsg)
+  foreach ($x in @(@('🖼️ Choose picture… (locked at once)', 44, { WallPick }), @('🔓 Unlock (change it in Windows Personalise)', 92, { WallUnlockBtn }), @('🔒 Lock what is on the screen now', 140, { WallLockBtn }), @('↩ College logo (locked)', 188, { WallSend @{ mode = 'logo' } }))) {
+    $b = New-Object Windows.Forms.Button -Property @{ Text = $x[0]; Left = 14; Top = $x[1]; Width = 336; Height = 40; FlatStyle = 'Flat'; BackColor = $CL.card; ForeColor = $CL.tx; Font = $FT.n }; $b.Add_Click($x[2]); $f.Controls.Add($b) }
+  Sharp $f; [void]$f.ShowDialog()
+}
+function WallSend($o) { $o.pw = $script:lastPw; $o.t = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); W 'wall.json' $o; $script:wallMsg.Text = 'Done - the screen changes in a few seconds.' }
+function WallOwn([string]$src) { $ext = [IO.Path]::GetExtension($src).ToLower(); if ($ext -notin '.jpg', '.jpeg', '.png', '.bmp') { $ext = '.jpg' }
+  try { Copy-Item $src "$Rq\wallown$ext" -Force -ErrorAction Stop; WallSend @{ mode = 'own'; file = "wallown$ext" } } catch { $script:wallMsg.Text = 'Could not copy the picture: ' + $_.Exception.Message } }
+function WallPick { $d = New-Object Windows.Forms.OpenFileDialog -Property @{ Filter = 'Pictures|*.jpg;*.jpeg;*.png;*.bmp'; Title = 'Picture for this PC''s desktop' }; if ($d.ShowDialog() -eq 'OK') { WallOwn $d.FileName } }
+function WallUnlockBtn { WallSend @{ mode = 'unlocked' }; $script:wallMsg.Text = 'Unlocked - Personalise opens. Press 🔒 Lock when done (a restart brings the logo back).'; Start-Sleep 3; try { Start-Process 'ms-settings:personalization-background' } catch {} }
+function WallLockBtn { $cur = [string](Get-ItemProperty 'HKCU:\Control Panel\Desktop' -ErrorAction SilentlyContinue).WallPaper
+  if (!$cur -or !(Test-Path $cur) -or $cur -like "$Root\*") { $cur = "$env:APPDATA\Microsoft\Windows\Themes\TranscodedWallpaper" }
+  if (Test-Path $cur) { WallOwn $cur } else { $script:wallMsg.Text = 'No picture found on the screen - use Choose picture.' } }
+$twl = New-Object Windows.Forms.Timer -Property @{ Interval = 3000 }; $twl.Add_Tick({ try { WallApply } catch {} }); $twl.Start()
+try { WallApply } catch {}
 function Edit {
   $p = J 'pc.json'; $cfg = J 'cfg.json'
   $f = New-Object Windows.Forms.Form -Property @{ Text = '⚙ This PC'; Width = 360; Height = 330; BackColor = $CL.bg; ForeColor = $CL.tx; StartPosition = 'CenterScreen'; FormBorderStyle = 'FixedDialog'; TopMost = $true }
