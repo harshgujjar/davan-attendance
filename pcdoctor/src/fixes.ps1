@@ -113,7 +113,7 @@ function PD-Fix([string]$fix, $a, [string]$by = 'auto', [string]$cid = '') {
   $meta = $PD_FIX[$fix]; $script:PDFixArgs = $a   # 1.71: the fix book keeps the arguments too
   if ($meta.del -and $by -eq 'auto') { return @{ ok = $false; txt = 'not run: it deletes files - only after the Super Admin''s OK' } }   # strict rule, 2nd lock
   if ($meta.perm -and $meta.k -ne 'light' -and (PD-Frozen) -and !$a.now) { $r = PD-ThawQueue $fix $a $by; PD-FixLog $fix $r $by $cid; return $r }
-  PD-Log "fix $fix by $by"
+  PD-Log "fix $fix by $by"; $script:PDFixCid = $cid   # 1.95: a fix can report live progress to lab/res/<hwid>/<cid>
   $r = try { & ('Fix-' + $fix) $a } catch { @{ ok = $false; txt = 'error: ' + $_.Exception.Message } }
   if ($meta.perm -and $meta.k -eq 'light' -and (PD-Frozen) -and $r.ok) { $r.txt += ' (Frozen PC: lasts until restart - a permanent copy is queued for Thawed)'; PD-ThawQueue $fix $a $by | Out-Null }
   PD-FixLog $fix $r $by $cid
@@ -237,8 +237,15 @@ function Fix-android_clean($a) {
   $before = (Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'").FreeSpace
   $script:PDAvdKeep = $(if ($a -and "$($a.keepAvd)" -match '^\d+$') { [int]$a.keepAvd } else { $null })
   $plan = PD-AndroidPlan; $script:PDAvdKeep = $null
-  foreach ($i in $plan.items) { if (PD-Busy) { Start-Sleep 30 }; Remove-Item $i -Recurse -Force -ErrorAction SilentlyContinue }
+  # 1.95 (user, 02-Dec-2026: "Clean shows a progress bar - it should be live"): every ~4 s the Console gets folders done / GB freed so far
+  $n = @($plan.items).Count; $k = 0; $lastP = [datetime]::MinValue; $hw = PD-Hwid
+  foreach ($i in $plan.items) { $k++; if (PD-Busy) { Start-Sleep 30 }; Remove-Item $i -Recurse -Force -ErrorAction SilentlyContinue
+    if ($script:PDFixCid -and ((Get-Date) - $lastP).TotalSeconds -ge 4) { $lastP = Get-Date
+      $fr = [math]::Round(((Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'").FreeSpace - $before) / 1GB, 1)
+      PD-Db PATCH ('lab/res/' + $hw + '/' + $script:PDFixCid) @{ st = 'running'; pct = [int](100 * $k / [math]::Max(1, $n)); prog = "$k / $n folders · $fr GB freed so far · " + (Split-Path $i -Leaf); t = (PD-NowMs) } -NoQueue | Out-Null } }
+  if ($script:PDFixCid) { PD-Db PATCH ('lab/res/' + $hw + '/' + $script:PDFixCid) @{ st = 'running'; pct = 99; prog = 'Temp files + crash dumps …'; t = (PD-NowMs) } -NoQueue | Out-Null }
   Fix-clean_temp $a | Out-Null
+  try { Set-Content (Join-Path $PD.Root 'req\now.flag') '1' } catch {}   # 1.95: fresh drive sizes on the Console right after a clean (was: next day)
   $c = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
   $gb = [math]::Round(($c.FreeSpace - $before) / 1GB, 1); $pct = [math]::Round(100 * $c.FreeSpace / $c.Size)
   @{ ok = $true; txt = "Freed $gb GB (planned ≈ $($plan.gb) GB). C: now $pct% free"; freePct = $pct }
@@ -288,6 +295,9 @@ function Fix-update_install($a) {
   @{ ok = ($r.ResultCode -eq 2); txt = "Installed $($col.Count) update(s)" + $(if ($r.RebootRequired) { ' - restart needed' } else { '' }); restart = $r.RebootRequired }
 }
 function Fix-rename($a) { $n = ([string]$a.name).ToUpper(); if ($n -notmatch '^[A-Z0-9-]{1,15}$') { return @{ ok = $false; txt = 'Bad name' } }
+  # 1.95 (user, 02-Dec-2026: "Rename this PC ❌ x85" on B7 - Windows said "the new name is the same as the current name"): already that name = done
+  $pend = try { [string](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName' -ErrorAction Stop).ComputerName } catch { $env:COMPUTERNAME }
+  if ($n -eq $env:COMPUTERNAME.ToUpper() -and $n -eq $pend.ToUpper()) { try { PD-Db PATCH ('lab/pcs/' + (PD-Hwid)) @{ renameReq = $null } | Out-Null } catch {}; return @{ ok = $true; txt = "Windows name is already $n - nothing to do" } }
   Rename-Computer -NewName $n -Force -ErrorAction Stop; @{ ok = $true; txt = "Windows name -> $n at the next restart"; restart = $true; undo = @{ fix = 'rename'; old = $env:COMPUTERNAME } } }
 function Fix-restart($a) {
   if ((PD-InUse) -and !$a.force) { return @{ ok = $false; txt = 'Someone is using this PC - not restarted (it restarts at shutdown / a free period).'; later = $true } }

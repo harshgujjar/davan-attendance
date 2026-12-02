@@ -53,6 +53,7 @@ function A-SyncPc {
   # 1.16 (05-Nov-2026: two laptops were Assigned "GUJJAR" by mistake and a rename was waiting for the restart): compare with the name Windows
   # will have AFTER the restart; when the Console name is the current name again, the waiting rename is cancelled (no restart, nothing deleted)
   $pend = try { [string](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName' -ErrorAction Stop).ComputerName } catch { $env:COMPUTERNAME }
+  if ($want -and $pc.renameReq -and $want -eq $env:COMPUTERNAME -and $want -eq $pend) { $up.renameReq = $null }   # 1.95: already renamed - stop asking
   if ($want -and $pc.renameReq -and $want -ne $pend) {
     if ($want -eq $env:COMPUTERNAME) {
       try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName' ComputerName $want -ErrorAction Stop
