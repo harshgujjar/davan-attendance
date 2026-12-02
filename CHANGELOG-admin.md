@@ -2,6 +2,18 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2048 · 01-Dec-2026 IST
+User: "explanation is still one line" - phones and browsers kept the question bank downloaded earlier that day. New tiny file learn/bank-v.txt (= bank.json "v", now 3): placement.js (v18) fetches the bank again when it is newer; widgets check it every ~2 h (GitHub only, no DB reads). Raise both numbers with every bank change. Pairs with portal v11.136, student test 1037, staff widget w377. placement.js `loadBank`, widgets Placement.sync.
+
+## v2047 · 01-Dec-2026 IST
+User: "how can I know it's on or off" - the Widget updates buttons showed the chosen one only as green text on yellow. Now the active button is fully green with ✅ (the On/Off rule), also the selected filter on the widget report (wurList), Student help (shpList) and Student questions (sqOpenQ) pages. No data change. `gswRelShow`.
+
+## v2046 · 01-Dec-2026 IST
+User: the explanation was only one line, and wanted earlier days' questions. learn/bank.json: every aptitude question (174) got step-by-step "h" lines; placement.js (v17) shows them after answering / on 👀 Tap to see the answer, and a new "📅 Past questions & answers" page lists the last 14 days' questions with answer + steps (computed from the date, no DB reads). Pairs with portal v11.135, student test 1036, staff widget w376. placement.js `howH`, `pastBtn`, `qpast`.
+
+## v2045 · 01-Dec-2026 IST
+User: "Question of the day - when I click it, open it; I want to know the answer and how". learn/placement.js (v16): after answering, the 🧠 card says "👀 Tap to see the answer"; a tap shows the options with the right one, the explanation and what you picked (kept in this browser only, localStorage plc_qp). No new DB reads / writes. Pairs with portal v11.134, student test 1035, staff widget w375. placement.js `qShow`, `qod`, `PLC.qs`.
+
 ## v2044 · 28-Nov-2026 IST
 User: the PC Doctor daily job used up free GitHub Actions minutes and is not needed every night. PC Doctor page: new button "▶ Run PC Doctor daily job now" (staff app `pcdRunDaily`, worker v31 `?labdaily=1` starts davan-scraper lab-daily.yml); its nightly timer is removed. No database use; saves ~30 Actions min/month. Pairs with worker v31.
 
