@@ -280,6 +280,25 @@ function A-FreezeMark($e) {
   PD-Event 'freeze' '🧊' ('Stopped without shutdown - last minute row ' + $(if ($t) { PD-IST $t } else { 'unknown (Frozen PC wiped it; DB5 has the rows)' })) @{ lastRow = $t; code = $e.code; nobsod = $e.nobsod } | Out-Null
 }
 
+# ---------- 📜 standing rules for all PCs (1.97, user 02-Dec-2026: "Stay on Windows 10 on every PC leaving admin; turn off the same startup
+# programs - lab only") ----------
+# lab/cfg policies = [{id, fix, groups, args | each (startup names, * allowed), on}]. Each PC in those groups keeps the rule by itself: a fix with a
+# check (PD-Verify) runs again only when the check fails (e.g. after a Deep Freeze restart); "each" = every current startup item whose name
+# matches is turned off (fix startup_off, copy kept for ↩ Undo). The Super Admin approved these rules, so they run as his fix.
+function A-Policies {
+  $c = PD-Cfg; $grp = [string]$S.pc.grp; $sf = Join-Path $PD.Root 'state\rules.json'; $st = PD-H (PD-ReadJson $sf)
+  foreach ($p in @($c.policies)) {
+    if (!$p -or $p.on -eq $false -or !$p.fix -or !$PD_FIX.Contains([string]$p.fix) -or (@($p.groups) -notcontains $grp)) { continue }
+    $by = 'Super Admin (rule: ' + [string]$p.id + ')'
+    try {
+      if ($p.each) {
+        $items = @(Get-CimInstance Win32_StartupCommand -ErrorAction SilentlyContinue | Where-Object { [string]$_.Location -notmatch 'S-1-5-(18|19|20)' } | ForEach-Object { [string]$_.Name } | Where-Object { $_ } | Select-Object -Unique)
+        foreach ($n in $items) { if (@($p.each | Where-Object { $n -like [string]$_ }).Count) { PD-Fix ([string]$p.fix) @{ name = $n } $by | Out-Null } } }
+      else { $a = if ($p.args) { $p.args } else { @{} }; $v = PD-Verify ([string]$p.fix) $a
+        if (($v -and !$v.ok) -or (!$v -and !$st[[string]$p.id])) { $r = PD-Fix ([string]$p.fix) $a $by; if ($r.ok) { $st[[string]$p.id] = PD-NowMs } } }
+    } catch { PD-Log ('rule ' + $p.id + ': ' + $_.Exception.Message) } }
+  PD-WriteJson $sf $st
+}
 # ---------- 🖼️ desktop background (1.93, user 02-Dec-2026: "college logo as a permanent backdrop, black, Center, locked - admin can change it
 # at once with the password; must work without internet") ----------
 # The logo is kept on the PC (wallpaper\logo.*; the built-in copy ships with PC Doctor as bin\davan-logo.jpg) - putting it back never needs the
@@ -942,6 +961,7 @@ while ($true) {
     $t0 = Get-Date
     if ($first -or ($t0 - $S.lastHour).TotalMinutes -ge 60) {
       PD-Cfg -Force | Out-Null; A-SyncPc; A-VerReport; A-Daily; $S.verdict = $null; $S.lastHour = $t0
+      try { A-Policies } catch { PD-Log ('rules: ' + $_.Exception.Message) }   # 1.97: standing rules (lab/cfg policies)
       try { A-SnapCheck } catch { PD-Log ('snapshot: ' + $_.Exception.Message) }   # 1.71 🩺: only what changed goes to the server
       try { A-PrintPwSync } catch {}   # 1.78: printer login password follows the Console
       if (!$first) { A-AutoFix }
