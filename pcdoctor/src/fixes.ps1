@@ -216,7 +216,11 @@ function PD-AndroidPlan {
     if ($as.Count -gt 1) { $items += @($as | Select-Object -Skip 1 | ForEach-Object FullName) }
     $items += @(Get-ChildItem "$($u.FullName)\AndroidStudioProjects" -Recurse -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -in 'build','.gradle','.cxx','intermediates' -and $_.FullName -notmatch '\\src\\' } | ForEach-Object FullName)
     $avds = @(Get-ChildItem "$($u.FullName)\.android\avd\*.avd" -Directory -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
-    $keep = if ($c.android.keepAvd) { [int]$c.android.keepAvd } else { 1 }
+    # 1.92 (user, 02-Dec-2026, B7 option 2): the PC's own "Emulators to keep" (Console -> PC -> Name, group, notes; sent with the clean as
+    # args.keepAvd, else lab/pcs keepAvd from state\pc.json) wins over the lab default; 0 = every emulator goes
+    $keep = if ($null -ne $c.android.keepAvd) { [int]$c.android.keepAvd } else { 1 }
+    $pcj = PD-ReadJson (Join-Path $PD.Root 'state\pc.json'); if ($pcj -and "$($pcj.keepAvd)" -match '^\d+$') { $keep = [int]$pcj.keepAvd }
+    if ($null -ne $script:PDAvdKeep) { $keep = [int]$script:PDAvdKeep }
     foreach ($v in $avds | Select-Object -Skip $keep) { $items += $v.FullName; $ini = $v.FullName -replace '\.avd$','.ini'; if (Test-Path $ini) { $items += $ini } }
     foreach ($v in $avds | Select-Object -First $keep) { $items += @(Get-ChildItem $v.FullName -Filter '*.img' -ErrorAction SilentlyContinue | Where-Object Name -match '^userdata-qemu|^cache' | ForEach-Object FullName) }
     $used = @($avds | Select-Object -First $keep | ForEach-Object { (Get-Content (Join-Path $_.FullName 'config.ini') -ErrorAction SilentlyContinue | Where-Object { $_ -match '^image\.sysdir' }) -replace '.*=\s*','' -replace '/','\' })
@@ -231,7 +235,8 @@ function PD-AndroidPlan {
 function Fix-android_clean($a) {
   if (Get-Process -Name 'studio64','studio','qemu-system-x86_64','emulator' -ErrorAction SilentlyContinue) { return @{ ok = $false; txt = 'Android Studio / emulator is open - Android clean waits until it is closed'; later = $true } }
   $before = (Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'").FreeSpace
-  $plan = PD-AndroidPlan
+  $script:PDAvdKeep = $(if ($a -and "$($a.keepAvd)" -match '^\d+$') { [int]$a.keepAvd } else { $null })
+  $plan = PD-AndroidPlan; $script:PDAvdKeep = $null
   foreach ($i in $plan.items) { if (PD-Busy) { Start-Sleep 30 }; Remove-Item $i -Recurse -Force -ErrorAction SilentlyContinue }
   Fix-clean_temp $a | Out-Null
   $c = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
