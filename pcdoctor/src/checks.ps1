@@ -119,6 +119,12 @@ $PD_EVENTS = @(
 )
 # 1.86 (user, 01-Dec-2026: NUTANANEW was called "RAM error" for ONE corrected "PCI Express Root Port" error): a WHEA event is a RAM error only
 # when the part is memory (or id 47 = corrected memory error). mem = memory, fatal = not corrected (id 18), bus = corrected, other part (PCIe ...)
+# 1.91: a service-start failure of another program (leftover Office licence service, Oracle, updaters ...) or a harmless boot driver ("dam") is not
+# damaged Windows. The name list is data: lab/cfg scmOther (regex words), else this default.
+function PD-ScmOther([string]$Msg) {
+  $c = PD-Cfg; $w = if ($c -and $c.scmOther) { @($c.scmOther) } else { @('Office Software Protection', 'osppsvc', 'ClickToRun', 'Oracle', 'MySQL', 'SQL Server', 'MSSQL', 'Edge Update', 'edgeupdate', 'Google Update', 'gupdate', 'Adobe', 'TeamViewer', 'AnyDesk', 'Mesh Agent', 'VMware', 'VirtualBox', 'Intel\(R\)', 'Realtek', 'NVIDIA', 'AMD ', 'driver\(s\) did not load') }
+  foreach ($x in $w) { if ($Msg -match $x) { return $true } }; $false
+}
 function PD-WheaKind([int]$Id, [string]$Msg) {
   $comp = ''; if ($Msg -match 'Component:\s*([^\r\n]+)') { $comp = $Matches[1].Trim() }
   if ($Id -eq 47 -or $comp -match 'Memory') { return @{ k = 'mem'; comp = $comp; txt = 'Memory error (WHEA)' + $(if ($comp) { ' - ' + $comp } else { '' }) } }

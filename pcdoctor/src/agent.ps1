@@ -292,7 +292,10 @@ function A-Metrics {
   $wh = @{ mem = 0; fatal = 0; bus = 0 }; foreach ($x in @($list | Where-Object { $_.k -eq 'whea' })) { $wk = if ($x.wk) { [string]$x.wk } else { (PD-WheaKind ([int]$x.id) ([string]$x.msg)).k }; $wh[$wk]++ }
   # 1.65: service start failures in the 10 minutes after a crash restart (blue screen / switched off) are the crash's own after-effects, not a damaged Windows
   $crashT = @($list | Where-Object { $_.k -in 'bsod','kp41','unexpected' } | ForEach-Object { [double]$_.t })
-  $scmN = @($list | Where-Object { $e = $_; $_.k -eq 'scm' -and -not (@($crashT | Where-Object { ([double]$e.t - $_) -ge 0 -and ([double]$e.t - $_) -le 600000 }).Count) }).Count
+  # 1.91 (user, 02-Dec-2026: B7 "Windows damaged" = 102x Office Software Protection Platform + Oracle services failing): leftover / other programs'
+  # services and harmless boot drivers do not count as damaged Windows - they go to ev.scmOther (own small rule)
+  $scmOther = @($list | Where-Object { $_.k -eq 'scm' -and (PD-ScmOther ([string]$_.msg)) }).Count
+  $scmN = @($list | Where-Object { $e = $_; $_.k -eq 'scm' -and -not (PD-ScmOther ([string]$_.msg)) -and -not (@($crashT | Where-Object { ([double]$e.t - $_) -ge 0 -and ([double]$e.t - $_) -le 600000 }).Count) }).Count
   $hang = $list | Where-Object { $_.k -eq 'hang' -and $_.prog } | Group-Object prog | Sort-Object Count -Descending | Select-Object -First 1
   $inv = $S.inv; $sm = @(); if ($inv) { $sm = @($inv.disks) }
   $sysDisk = $sm | Select-Object -First 1
@@ -309,8 +312,11 @@ function A-Metrics {
   # and the speed drop only when the CPU was busy (50%+)
   $tmax = ($perf | ForEach-Object { $_.tc } | Where-Object { $_ } | Measure-Object -Maximum).Maximum
   @{
-    smart = @{ realloc = [int]($sm | Measure-Object realloc -Sum).Sum; pending = [int]($sm | Measure-Object pending -Sum).Sum; uncorr = [int]($sm | Measure-Object uncorr -Sum).Sum; crc = [int]($sm | Measure-Object crc -Maximum).Maximum; wear = [int]($sm | Measure-Object wear -Maximum).Maximum }
-    ev = @{ disk7 = @($list | Where-Object { $_.k -eq 'disk' -and $_.id -eq 7 }).Count; whea = $wh.mem; wheaFatal = $wh.fatal; wheaBus = $wh.bus; scm = $scmN; apperr = (& $cnt 'apperr'); throttle = $(if ($tmax -ge 80) { & $cnt 'throttle' } else { 0 })
+    # 1.91 (user, 02-Dec-2026: B7 "Disk failing 90%" for 6 pending sectors on a 2-month-old SSD - next day 0): a few pending sectors on an SSD are
+    # smart.pendSsd (orange "watch"); smart.pending (the red rule) = hard disks, or 50+ on an SSD
+    smart = @{ realloc = [int]($sm | Measure-Object realloc -Sum).Sum; pending = [int](@($sm | Where-Object { $_.media -ne 'SSD' -or [int]$_.pending -ge 50 }) | Measure-Object pending -Sum).Sum
+      pendSsd = [int](@($sm | Where-Object { $_.media -eq 'SSD' -and [int]$_.pending -lt 50 }) | Measure-Object pending -Sum).Sum; uncorr = [int]($sm | Measure-Object uncorr -Sum).Sum; crc = [int]($sm | Measure-Object crc -Maximum).Maximum; wear = [int]($sm | Measure-Object wear -Maximum).Maximum }
+    ev = @{ disk7 = @($list | Where-Object { $_.k -eq 'disk' -and $_.id -eq 7 }).Count; whea = $wh.mem; wheaFatal = $wh.fatal; wheaBus = $wh.bus; scm = $scmN; scmOther = $scmOther; apperr = (& $cnt 'apperr'); throttle = $(if ($tmax -ge 80) { & $cnt 'throttle' } else { 0 })
             hangTop = [string]$hang.Name; hangTopN = [int]$hang.Count; kp41nob = @($list | Where-Object { $_.k -eq 'kp41' -and $_.nobsod }).Count; clockJump = @($list | Where-Object { $_.k -eq 'clock' -and $_.jump -lt -60 }).Count }
     mdiag = @{ fail = @($list | Where-Object { $_.k -eq 'mdiag' -and $_.id -in 1202,1102 }).Count }
     bsod = @{ n7 = $bs.Count; ram = $(if ([int]$bsk['ram'] -ge 2) { [int]$bsk['ram'] } else { 0 }); ram1 = $(if ([int]$bsk['ram'] -eq 1) { 1 } else { 0 }); windows = [int]$bsk['windows']; last = $(if ($bs.Count) { ($bs | Select-Object -Last 1).code } else { '' }) }
