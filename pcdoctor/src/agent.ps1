@@ -762,7 +762,8 @@ function A-Watch {
     $key = [string]$e.prog + '_' + [string]$e.t; if ($S.wseen.ContainsKey($key)) { continue }
     $S.wseen[$key] = [int64]$e.t; $new++
     PD-Db PUT ('lab/events/' + $h + '/e' + $e.t + $e.id) $e | Out-Null
-    if ($e.k -eq 'wupg') { PD-Alert ('winupg_' + $e.prog) ("🪟 $env:COMPUTERNAME: " + $e.txt) ($e.prog + ' from ' + $e.dir + ' - a Windows upgrade program is running on this PC') 'amber' }
+    # 1.90 (user, 02-Dec-2026: two alerts for one upgrade - SetupHost + WindowsUpdateBox): one kind 'winupg' per PC (the worker's 6-h gap keeps it to one)
+    if ($e.k -eq 'wupg') { PD-Alert 'winupg' ("🪟 $env:COMPUTERNAME: " + $e.txt) ($e.prog + ' from ' + $e.dir + ' - a Windows upgrade program is running on this PC') 'amber' }
   }
   if ($new) { PD-WriteJson $sf $S.wseen }
   # stuck at ~100%: the last 5 one-minute samples all high (CPU >= 90 or disk busy >= 95)

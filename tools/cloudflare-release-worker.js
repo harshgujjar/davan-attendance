@@ -21,6 +21,7 @@
  *    davan_pub/sa_push (staff app -> ☁️ Cloud alerts -> "This laptop"). Cloud jobs must send {repo, run} = their own running GitHub run,
  *    which is checked with GH_TOKEN, so nobody else can post job alerts. 9:30 pm IST (cron 0,15 16 = 9:30 usage + 9:45 backup release):
  *    DB2 usage of the day as one alert; events older than 30 days are deleted. A timer that cannot start a job sends a red alert.
+ *  - v33 (02-Dec-2026): every PC Doctor alert names the PC (title) + a PC line (lab, IP, user, IST) + what it means / what to do (labAlertPc, LAB_ALERT_HELP, lab/cfg/alertHelp).
  *  - v32 (01-Dec-2026): POST /lab/diag - the PCDoctor-Check.bat report (text + screenshot) straight to DB5 lab/diag/<hwid> (B8 cannot reach GitHub).
  *  - v28 (07-Nov-2026): secret printPw (the office printer login, Console Settings) + POST /lab/pcsecret so PC Doctor PCs fill it in by themselves.
  *  - v27 (07-Nov-2026): PC Doctor pushes carry the exact place (🩺 Fixes of that PC / the PC page) - a tap on the push opens it; kind cm<id> = an approved command finished.
@@ -760,7 +761,35 @@ async function labPc(env, b) {
 // the staff app's 🔔 page switches (NOTIF_REGISTRY a:'stf' lab_*): DB2 davan_pub/notif_off/stf/<key> = true -> not sent
 const labNotifKey = k => /^(fx|pb|cm)/.test(k) ? 'lab_fix' : /^(wide_)/.test(k) ? 'lab_wide' : /^(thaw)/.test(k) ? 'lab_thaw' : /^mesh/.test(k) ? 'lab_mesh' : k === 'rollback' ? 'lab_update' : k === 'sum' ? 'lab_sum' : 'lab_red';
 async function labNotifOff(k) { try { return (await db2('GET', 'davan_pub/notif_off/stf/' + labNotifKey(k))) === true; } catch (e) { return false; } }
+// v33 (user, 02-Dec-2026: "when you send an alert, say WHICH PC and the details, so I know what you are telling me"): every PC alert names the PC
+// in the title (Console name + Windows name) and ends with a PC line (lab / place, IP, who is logged on, IST time) and - for known kinds - what it
+// means and what to do. The words are data: lab/cfg/alertHelp {<kind prefix>: text} overrides / adds to LAB_ALERT_HELP.
+const LAB_ALERT_HELP = {
+  winupg: 'Windows Update started the big Windows upgrade (Windows 11 / a new yearly version) - it can force a restart and take 30-60 min. To stay on Windows 10: Console -> this PC -> Actions -> 🛑 Stay on Windows 10 (stops it now). On a Frozen PC a restart also throws the upgrade away.',
+  whea: 'Windows logged a hardware error. Open this PC -> Last 7 days to see the part (memory = RAM test; PCIe = re-seat the card).',
+  ntfs: 'The file system on the disk is damaged. Run 💽 Check disk on this PC and copy important files off.',
+  bsod: 'The PC crashed with a blue screen. Open this PC -> Last 7 days for the code; one crash is often a driver, two or more need a look.',
+  cfull: 'C: is almost full - the PC becomes slow and updates fail. Press 🧹 Clean on this PC.',
+  rollback: 'A new PC Doctor version did not start on this PC, so it went back to the last good version by itself. Nothing to do unless it repeats.',
+  thaw_done: 'The fixes that waited for a Thawed restart are done. Set Deep Freeze back to Frozen.',
+  uninstall: 'PC Doctor was removed from this PC.'
+};
+async function labAlertPc(env, hwid, a, cfg) {
+  if (!hwid || hwid === 'lab') return a;
+  const pc = (await db5(env, 'GET', 'lab/pcs/' + hwid).catch(() => null)) || {}, nw = (await db5(env, 'GET', 'lab/now/' + hwid).catch(() => null)) || {};
+  const nm = String(pc.name || pc.win || nw.name || hwid), win = String(pc.win || ''), g = ((cfg.groups || {})[pc.grp] || {}).name || '';
+  const tag = nm + (win && win.toUpperCase() !== nm.toUpperCase() ? ' (' + win + ')' : '');
+  let title = String(a.title || '');
+  for (const x of [win, nm]) if (x) title = title.replace(new RegExp('^\\s*(\\S+\\s+)?' + x.replace(/[^A-Za-z0-9]/g, '\\$&') + ':\\s*', 'i'), '$1');   // the old "🪟 LAB-1: " prefix
+  if (!title.toUpperCase().includes(nm.toUpperCase())) title = '🖥️ ' + tag + ' · ' + title;
+  const kind = String(a.kind || ''), help = Object.assign({}, LAB_ALERT_HELP, cfg.alertHelp || {});
+  const hk = Object.keys(help).filter(k => kind.startsWith(k)).sort((x, y) => y.length - x.length)[0];
+  const t = new Date(Date.now() + 5.5 * 3600000), hm = t.toISOString().slice(11, 16), d = t.getUTCDate() + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][t.getUTCMonth()];
+  const line = 'PC: ' + tag + (g ? ' · ' + g : '') + (pc.place ? ' · ' + pc.place : '') + (nw.ip ? ' · IP ' + nw.ip : '') + (nw.user ? ' · logged on: ' + nw.user : '') + ' · ' + d + ' ' + hm + ' IST';
+  return Object.assign({}, a, { title, body: String(a.body || '') + (hk ? '\n👉 ' + help[hk] : '') + '\n' + line });
+}
 async function labAlertSend(env, hwid, a, cfg, noGrid) {
+  a = await labAlertPc(env, hwid, a, cfg);
   if (await labNotifOff(String(a.kind || ''))) return { ok: true, skipped: 'switched off on the 🔔 page' };
   const now = Date.now(), gap = (+cfg.alertGapH || 6) * 3600000, kind = clip(String(a.kind || 'pc').replace(/[^a-z0-9_]/gi, ''), 30) || 'pc';
   const last = (await db5(env, 'GET', 'lab/alerts/last/' + hwid + '/' + kind)) || 0;
@@ -769,9 +798,9 @@ async function labAlertSend(env, hwid, a, cfg, noGrid) {
   if (n >= (+cfg.alertMax || 40)) return { ok: true, skipped: 'daily alert limit' };
   await db5(env, 'PUT', 'lab/alerts/last/' + hwid + '/' + kind, now);
   await db5(env, 'PUT', 'lab/alerts/day/' + day, n + 1);
-  await db5(env, 'POST', 'lab/alerts/log', { t: now, h: hwid, kind, title: clip(a.title, 120), body: clip(a.body, 400) });
+  await db5(env, 'POST', 'lab/alerts/log', { t: now, h: hwid, kind, title: clip(a.title, 120), body: clip(a.body, 700) });
   if (!noGrid) try { await labGridPublish(env); } catch (e) {}
-  return saEvent({ kind: 'lab', color: a.color || 'red', title: clip(a.title, 120), body: clip(a.body, 400), by: 'PC Doctor', link: 'lab.html' + (/^(fx|pb)/.test(kind) ? '#fixes' + (hwid !== 'lab' ? '=' + hwid : '') : hwid !== 'lab' ? '#pc=' + hwid : '') });   // v27: a tap opens that PC's 🩺 Fixes
+  return saEvent({ kind: 'lab', color: a.color || 'red', title: clip(a.title, 120), body: clip(a.body, 700), by: 'PC Doctor', link: 'lab.html' + (/^(fx|pb)/.test(kind) ? '#fixes' + (hwid !== 'lab' ? '=' + hwid : '') : hwid !== 'lab' ? '#pc=' + hwid : '') });   // v27: a tap opens that PC's 🩺 Fixes
 }
 async function labAlert(env, b) {
   const t = await idTokBody(b.idToken, DB5_PROJECT).catch(() => null);
