@@ -100,7 +100,7 @@ body.embed header.top{position:static}
    token from the worker davan-release /lab/tok (staff login -> Super Admin check). Opens inside the staff app (?embed=1) or on its own
    (installable, same staff login). Reads summaries (lab/now, lab/pcs, lab/load), never raw minute rows except "just before the freeze".
    Changelog: CHANGELOG-lab.md. Versions: pcdoctor/lab-version.json (console.build = LAB_BUILD below). */
-const LAB_BUILD = 37, LAB_VER = '1.' + LAB_BUILD;
+const LAB_BUILD = 38, LAB_VER = '1.' + LAB_BUILD;
 try { document.getElementById('brandVer').textContent = 'v' + LAB_VER; } catch (e) {}   // 1.6 (user, 05-Nov-2026): version always under the name
 const DEL_SW = ['clean_temp', 'spooler', 'startup_off', 'android_clean'];   // fixes that delete: never automatic (strict rule 04-Nov)
 const WK = 'https://davan-release.harshgujjar.workers.dev', DB5 = 'https://davan-lab-default-rtdb.asia-southeast1.firebasedatabase.app', K5 = 'AIzaSyAdebhgQpyjd3ZQgUl_UNhLXYUDRJK1C1s';
@@ -240,22 +240,26 @@ async function cmd(h, kind, args, opts) {
   const ro = !!CHECKS[kind];
   await put('lab/cmd/' + h + '/' + id, { kind, args: args || {}, by: opts.by || 'Super Admin', why: opts.why || '', at: Date.now(), ro, ok: opts.ok !== false, st: opts.ok === false ? 'waiting for OK' : 'queued' });
   toast('📨 ' + (kind === 'thawed_now' ? '✅ It is Thawed - run now' : kind === 'mesh_install' ? '🖥️ Install remote agent' : FIX[kind.replace(/^fix:/, '')] || CHECKS[kind] || kind) + ' sent to ' + pcName(h) + ' - it answers within a minute');
-  if (opts.wait !== false) waitRes(h, id, opts.onDone);
+  if (/^fix:(android_)?clean$/.test(kind)) liveProg(h, { pct: 0, prog: 'Sent - waiting for ' + pcName(h) + ' to start (within a minute)…' });   // 1.38: the bar shows at once
+  if (opts.wait !== false) waitRes(h, id, opts.onDone, kind);
   return id;
 }
 // 1.37 (user, 02-Dec-2026: "Clean shows a progress bar - it should be live"): a running fix that reports progress (agent 1.95: pct + prog)
 // shows a live bar at the top until it is done
+// 1.38: after a clean the PC sends a fresh inventory (a few minutes) - the PC page reloads by itself when it arrives (watch lab/inv/<h>/t, 12 min)
+async function invWatch(h) { const t0 = await g('lab/inv/' + h + '/t').catch(() => 0); for (let i = 0; i < 24; i++) { await new Promise(r => setTimeout(r, 30000));
+  const t = await g('lab/inv/' + h + '/t').catch(() => 0); if (t && t !== t0) { toast('💽 ' + pcName(h) + ': new drive sizes in'); if (L.page === 'pc' && L.pc === h) pcDetail(h, true); return; } } }
 function liveProg(h, r) { let el = $('liveProg'); if (!r) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'liveProg'; el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:64px;z-index:60;background:var(--surface);border:1px solid var(--accent);border-radius:10px;padding:10px 14px;width:min(440px,92vw);box-shadow:0 6px 24px #0008'; document.body.appendChild(el); }
   el.innerHTML = '<div class="small"><b>' + esc(pcName(h)) + '</b> · 🧹 working… ' + (r.pct || 0) + '%</div><div style="height:8px;background:var(--border);border-radius:5px;margin:6px 0"><div style="height:8px;width:' + Math.min(100, r.pct || 0) + '%;background:var(--accent);border-radius:5px;transition:width .5s"></div></div><div class="tiny dim">' + esc(r.prog || '') + '</div>'; }
-async function waitRes(h, id, onDone) {
+async function waitRes(h, id, onDone, kind) {
   const end = Date.now() + 25 * 60000;
   for (let i = 0; Date.now() < end; i++) {
     const r0 = L.res['_' + id]; await new Promise(r => setTimeout(r, r0 && r0.st === 'running' && r0.prog ? 3000 : i < 6 ? 5000 : 10000));
     const r = await g('lab/res/' + h + '/' + id).catch(() => null); L.res['_' + id] = r;
     if (r && r.st === 'running' && r.prog) liveProg(h, r);
     if (i >= 40 && !(r && r.st === 'running')) break;
-    if (r && (r.st === 'done' || r.st === 'failed')) { liveProg(h, null); L.res[id] = r; toast((r.st === 'done' ? '✅ ' : '❌ ') + pcName(h) + ': ' + (r.txt || r.st), 7000); if (onDone) onDone(r); if (L.page === 'pc' && L.pc === h) pcDetail(h, true); return r; }
+    if (r && (r.st === 'done' || r.st === 'failed')) { liveProg(h, null); if (/^fix:(android_)?clean$/.test(kind || '')) invWatch(h); L.res[id] = r; toast((r.st === 'done' ? '✅ ' : '❌ ') + pcName(h) + ': ' + (r.txt || r.st), 7000); if (onDone) onDone(r); if (L.page === 'pc' && L.pc === h) pcDetail(h, true); return r; }
   }
   toast('⏳ ' + pcName(h) + ' has not answered yet - it runs the command when it is on.', 6000);
 }
@@ -535,7 +539,8 @@ function startupCard(inv) { const s = (inv || {}).startup; if (!s || !s.sec) ret
     top.map(x => '<div style="margin:6px 0"><div class="row small"><span style="flex:1">' + esc(x.n) + ' <span class="dim">(' + esc(x.what) + ')</span></span><span class="mono">' + (x.ms / 1000).toFixed(1) + ' s</span></div><div class="bar"><i style="width:' + (100 * x.ms / mx) + '%;background:var(--o)"></i></div></div>').join('') + '</div>'; }
 function drivesCard(h, I, n) {
   const df = I.df || {}, dm = I.drives || {}, cp = (L.det.inv || {}).cleanGB;
-  const vol = (I.vols || []).map(v => '<div style="margin:6px 0"><div class="row small"><span style="flex:1">' + esc(v.d) + ' ' + esc(v.label || '') + (/thaw/i.test(v.label || '') ? ' (ThawSpace)' : '') + '</span><span class="mono">' + v.freeGB + ' / ' + v.gb + ' GB free</span></div><div class="bar"><i style="width:' + (100 - 100 * v.freeGB / Math.max(1, v.gb)) + '%;background:' + (v.freeGB / Math.max(1, v.gb) < .15 ? 'var(--r)' : 'var(--blue)') + '"></i></div></div>').join('');
+  // 1.38 (user, 02-Dec-2026: B7 freed 22 GB but the card still said 8 GB free): C: comes from the live minute row (lab/now), not the daily inventory
+  const vol = (I.vols || []).map(v => (/^C:?$/i.test(v.d) && n.cfreeGB != null ? Object.assign({}, v, { freeGB: n.cfreeGB }) : v)).map(v => '<div style="margin:6px 0"><div class="row small"><span style="flex:1">' + esc(v.d) + ' ' + esc(v.label || '') + (/thaw/i.test(v.label || '') ? ' (ThawSpace)' : '') + '</span><span class="mono">' + v.freeGB + ' / ' + v.gb + ' GB free</span></div><div class="bar"><i style="width:' + (100 - 100 * v.freeGB / Math.max(1, v.gb)) + '%;background:' + (v.freeGB / Math.max(1, v.gb) < .15 ? 'var(--r)' : 'var(--blue)') + '"></i></div></div>').join('');
   const where = k => (dm[k] || []).map(x => esc(x.p) + (x.gb != null ? ' <span class="mono">' + x.gb + ' GB</span>' : '')).join('<br>') || '—';
   return '<div class="card"><h3>Drives & Deep Freeze</h3>' + vol + '<div class="kv" style="margin-top:8px"><div>Deep Freeze</div><div>' + (n.df === 'thawed' ? '🔥 Thawed' : n.df === 'frozen' ? '🧊 Frozen' : 'not installed') + (df.ver ? ' · v' + esc(df.ver) : '') + (df.thaw ? ' · ThawSpace ' + esc(df.thaw) : ' · no ThawSpace') + '</div>' +
     '<div>Android Studio</div><div>' + where('studio') + '</div><div>SDK</div><div>' + where('sdk') + '</div><div>Emulators</div><div>' + where('avd') + '</div><div>Gradle</div><div>' + where('gradle') + '</div><div>Projects</div><div>' + where('projects') + '</div></div>' +
