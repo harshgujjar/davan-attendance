@@ -29,6 +29,9 @@ $PD_FIX = [ordered]@{
   'crash_reader'  = @{ k = 'heavy';   l = 'Install the crash reader (cdb)'; sw = $null }
   # 1.71 (user, 07-Nov-2026 - 🩺 Fixes): NUTANANEW's ADMIN has no password and Windows refuses a no-password login from another PC -> printers
   # gave 0x709 / 0x40. user = runs in the logged-in user's own Windows session (a saved login belongs to that user): only the tray's ▶ Fix now runs it.
+  # 1.89 (user, 02-Dec-2026: B8 started the Windows upgrade at 9:31 am - "I want it to stay on Windows 10, stop that upgrade from PC Doctor"):
+  # Windows Update policy = stay on this Windows (10 -> 22H2, the last Windows 10), stops a running upgrade program; deletes nothing; ↩ Undo
+  'upgrade_hold'  = @{ k = 'light';   l = 'Stay on Windows 10 (stop the Windows 11 / big upgrade)'; sw = $null; perm = $true }
   'blank_pw_net'  = @{ k = 'light';   l = 'Let other PCs log in without a password (printer / folder sharing)'; sw = $null; perm = $true }
   'save_login'    = @{ k = 'user';    l = 'Save the login for a sharing PC (this user)'; sw = $null; user = $true }
   # 1.74 (user, 07-Nov-2026: "truly no password"): Windows 11 refuses a GUEST printer install (0x40 / 0x709 - the printer service needs a real login since 2021).
@@ -298,6 +301,21 @@ function Fix-uninstall_update($a) {
   try { $s = New-Object -ComObject Microsoft.Update.Session; foreach ($u in $s.CreateUpdateSearcher().Search('IsInstalled=0').Updates) { if ($u.KBArticleIDs -contains $kb) { $u.IsHidden = $true } } } catch {}
   @{ ok = ($r.code -in 0, 3010); txt = "KB$kb uninstalled + hidden (code $($r.code))"; restart = $true }
 }
+$PD_UPG_VALS = 'ProductVersion', 'TargetReleaseVersion', 'TargetReleaseVersionInfo', 'DisableOSUpgrade'
+function Fix-upgrade_hold($a) {
+  $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'; $k2 = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\OSUpgrade'
+  $cur = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
+  $w11 = [int]$cur.CurrentBuildNumber -ge 22000
+  $prod = if ($w11) { 'Windows 11' } else { 'Windows 10' }; $info = if ($w11) { [string]$cur.DisplayVersion } else { '22H2' }
+  $old = @{}; $o1 = Get-ItemProperty $k -ErrorAction SilentlyContinue; foreach ($n in $PD_UPG_VALS) { $old[$n] = $o1.$n }; $old.AllowOSUpgrade = (Get-ItemProperty $k2 -ErrorAction SilentlyContinue).AllowOSUpgrade
+  New-Item $k -Force -ErrorAction SilentlyContinue | Out-Null; New-Item $k2 -Force -ErrorAction SilentlyContinue | Out-Null
+  Set-ItemProperty $k ProductVersion $prod -Type String; Set-ItemProperty $k TargetReleaseVersion 1 -Type DWord; Set-ItemProperty $k TargetReleaseVersionInfo $info -Type String
+  Set-ItemProperty $k DisableOSUpgrade 1 -Type DWord; Set-ItemProperty $k2 AllowOSUpgrade 0 -Type DWord
+  # the upgrade programs that are running now are stopped (their downloaded files stay - nothing is deleted)
+  $st = @(Get-Process SetupHost, SetupPrep, WindowsUpdateBox, Windows10UpgraderApp -ErrorAction SilentlyContinue) + @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -like '*\$WINDOWS.~BT\*' } | ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue })
+  $names = @($st | Where-Object { $_ } | ForEach-Object { $_.ProcessName } | Select-Object -Unique); $st | Where-Object { $_ } | Stop-Process -Force -ErrorAction SilentlyContinue
+  @{ ok = $true; txt = "Stays on $prod $info - Windows Update will not upgrade it (security updates still come)." + $(if ($names.Count) { ' Stopped the running upgrade: ' + ($names -join ', ') + '.' } else { '' }) + ' ↩ Undo allows the upgrade again.'; undo = @{ fix = 'upgrade_hold'; old = $old } }
+}
 # 1.71 (user, 07-Nov-2026): Windows never lets another PC log in to an account without a password (LimitBlankPasswordUse = 1). NUTANANEW's
 # ADMIN has none and the user wants to keep it that way - this lets the other PCs in (they then use it for printers / folders). ↩ Undo puts it back.
 function Fix-blank_pw_net($a) {
@@ -446,6 +464,9 @@ function PD-Verify([string]$fix, $a) {
                        return @{ ok = (($pr -notcontains 'Public') -and $fw -gt 0); txt = 'Network ' + ($pr -join ', ') + ', ' + $fw + ' sharing rules on'; t = (PD-NowMs) } }
       'rpc_print'    { $x = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' -ErrorAction SilentlyContinue).RpcAuthnLevelPrivacyEnabled; $y = (Get-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC' -ErrorAction SilentlyContinue).RpcUseNamedPipeProtocol
                        return @{ ok = ($x -eq 0 -and $y -eq 1); txt = "RpcAuthnLevelPrivacyEnabled=$x, RpcUseNamedPipeProtocol=$y"; t = (PD-NowMs) } }
+      'upgrade_hold' { $x = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate' -ErrorAction SilentlyContinue
+                       $run = @(Get-Process SetupHost, WindowsUpdateBox -ErrorAction SilentlyContinue).Count
+                       return @{ ok = ($x.TargetReleaseVersion -eq 1 -and $x.ProductVersion -and $x.DisableOSUpgrade -eq 1); txt = "Hold: $($x.ProductVersion) $($x.TargetReleaseVersionInfo), DisableOSUpgrade=$($x.DisableOSUpgrade), upgrade programs running: $run"; t = (PD-NowMs) } }
       'blank_pw_net' { $x = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' -ErrorAction SilentlyContinue).LimitBlankPasswordUse
                        return @{ ok = ($x -eq 0); txt = "LimitBlankPasswordUse=$x (0 = other PCs may log in without a password)"; t = (PD-NowMs) } }
       'printer_ip'   { $n = if ($a -and $a.name) { [string]$a.name } elseif ($a -and $a.ip) { 'Printer ' + $a.ip } else { '' }; if (!$n) { return $null }
@@ -469,6 +490,7 @@ $PD_CMD = @{
   'net_private'  = @{ c = "Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private; Enable-NetFirewallRule -DisplayGroup 'Network Discovery','File and Printer Sharing'"; u = 'Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Public' }
   'rpc_print'    = @{ c = "Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' RpcAuthnLevelPrivacyEnabled 0 -Type DWord; `$p='HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC'; New-Item `$p -Force | Out-Null; Set-ItemProperty `$p RpcUseNamedPipeProtocol 1 -Type DWord; Set-ItemProperty `$p RpcProtocols 7 -Type DWord; Restart-Service Spooler -Force"
                      u = "Remove-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' RpcAuthnLevelPrivacyEnabled; Remove-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC' RpcUseNamedPipeProtocol,RpcProtocols; Restart-Service Spooler -Force" }
+  'upgrade_hold' = @{ c = 'reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" /v TargetReleaseVersion /t REG_DWORD /d 1 /f & reg add ... /v ProductVersion /d "Windows 10" & /v TargetReleaseVersionInfo /d 22H2 & /v DisableOSUpgrade /d 1'; u = 'reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" /v TargetReleaseVersion /f (and the other 3 values)' }
   'blank_pw_net' = @{ c = 'reg add "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" /v LimitBlankPasswordUse /t REG_DWORD /d 0 /f'; u = 'reg add "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" /v LimitBlankPasswordUse /t REG_DWORD /d 1 /f' }
   'save_login'   = @{ c = 'cmdkey /add:{host} /user:{user} /pass:THE-PASSWORD   (normal Command Prompt, NOT as admin; leave /pass: empty for no password)'; u = 'cmdkey /delete:{host}' }
   'printer_guest' = @{ c = 'Add-PrinterPort -Name "\\{host}\<printer share>"; Add-Printer -Name "<printer share> ({host})" -DriverName "<driver name>" -PortName "\\{host}\<printer share>"   (driver installed first)'; u = 'Remove-Printer -Name "<printer share> ({host})"' }
@@ -522,6 +544,10 @@ function PD-Undo($u) {
     'smb_share'   { Set-SmbClientConfiguration -EnableInsecureGuestLogons ([bool]$u.old.guest) -Force -ErrorAction SilentlyContinue; 'sharing settings put back' }
     'startup_on'  { foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run') { $v = (Get-ItemProperty "$k-DavanOff" -ErrorAction SilentlyContinue).($u.name); if ($v) { Set-ItemProperty $k $u.name $v; Remove-ItemProperty "$k-DavanOff" $u.name } }; "startup item $($u.name) back on" }
     'rename'      { Rename-Computer -NewName $u.old -Force; "name back to $($u.old) at restart" }
+    'upgrade_hold' { $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'; $k2 = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\OSUpgrade'
+      foreach ($n in $PD_UPG_VALS) { $v = $u.old.$n; if ($null -eq $v) { Remove-ItemProperty $k $n -ErrorAction SilentlyContinue } else { Set-ItemProperty $k $n $v } }
+      if ($null -eq $u.old.AllowOSUpgrade) { Remove-ItemProperty $k2 AllowOSUpgrade -ErrorAction SilentlyContinue } else { Set-ItemProperty $k2 AllowOSUpgrade $u.old.AllowOSUpgrade -Type DWord }
+      'Windows upgrade allowed again (hold removed)' }
     'blank_pw_net' { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' LimitBlankPasswordUse $(if ($null -eq $u.old) { 1 } else { [int]$u.old }) -Type DWord; 'other PCs need a password again (no-password logins blocked)' }
     'print_user'   { if ($u.new) { Remove-LocalUser -Name ([string]$u.user) -ErrorAction SilentlyContinue; Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList' -Name ([string]$u.user) -ErrorAction SilentlyContinue; Remove-Item (Join-Path $PD.Root 'state\printuser.json') -ErrorAction SilentlyContinue; 'printer login ' + $u.user + ' removed' } else { 'the user was there before - left as it was' } }
     'driver_share' { Remove-SmbShare -Name $PD_DRVSHARE -Force -ErrorAction SilentlyContinue; 'driver share PCDoctor-Drivers switched off (the copied driver files stay)' }
