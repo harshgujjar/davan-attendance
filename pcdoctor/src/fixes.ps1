@@ -31,6 +31,9 @@ $PD_FIX = [ordered]@{
   # gave 0x709 / 0x40. user = runs in the logged-in user's own Windows session (a saved login belongs to that user): only the tray's ▶ Fix now runs it.
   # 1.89 (user, 02-Dec-2026: B8 started the Windows upgrade at 9:31 am - "I want it to stay on Windows 10, stop that upgrade from PC Doctor"):
   # Windows Update policy = stay on this Windows (10 -> 22H2, the last Windows 10), stops a running upgrade program; deletes nothing; ↩ Undo
+  # 1.106 (user, 03-Dec-2026, Nutana1: startup items "A" / "F" = random-named .exe in AppData\Roaming that come back when unticked - "use PC Doctor and
+  # take it off, only on this PC first"): stop them, remove every way they start, files to quarantine (renamed, not deleted); ↩ Undo puts all back
+  'malware_remove' = @{ k = 'light';  l = 'Remove a suspicious program (stop + startup entries off + file to quarantine)'; sw = $null; del = $true }
   'upgrade_hold'  = @{ k = 'light';   l = 'Stay on Windows 10 (stop the Windows 11 / big upgrade)'; sw = $null; perm = $true }
   'blank_pw_net'  = @{ k = 'light';   l = 'Let other PCs log in without a password (printer / folder sharing)'; sw = $null; perm = $true }
   'save_login'    = @{ k = 'user';    l = 'Save the login for a sharing PC (this user)'; sw = $null; user = $true }
@@ -323,6 +326,33 @@ function Fix-uninstall_update($a) {
   @{ ok = ($r.code -in 0, 3010); txt = "KB$kb uninstalled + hidden (code $($r.code))"; restart = $true }
 }
 $PD_UPG_VALS = 'ProductVersion', 'TargetReleaseVersion', 'TargetReleaseVersionInfo', 'DisableOSUpgrade'
+function Fix-malware_remove($a) {
+  $files = @($a.files | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^[A-Za-z]:\\' }); if (!$files.Count) { return @{ ok = $false; txt = 'Which files? (args.files)' } }
+  $names = @($files | ForEach-Object { [IO.Path]::GetFileName($_) }); $rep = @(); $undo = @{ fix = 'malware_remove'; files = @(); runs = @(); tasks = @() }
+  # 1. stop: every process started from one of the files (twice - two of them can restart each other)
+  foreach ($round in 1..3) { foreach ($p in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and ($files -contains [string]$_.ExecutablePath -or $names -contains [IO.Path]::GetFileName([string]$_.ExecutablePath)) })) {
+      try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop; $rep += "stopped $($p.Name) (pid $($p.ProcessId))" } catch { $rep += "could not stop $($p.Name): $($_.Exception.Message)" } }; Start-Sleep -Milliseconds 700 }
+  # 2. startup entries: every Run / RunOnce value (machine + each user) that points at one of the files - a copy is kept for Undo
+  $keys = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run') +
+    @(Get-ChildItem 'Registry::HKEY_USERS' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^S-1-5-21-[\d-]+$' } | ForEach-Object { "Registry::HKEY_USERS\$($_.PSChildName)\Software\Microsoft\Windows\CurrentVersion\Run"; "Registry::HKEY_USERS\$($_.PSChildName)\Software\Microsoft\Windows\CurrentVersion\RunOnce" })
+  foreach ($k in $keys) { $it = Get-ItemProperty $k -ErrorAction SilentlyContinue; if (!$it) { continue }
+    foreach ($pp in @($it.PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' })) { $v = [string]$pp.Value
+      if (@($names | Where-Object { $v -like "*$_*" }).Count) { Remove-ItemProperty $k -Name $pp.Name -ErrorAction SilentlyContinue; $undo.runs += @{ k = $k; n = $pp.Name; v = $v }; $rep += "startup entry '$($pp.Name)' removed ($k)" } } }
+  # Startup folders: shortcuts / copies with those names
+  foreach ($d in @(PD-StartupDirs)) { foreach ($f in @(Get-ChildItem $d -File -ErrorAction SilentlyContinue | Where-Object { $names -contains $_.Name })) { $files += $f.FullName } }
+  # scheduled tasks that start one of the files
+  try { $csv = @(schtasks.exe /query /fo csv /v 2>$null | ConvertFrom-Csv -ErrorAction Stop)
+    foreach ($t in $csv) { $tr = [string]$t.'Task To Run'; if ($tr -and @($names | Where-Object { $tr -like "*$_*" }).Count -and [string]$t.TaskName -notlike '*Davan*') {
+        $xml = (schtasks.exe /query /tn $t.TaskName /xml 2>$null) -join "`n"; schtasks.exe /delete /tn $t.TaskName /f 2>&1 | Out-Null; $undo.tasks += @{ n = [string]$t.TaskName; xml = $xml }; $rep += "scheduled task '$($t.TaskName)' removed" } } } catch {}
+  # 3. files to quarantine (renamed .quarantine - cannot run; nothing deleted)
+  $q = Join-Path $PD.Root ('quarantine\' + (Get-Date -Format 'yyyyMMdd-HHmmss')); New-Item -ItemType Directory -Force $q | Out-Null
+  foreach ($f in @($files | Select-Object -Unique)) { if (!(Test-Path -LiteralPath $f)) { $rep += "not found: $f"; continue }
+    $to = Join-Path $q ([IO.Path]::GetFileName($f) + '.quarantine')
+    try { Move-Item -LiteralPath $f $to -Force -ErrorAction Stop; $undo.files += @{ from = $f; to = $to }; $rep += "moved to quarantine: $f" } catch { $rep += "could not move $f : $($_.Exception.Message)" } }
+  $left = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and $names -contains [IO.Path]::GetFileName([string]$_.ExecutablePath) }).Count
+  $gone = @($a.files | Where-Object { Test-Path -LiteralPath ([string]$_) }).Count -eq 0
+  @{ ok = ($gone -and !$left); txt = ($rep -join ' | ') + $(if ($gone -and !$left) { ' => removed. Scan with KVRT as well (it can hide elsewhere).' } else { " => NOT fully removed (files left: $(!$gone), still running: $left)" }); undo = $undo }
+}
 function Fix-upgrade_hold($a) {
   $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'; $k2 = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\OSUpgrade'
   $cur = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
@@ -571,6 +601,10 @@ function PD-Undo($u) {
       foreach ($n in $PD_UPG_VALS) { $v = $u.old.$n; if ($null -eq $v) { Remove-ItemProperty $k $n -ErrorAction SilentlyContinue } else { Set-ItemProperty $k $n $v } }
       if ($null -eq $u.old.AllowOSUpgrade) { Remove-ItemProperty $k2 AllowOSUpgrade -ErrorAction SilentlyContinue } else { Set-ItemProperty $k2 AllowOSUpgrade $u.old.AllowOSUpgrade -Type DWord }
       'Windows upgrade allowed again (hold removed)' }
+    'malware_remove' { foreach ($x in @($u.files)) { if (Test-Path -LiteralPath $x.to) { Move-Item -LiteralPath $x.to $x.from -Force -ErrorAction SilentlyContinue } }
+      foreach ($x in @($u.runs)) { Set-ItemProperty $x.k $x.n $x.v -ErrorAction SilentlyContinue }
+      foreach ($x in @($u.tasks)) { if ($x.xml) { $tf = Join-Path $env:TEMP 'pd-task.xml'; [IO.File]::WriteAllText($tf, $x.xml); schtasks.exe /create /tn $x.n /xml $tf /f 2>&1 | Out-Null; Remove-Item $tf -Force -ErrorAction SilentlyContinue } }
+      'suspicious program put back (files, startup entries, tasks)' }
     'blank_pw_net' { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' LimitBlankPasswordUse $(if ($null -eq $u.old) { 1 } else { [int]$u.old }) -Type DWord; 'other PCs need a password again (no-password logins blocked)' }
     'print_user'   { if ($u.new) { Remove-LocalUser -Name ([string]$u.user) -ErrorAction SilentlyContinue; Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList' -Name ([string]$u.user) -ErrorAction SilentlyContinue; Remove-Item (Join-Path $PD.Root 'state\printuser.json') -ErrorAction SilentlyContinue; 'printer login ' + $u.user + ' removed' } else { 'the user was there before - left as it was' } }
     'driver_share' { Remove-SmbShare -Name $PD_DRVSHARE -Force -ErrorAction SilentlyContinue; 'driver share PCDoctor-Drivers switched off (the copied driver files stay)' }
