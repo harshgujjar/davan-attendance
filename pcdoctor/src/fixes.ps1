@@ -381,9 +381,15 @@ function Fix-printer_localport($a) {
   if (!$had) { New-ItemProperty $pk -Name $port -Value '' -PropertyType String -Force | Out-Null; Restart-Service Spooler -Force -ErrorAction SilentlyContinue; Start-Sleep 4 }
   $esc = $nm.Replace('\', '\\').Replace("'", "\'")
   if (@(Get-CimInstance Win32_Printer -Filter "Name='$esc'" -ErrorAction SilentlyContinue).Count) { return @{ ok = $true; txt = "Printer '$nm' is already there (port $port)" } }
-  try { $p = ([wmiclass]'Win32_Printer').CreateInstance(); $p.DeviceID = $nm; $p.DriverName = $drv; $p.PortName = $port; $p.Network = $false; $p.Shared = $false; [void]$p.Put() } catch { return @{ ok = $false; txt = "Could not add the printer: $($_.Exception.Message)" } }
+  # 1.110 (Nutana1: "Put: Access denied"): the printer-driver privilege must be switched on in the WMI call itself; else Windows' own printui (existing driver)
+  $how = 'WMI'; $err1 = ''
+  try { $c = [wmiclass]'Win32_Printer'; $c.psbase.Scope.Options.EnablePrivileges = $true; $p = $c.CreateInstance(); $p.DeviceID = $nm; $p.DriverName = $drv; $p.PortName = $port; $p.Network = $false; $p.Shared = $false; [void]$p.Put() }
+  catch { $err1 = $_.Exception.Message; $how = 'printui'
+    $pa = '/if /b "' + $nm + '" /r "' + $port + '" /m "' + $drv + '" /f "' + "$env:SystemRoot\inf\ntprint.inf" + '" /u /q'
+    Start-Process rundll32.exe -ArgumentList ('printui.dll,PrintUIEntry ' + $pa) -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue; Start-Sleep 3 }
   $ok = @(Get-CimInstance Win32_Printer -Filter "Name='$esc'" -ErrorAction SilentlyContinue).Count -gt 0
-  @{ ok = $ok; txt = $(if ($ok) { "Printer '$nm' added (port $port, driver $drv). The Windows user needs the saved login for $h (save_login) - then print a test page." } else { "Printer '$nm' did not appear" }); undo = @{ fix = 'printer_localport'; name = $nm; port = $port; newport = !$had } }
+  if (!$ok -and $err1) { return @{ ok = $false; txt = "Could not add the printer (WMI: $err1; printui did not add it either)" } }
+  @{ ok = $ok; txt = $(if ($ok) { "Printer '$nm' added by $how (port $port, driver $drv). The Windows user needs the saved login for $h (save_login) - then print a test page." } else { "Printer '$nm' did not appear" }); undo = @{ fix = 'printer_localport'; name = $nm; port = $port; newport = !$had } }
 }
 function Fix-upgrade_hold($a) {
   $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'; $k2 = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\OSUpgrade'
