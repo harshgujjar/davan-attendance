@@ -1,6 +1,7 @@
 # Davan Phone Doctor - changelog
 (App: DavanPhoneDoctor.apk + phonedoc-version.json, settings phonedoc-cfg.json; source in davan-scraper widgets/phonedoc.)
 
+- cfg 03-Dec-2026: cleaner words made exact ("phone cleaner", "junk cleaner"...) - "Video Noise Cleaner" on the Redmi Note 8 was wrongly flagged.
 - p1 (03-Dec-2026): first build. User: "this phone has become super slow - help me with phone doctor". Checks restart age, storage,
   RAM, heat, battery saver, animations, live wallpaper, system update age, cleaner/booster apps, unused / biggest apps, cache,
   photos/videos, WhatsApp, speed test; each problem has a one-tap fix button. Saves a check-up every 6 h to DB1
