@@ -483,7 +483,19 @@ function WallUnlockBtn { WallSend @{ mode = 'unlocked' }; $script:wallMsg.Text =
 function WallLockBtn { $cur = [string](Get-ItemProperty 'HKCU:\Control Panel\Desktop' -ErrorAction SilentlyContinue).WallPaper
   if (!$cur -or !(Test-Path $cur) -or $cur -like "$Root\*") { $cur = "$env:APPDATA\Microsoft\Windows\Themes\TranscodedWallpaper" }
   if (Test-Path $cur) { WallOwn $cur } else { $script:wallMsg.Text = 'No picture found on the screen - use Choose picture.' } }
-$twl = New-Object Windows.Forms.Timer -Property @{ Interval = 3000 }; $twl.Add_Tick({ try { WallApply } catch {} }); $twl.Start()
+# 1.111 📸 screenshot asked by the Super Admin (state\shotreq.json from the agent): this screen as ONE small JPEG (max 1280 px wide, quality 50)
+# into req\shot.jpg - the agent sends it. A note on this PC says it was taken.
+$script:shotSeen = 0
+function ShotTake {
+  $q = J 'shotreq.json'; if (!$q -or [int64]$q.t -le $script:shotSeen -or ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [int64]$q.t) -gt 60000) { return }; $script:shotSeen = [int64]$q.t
+  try { Add-Type -AssemblyName System.Drawing; $b = [Windows.Forms.SystemInformation]::VirtualScreen; $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size); $w = [math]::Min(1280, $b.Width); $sm = New-Object Drawing.Bitmap $bmp, $w, ([int]($b.Height * $w / $b.Width))
+    $enc = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }; $ep = New-Object Drawing.Imaging.EncoderParameters 1
+    $ep.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), 50L; $tmp = "$Rq\shot.tmp"; $sm.Save($tmp, $enc, $ep); $g.Dispose(); $bmp.Dispose(); $sm.Dispose()
+    Move-Item $tmp "$Rq\shot.jpg" -Force
+    try { $ni.ShowBalloonTip(4000, 'PC Doctor', '📸 A screenshot of this screen was taken for the Super Admin.', 'Info') } catch {} } catch {}
+}
+$twl = New-Object Windows.Forms.Timer -Property @{ Interval = 3000 }; $twl.Add_Tick({ try { WallApply } catch {}; try { ShotTake } catch {} }); $twl.Start()
 try { WallApply } catch {}
 function Edit {
   $p = J 'pc.json'; $cfg = J 'cfg.json'

@@ -618,6 +618,16 @@ function A-Do([string]$kind, $a, [string]$by, [string]$id) {
     '^(save_usb)$'   { $u = A-Usb -Force; @{ ok = [bool]$u; txt = $(if ($u) { "Saved to $u" } else { 'No pendrive' }) } }
     '^(loader_log)$' { $lf = Join-Path $PD.Root 'log\loader.log'; @{ ok = $true; txt = 'Last updater log lines'; data = @($(if (Test-Path $lf) { Get-Content $lf -Tail 30 } else { 'no log' })) } }   # 1.25 read-only
     '^(wall_sync)$'  { A-SyncPc; PD-Cfg -Force | Out-Null; A-Wall -Full; $ws = PD-ReadJson (Join-Path (A-WallDir) 'state.json'); @{ ok = $true; txt = 'Desktop background: ' + [string]$ws.sig.Split('|')[0] } }
+    # 1.111 (user, 03-Dec-2026: "build screenshot - light on the server, few tokens"): the tray (in the user's session) takes ONE small JPEG,
+    # this agent puts it in lab/shot/<hwid> (one slot per PC, overwritten; deleted after 24 h). Read-only; the PC shows a note.
+    '^(screenshot)$' { $sf = Join-Path $PD.Root 'req\shot.jpg'; Remove-Item $sf -Force -ErrorAction SilentlyContinue
+      PD-WriteJson (Join-Path $PD.Root 'state\shotreq.json') @{ id = $id; t = (PD-NowMs) }
+      foreach ($i in 1..15) { Start-Sleep 2; if ((Test-Path $sf) -and (Get-Item $sf).Length -gt 1000) { break } }
+      if (!(Test-Path $sf)) { @{ ok = $false; txt = 'No screenshot - nobody is logged on, or the PC Doctor tray is not running' } }
+      else { Start-Sleep 1; $b = [IO.File]::ReadAllBytes($sf); Remove-Item $sf -Force -ErrorAction SilentlyContinue
+        $r = PD-Db PUT ('lab/shot/' + (A-Hwid)) @{ t = (PD-NowMs); img = [Convert]::ToBase64String($b); kb = [int]($b.Length / 1024); user = [string](Get-CimInstance Win32_ComputerSystem).UserName; cid = $id }
+        Set-Content (Join-Path $PD.Root 'state\shot_at.txt') ([string](PD-NowMs))
+        @{ ok = $true; txt = 'Screenshot saved (' + [int]($b.Length / 1024) + ' KB) - Console: this PC -> 📸 Screenshot' } } }
     '^(update_now)$' { Set-Content (Join-Path $PD.Root 'req\update.flag') '1'; @{ ok = $true; txt = 'Update check asked' } }
     '^(mesh_install)$' { $r = A-MeshInstall $id; @{ ok = $r.ok; txt = $r.txt; data = @{ steps = @($r.steps) } } }
     '^(laptop)$'     { $S.laptop = $true; @{ ok = $true; txt = 'Super Admin laptop mode on' } }
@@ -990,6 +1000,7 @@ while ($true) {
     if ($first -or ($t0 - $S.lastHour).TotalMinutes -ge 60) {
       PD-Cfg -Force | Out-Null; A-SyncPc; A-VerReport; A-Daily; $S.verdict = $null; $S.lastHour = $t0
       try { A-Policies } catch { PD-Log ('rules: ' + $_.Exception.Message) }   # 1.97: standing rules (lab/cfg policies)
+      try { $sa = [int64](Get-Content (Join-Path $PD.Root 'state\shot_at.txt') -ErrorAction Stop); if ($sa -and (PD-NowMs) - $sa -gt 86400000) { PD-Db PUT ('lab/shot/' + (A-Hwid)) $null | Out-Null; Remove-Item (Join-Path $PD.Root 'state\shot_at.txt') -Force } } catch {}   # 1.111: screenshot gone after 24 h
       try { A-SnapCheck } catch { PD-Log ('snapshot: ' + $_.Exception.Message) }   # 1.71 🩺: only what changed goes to the server
       try { A-PrintPwSync } catch {}   # 1.78: printer login password follows the Console
       if (!$first) { A-AutoFix }
