@@ -329,6 +329,11 @@ $PD_UPG_VALS = 'ProductVersion', 'TargetReleaseVersion', 'TargetReleaseVersionIn
 function Fix-malware_remove($a) {
   $files = @($a.files | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^[A-Za-z]:\\' }); if (!$files.Count) { return @{ ok = $false; txt = 'Which files? (args.files)' } }
   $names = @($files | ForEach-Object { [IO.Path]::GetFileName($_) }); $rep = @(); $undo = @{ fix = 'malware_remove'; files = @(); runs = @(); tasks = @() }
+  # 1.107 (Nutana1: "not found" - the entries say %APPDATA%\ee....exe, which is a different folder for every account; PC Doctor runs as SYSTEM): the same
+  # file name in EVERY user's AppData\Roaming / Local + the service profiles, and startup items by their NAME (args.startup, e.g. "A", "F")
+  $roots = @(Get-ChildItem 'C:\Users' -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName)\AppData\Roaming"; "$($_.FullName)\AppData\Local" }) + @("$env:SystemRoot\ServiceProfiles\NetworkService\AppData\Roaming", "$env:SystemRoot\ServiceProfiles\LocalService\AppData\Roaming", "$env:SystemRoot\System32\config\systemprofile\AppData\Roaming")
+  foreach ($r in $roots) { foreach ($n in $names) { $c = Join-Path $r $n; if ((Test-Path -LiteralPath $c) -and ($files -notcontains $c)) { $files += $c } } }
+  $snames = @($a.startup | ForEach-Object { [string]$_ } | Where-Object { $_ })
   # 1. stop: every process started from one of the files (twice - two of them can restart each other)
   foreach ($round in 1..3) { foreach ($p in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and ($files -contains [string]$_.ExecutablePath -or $names -contains [IO.Path]::GetFileName([string]$_.ExecutablePath)) })) {
       try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop; $rep += "stopped $($p.Name) (pid $($p.ProcessId))" } catch { $rep += "could not stop $($p.Name): $($_.Exception.Message)" } }; Start-Sleep -Milliseconds 700 }
@@ -339,7 +344,9 @@ function Fix-malware_remove($a) {
     foreach ($pp in @($it.PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' })) { $v = [string]$pp.Value
       if (@($names | Where-Object { $v -like "*$_*" }).Count) { Remove-ItemProperty $k -Name $pp.Name -ErrorAction SilentlyContinue; $undo.runs += @{ k = $k; n = $pp.Name; v = $v }; $rep += "startup entry '$($pp.Name)' removed ($k)" } } }
   # Startup folders: shortcuts / copies with those names
-  foreach ($d in @(PD-StartupDirs)) { foreach ($f in @(Get-ChildItem $d -File -ErrorAction SilentlyContinue | Where-Object { $names -contains $_.Name })) { $files += $f.FullName } }
+  foreach ($d in @(PD-StartupDirs)) { foreach ($f in @(Get-ChildItem $d -File -Force -ErrorAction SilentlyContinue | Where-Object { $names -contains $_.Name -or $snames -contains $_.BaseName })) { $files += $f.FullName; $rep += "startup item '$($f.Name)' found in $d" } }
+  if ($snames.Count) { foreach ($k in $keys) { $it = Get-ItemProperty $k -ErrorAction SilentlyContinue; if (!$it) { continue }
+      foreach ($pp in @($it.PSObject.Properties | Where-Object { $snames -contains $_.Name })) { Remove-ItemProperty $k -Name $pp.Name -ErrorAction SilentlyContinue; $undo.runs += @{ k = $k; n = $pp.Name; v = [string]$pp.Value }; $rep += "startup entry '$($pp.Name)' removed ($k)" } } }
   # scheduled tasks that start one of the files
   try { $csv = @(schtasks.exe /query /fo csv /v 2>$null | ConvertFrom-Csv -ErrorAction Stop)
     foreach ($t in $csv) { $tr = [string]$t.'Task To Run'; if ($tr -and @($names | Where-Object { $tr -like "*$_*" }).Count -and [string]$t.TaskName -notlike '*Davan*') {
@@ -350,7 +357,7 @@ function Fix-malware_remove($a) {
     $to = Join-Path $q ([IO.Path]::GetFileName($f) + '.quarantine')
     try { Move-Item -LiteralPath $f $to -Force -ErrorAction Stop; $undo.files += @{ from = $f; to = $to }; $rep += "moved to quarantine: $f" } catch { $rep += "could not move $f : $($_.Exception.Message)" } }
   $left = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and $names -contains [IO.Path]::GetFileName([string]$_.ExecutablePath) }).Count
-  $gone = @($a.files | Where-Object { Test-Path -LiteralPath ([string]$_) }).Count -eq 0
+  $gone = @($files | Where-Object { Test-Path -LiteralPath ([string]$_) }).Count -eq 0
   @{ ok = ($gone -and !$left); txt = ($rep -join ' | ') + $(if ($gone -and !$left) { ' => removed. Scan with KVRT as well (it can hide elsewhere).' } else { " => NOT fully removed (files left: $(!$gone), still running: $left)" }); undo = $undo }
 }
 function Fix-upgrade_hold($a) {
