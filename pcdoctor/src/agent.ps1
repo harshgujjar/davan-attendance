@@ -354,7 +354,10 @@ function A-Wall([switch]$Boot, [switch]$Full) {
   $d = A-WallDir; $sf = Join-Path $d 'state.json'; $st = PD-H (PD-ReadJson $sf); $was = [string]$st.sig
   if (!$st.mode) { $st.mode = 'logo'; $st.t = 0; $st.src = 'start' }
   $c = PD-Cfg; $w = $c.wall; $groups = if ($w -and $w.groups) { @($w.groups) } else { @('A', 'B', 'PUC', 'D') }
-  $wc = @{ on = (!$w -or $w.on -ne $false) -and ($groups -contains [string]$S.pc.grp); url = [string]$w.url; ver = [string]$w.ver }
+  # 1.103 (user, 03-Dec-2026: "background logo - all is applicable"): a PC with NO group yet (new PCs, e.g. Nutana1) gets the logo too; only the
+  # admin laptops (group SA) and groups switched off in Settings are left out
+  $g0 = [string]$S.pc.grp
+  $wc = @{ on = (!$w -or $w.on -ne $false) -and (($groups -contains $g0) -or (!$g0 -and $w.ungrouped -ne $false)); url = [string]$w.url; ver = [string]$w.ver }
   # the Console's choice for this PC (newer than the last choice)
   $pw = [string]$S.pc.wall; if ($pw -in 'logo', 'unlocked', 'off' -and [int64]$S.pc.wallT -gt [int64]$st.t) { $st.mode = $pw; $st.t = [int64]$S.pc.wallT; $st.src = 'console' }
   # the tray's choice (password checked again here - req\ is writable by every user)
