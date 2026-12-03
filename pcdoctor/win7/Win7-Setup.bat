@@ -9,7 +9,7 @@ rem  Deletes nothing. A step that fails twice stops the job and says so.
 rem ============================================================================================================================
 setlocal enabledelayedexpansion
 net session >nul 2>&1 || (powershell -NoProfile -Command "Start-Process '%~f0' -Verb RunAs" & exit /b)
-title Davan Windows 7 setup - %COMPUTERNAME%
+title Davan Windows 7 setup v3 - %COMPUTERNAME%
 set "D=%~dp0"
 rem v2 (03-Dec-2026, Nutana1): started from the network path (\\nutana1\Users\...) - the same folder on this PC is used instead (C:\Users\...)
 set "UNC=\\%COMPUTERNAME%\Users\"
@@ -22,9 +22,9 @@ set "ST=%D%Win7-Setup-state3.txt"
 set "TASK=DavanWin7Setup"
 cd /d "%D%"
 echo.>>"%LOG%"
-echo ===== %DATE% %TIME%  run on %COMPUTERNAME% =====>>"%LOG%"
+echo ===== %DATE% %TIME%  run on %COMPUTERNAME%  (Win7-Setup v3) =====>>"%LOG%"
 echo.
-echo  Davan Windows 7 setup - please do not switch the PC off. It restarts by itself and carries on.
+echo  Davan Windows 7 setup v3 (installs with DISM) - please do not switch the PC off. It restarts by itself and carries on.
 echo.
 rem keep going after each restart (at login, as administrator) until everything is done
 schtasks /create /tn %TASK% /tr "%D%%~nx0" /sc onlogon /rl highest /f >nul 2>&1
