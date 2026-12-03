@@ -1,6 +1,7 @@
 # Davan Phone Doctor - changelog
 (App: DavanPhoneDoctor.apk + phonedoc-version.json, settings phonedoc-cfg.json; source in davan-scraper widgets/phonedoc.)
 
+- p3 (03-Dec-2026): "apps not opened for 30+ days" was wrong (201 of 216 on the Redmi) - MIUI last-used dates are unreliable and phone-maker apps were counted; now only apps you installed with zero screen time in 30 days. Scan.run.
 - p2 (03-Dec-2026): buttons open the exact screen (Clean junk now = the phone's own cleaner, Passwords & security for MIUI ads, chains a|b), auto update on every open + hourly, version + date on top ("Version p2 · 3 Dec 2026 · ✅ up to date"). Fixes.tryOne, DocJob UPD job, BuildInfo.
 - cfg 03-Dec-2026: cleaner words made exact ("phone cleaner", "junk cleaner"...) - "Video Noise Cleaner" on the Redmi Note 8 was wrongly flagged.
 - p1 (03-Dec-2026): first build. User: "this phone has become super slow - help me with phone doctor". Checks restart age, storage,
