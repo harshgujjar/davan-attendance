@@ -352,10 +352,19 @@ function Fix-malware_remove($a) {
     foreach ($t in $csv) { $tr = [string]$t.'Task To Run'; if ($tr -and @($names | Where-Object { $tr -like "*$_*" }).Count -and [string]$t.TaskName -notlike '*Davan*') {
         $xml = (schtasks.exe /query /tn $t.TaskName /xml 2>$null) -join "`n"; schtasks.exe /delete /tn $t.TaskName /f 2>&1 | Out-Null; $undo.tasks += @{ n = [string]$t.TaskName; xml = $xml }; $rep += "scheduled task '$($t.TaskName)' removed" } } } catch {}
   # 3. files to quarantine (renamed .quarantine - cannot run; nothing deleted)
-  $q = Join-Path $PD.Root ('quarantine\' + (Get-Date -Format 'yyyyMMdd-HHmmss')); New-Item -ItemType Directory -Force $q | Out-Null
+  $q = Join-Path $PD.Root ('quarantine\' + (Get-Date -Format 'yyyyMMdd-HHmmss')); New-Item -ItemType Directory -Force $q | Out-Null; $more = @()
   foreach ($f in @($files | Select-Object -Unique)) { if (!(Test-Path -LiteralPath $f)) { $rep += "not found: $f"; continue }
     $to = Join-Path $q ([IO.Path]::GetFileName($f) + '.quarantine')
-    try { Move-Item -LiteralPath $f $to -Force -ErrorAction Stop; $undo.files += @{ from = $f; to = $to }; $rep += "moved to quarantine: $f" } catch { $rep += "could not move $f : $($_.Exception.Message)" } }
+    try { Move-Item -LiteralPath $f $to -Force -ErrorAction Stop; $undo.files += @{ from = $f; to = $to }; $rep += "moved to quarantine: $f" }
+    catch {   # 1.108 (Nutana1: "Access to the path is denied" even for SYSTEM - the virus locked A.lnk / F.lnk): take ownership, reset the permissions, try again
+      takeown.exe /f "$f" /a 2>&1 | Out-Null; icacls.exe "$f" /reset 2>&1 | Out-Null; icacls.exe "$f" /grant '*S-1-5-18:F' '*S-1-5-32-544:F' 2>&1 | Out-Null; attrib.exe -r -s -h "$f" 2>&1 | Out-Null
+      if ($f -like '*.lnk') { try { $tg = (New-Object -ComObject WScript.Shell).CreateShortcut($f).TargetPath; if ($tg) { $rep += "$([IO.Path]::GetFileName($f)) points to $tg"; if ((Test-Path -LiteralPath $tg) -and ($files -notcontains $tg)) { $more += $tg } } } catch {} }
+      try { Move-Item -LiteralPath $f $to -Force -ErrorAction Stop; $undo.files += @{ from = $f; to = $to }; $rep += "unlocked + moved to quarantine: $f" } catch { $rep += "could not move $f even after unlocking: $($_.Exception.Message)" } } }
+  foreach ($f in @($more | Select-Object -Unique)) {   # the real file a locked shortcut started
+    foreach ($pr in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { [string]$_.ExecutablePath -eq $f })) { Stop-Process -Id $pr.ProcessId -Force -ErrorAction SilentlyContinue; $rep += "stopped $($pr.Name)" }
+    takeown.exe /f "$f" /a 2>&1 | Out-Null; icacls.exe "$f" /reset 2>&1 | Out-Null; attrib.exe -r -s -h "$f" 2>&1 | Out-Null
+    $to = Join-Path $q ([IO.Path]::GetFileName($f) + '.quarantine')
+    try { Move-Item -LiteralPath $f $to -Force -ErrorAction Stop; $undo.files += @{ from = $f; to = $to }; $files += $f; $rep += "moved to quarantine: $f" } catch { $rep += "could not move $f : $($_.Exception.Message)" } }
   $left = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and $names -contains [IO.Path]::GetFileName([string]$_.ExecutablePath) }).Count
   $gone = @($files | Where-Object { Test-Path -LiteralPath ([string]$_) }).Count -eq 0
   @{ ok = ($gone -and !$left); txt = ($rep -join ' | ') + $(if ($gone -and !$left) { ' => removed. Scan with KVRT as well (it can hide elsewhere).' } else { " => NOT fully removed (files left: $(!$gone), still running: $left)" }); undo = $undo }
