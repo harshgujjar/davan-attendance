@@ -335,21 +335,28 @@ function A-WallLogo($wc, $st) {
 function A-WallCompose([string]$src) {
   try { $w = 0; $h = 0; foreach ($v in @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue)) { if ([int]$v.CurrentHorizontalResolution -gt $w) { $w = [int]$v.CurrentHorizontalResolution; $h = [int]$v.CurrentVerticalResolution } }
     if ($w -lt 640 -or $h -lt 480) { $w = 1920; $h = 1080 }
-    $fi = Get-Item $src; $tag = ('{0}x{1}-{2}-{3}' -f $w, $h, $fi.Length, $fi.LastWriteTimeUtc.Ticks); $out = Join-Path (A-WallDir) ("desk-$tag.png")
+    $fi = Get-Item $src; $tag = ('{0}x{1}-{2}-{3}' -f $w, $h, $fi.Length, $fi.LastWriteTimeUtc.Ticks); $out = Join-Path (A-WallDir) ("desk-$tag.jpg")   # 1.105: JPG - Windows 7 does not take a PNG as wallpaper
     if (Test-Path $out) { return $out }
     Add-Type -AssemblyName System.Drawing
     $img = [Drawing.Image]::FromFile($src); $bmp = New-Object Drawing.Bitmap $w, $h; $g = [Drawing.Graphics]::FromImage($bmp)
     $g.Clear([Drawing.Color]::Black); $g.InterpolationMode = 'HighQualityBicubic'
     $k = [math]::Min(1.0, [math]::Min(($w * 0.9) / $img.Width, ($h * 0.9) / $img.Height)); $iw = [int]($img.Width * $k); $ih = [int]($img.Height * $k)
     $g.DrawImage($img, [int](($w - $iw) / 2), [int](($h - $ih) / 2), $iw, $ih); $g.Dispose(); $img.Dispose()
-    Get-ChildItem (A-WallDir) -Filter 'desk-*.png' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue   # only PC Doctor's own older copies
-    $bmp.Save($out, [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose(); return $out
+    Get-ChildItem (A-WallDir) -Filter 'desk-*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue   # only PC Doctor's own older copies
+    $enc = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }; $ep = New-Object Drawing.Imaging.EncoderParameters 1
+    $ep.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), 95L; $bmp.Save($out, $enc, $ep); $bmp.Dispose(); return $out
   } catch { PD-Log ('wallpaper compose: ' + $_.Exception.Message); return $src } }
+# 1.105 (Windows 7, Nutana1: the logo was set but not shown): Windows 7 obeys only the PER-USER background policy - it is also written for every
+# user who is logged on (HKU\<SID>), next to the machine-wide one Windows 10 / 11 use
+function A-WallUserKeys { @(Get-ChildItem 'Registry::HKEY_USERS' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^S-1-5-21-[\d-]+$' } | ForEach-Object { "Registry::HKEY_USERS\$($_.PSChildName)\Software\Microsoft\Windows\CurrentVersion\Policies" }) }
 function A-WallLock([string]$path) {
   foreach ($k in $PD_WALLK, $PD_WALLK2) { if (!(Test-Path $k)) { New-Item $k -ErrorAction SilentlyContinue | Out-Null } }   # never -Force: Policies\System holds UAC settings
   Set-ItemProperty $PD_WALLK Wallpaper $path -Type String; Set-ItemProperty $PD_WALLK WallpaperStyle '0' -Type String
-  Set-ItemProperty $PD_WALLK2 NoChangingWallPaper 1 -Type DWord }
-function A-WallUnlock { Remove-ItemProperty $PD_WALLK -Name Wallpaper, WallpaperStyle -ErrorAction SilentlyContinue; Remove-ItemProperty $PD_WALLK2 -Name NoChangingWallPaper -ErrorAction SilentlyContinue }
+  Set-ItemProperty $PD_WALLK2 NoChangingWallPaper 1 -Type DWord
+  foreach ($u in A-WallUserKeys) { try { foreach ($k in "$u\System", "$u\ActiveDesktop") { if (!(Test-Path $k)) { New-Item $k -ErrorAction Stop | Out-Null } }
+      Set-ItemProperty "$u\System" Wallpaper $path -Type String; Set-ItemProperty "$u\System" WallpaperStyle '0' -Type String; Set-ItemProperty "$u\ActiveDesktop" NoChangingWallPaper 1 -Type DWord } catch {} } }
+function A-WallUnlock { Remove-ItemProperty $PD_WALLK -Name Wallpaper, WallpaperStyle -ErrorAction SilentlyContinue; Remove-ItemProperty $PD_WALLK2 -Name NoChangingWallPaper -ErrorAction SilentlyContinue
+  foreach ($u in A-WallUserKeys) { Remove-ItemProperty "$u\System" -Name Wallpaper, WallpaperStyle -ErrorAction SilentlyContinue; Remove-ItemProperty "$u\ActiveDesktop" -Name NoChangingWallPaper -ErrorAction SilentlyContinue } }
 function A-Wall([switch]$Boot, [switch]$Full) {
   $d = A-WallDir; $sf = Join-Path $d 'state.json'; $st = PD-H (PD-ReadJson $sf); $was = [string]$st.sig
   if (!$st.mode) { $st.mode = 'logo'; $st.t = 0; $st.src = 'start' }
@@ -378,7 +385,7 @@ function A-Wall([switch]$Boot, [switch]$Full) {
   $path = ''; if ($mode -eq 'own') { $o = @(Get-ChildItem $d -Filter 'own.*' -ErrorAction SilentlyContinue) | Select-Object -First 1; if ($o) { $path = $o.FullName } else { $mode = 'logo' } }
   if ($mode -eq 'logo') { if ($logo) { $path = $logo.FullName } else { $mode = 'off' } }
   if ($mode -in 'logo', 'own' -and $path) { $path = A-WallCompose $path }   # 1.98: the finished full-screen picture
-  $sig = $mode + '|' + $path + '|' + [string]$st.logoVer
+  $sig = $mode + '|' + $path + '|' + [string]$st.logoVer + '|' + (@(A-WallUserKeys).Count)   # 1.105: a new user logging on = apply again (Windows 7 per-user lock)
   if ($sig -ne $was -or $Full -or $Boot) {
     if ($mode -in 'logo', 'own') { A-WallLock $path } else { A-WallUnlock }
     if ($sig -ne $was -or $Boot) { PD-WriteJson (Join-Path $PD.Root 'state\wallapply.json') @{ t = (PD-NowMs); mode = $mode; path = $path; color = '0 0 0' } }
