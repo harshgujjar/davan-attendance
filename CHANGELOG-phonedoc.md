@@ -1,6 +1,7 @@
 # Davan Phone Doctor - changelog
 (App: DavanPhoneDoctor.apk + phonedoc-version.json, settings phonedoc-cfg.json; source in davan-scraper widgets/phonedoc.)
 
+- p7 (03-Dec-2026): 🔄 Refresh + ⬆️ Update now buttons at the top (Update now looks at once, shows download %, opens the installer). MainActivity.updateNow.
 - p6 (03-Dec-2026): updates like Home Class - version file + APK from GitHub Pages first, "✅ Phone Doctor updated to pN" note after an update (silent on Android 12+, one tap on 11 = Android rule). Updater.latest, BootReceiver.
 - p5 (03-Dec-2026): MIUI ads button opened an empty Security page - now it finds and opens the phone's own Authorization & revocation screen (Fixes.findScreens); report lists those screens.
 - p4 (03-Dec-2026): screen stuck on "Checking…" ~20 s on a phone with 216 apps - now live progress "Checking apps 120 / 216… 8 s", results shown first, then saved. Scan.step, MainActivity.scan.
