@@ -11,8 +11,14 @@ setlocal enabledelayedexpansion
 net session >nul 2>&1 || (powershell -NoProfile -Command "Start-Process '%~f0' -Verb RunAs" & exit /b)
 title Davan Windows 7 setup - %COMPUTERNAME%
 set "D=%~dp0"
+rem v2 (03-Dec-2026, Nutana1): started from the network path (\\nutana1\Users\...) - the same folder on this PC is used instead (C:\Users\...)
+set "UNC=\\%COMPUTERNAME%\Users\"
+if /i "!D:~0,2!"=="\\" (
+  call set "LOC=%%D:!UNC!=C:\Users\%%"
+  if exist "!LOC!%~nx0" ( set "D=!LOC!" ) else ( echo. & echo  Please copy this folder to the PC itself ^(e.g. C:\Users\Public\software^) and start it there. & pause & exit /b 1 )
+)
 set "LOG=%D%Win7-Setup-%COMPUTERNAME%.log"
-set "ST=%D%Win7-Setup-state.txt"
+set "ST=%D%Win7-Setup-state2.txt"
 set "TASK=DavanWin7Setup"
 cd /d "%D%"
 echo.>>"%LOG%"
@@ -21,7 +27,7 @@ echo.
 echo  Davan Windows 7 setup - please do not switch the PC off. It restarts by itself and carries on.
 echo.
 rem keep going after each restart (at login, as administrator) until everything is done
-schtasks /create /tn %TASK% /tr "%~f0" /sc onlogon /rl highest /f >nul 2>&1
+schtasks /create /tn %TASK% /tr "%D%%~nx0" /sc onlogon /rl highest /f >nul 2>&1
 
 rem ---------- 0. evidence first (once) + automatic restart off ----------
 if not exist "%D%Win7-Setup-evidence-%COMPUTERNAME%.txt" (
@@ -40,6 +46,11 @@ if not exist "%D%Win7-Setup-evidence-%COMPUTERNAME%.txt" (
   echo [evidence] saved, automatic restart after a blue screen turned OFF>>"%LOG%"
 )
 
+rem ---------- the update services must be able to start (v2: Nutana1 said 0xC8000222 = Windows Update service off) ----------
+for %%s in (wuauserv bits trustedinstaller) do (
+  sc qc %%s | find /i "DISABLED" >nul && (sc config %%s start= demand >nul & echo [services] %%s was DISABLED - set to Manual so updates can install>>"%LOG%")
+  net start %%s >nul 2>&1
+)
 rem ---------- 1. KB2533552 ----------
 call :hasKB KB2533552 && (call :log "1 KB2533552 already installed") || (call :msu 1 "windows6.1-kb2533552-x64*.msu" || goto :fail)
 rem ---------- 2. Service Pack 1 ----------
@@ -71,7 +82,7 @@ exit /b 0
 
 :fail
 schtasks /delete /tn %TASK% /f >nul 2>&1
-call :log "STOPPED - a step failed twice, see the lines above"
+call :log "STOPPED - a step did not install, see the lines above"
 call :send
 echo.
 echo  ===============================================================
@@ -125,6 +136,14 @@ if "%RC%"=="2359302" exit /b 0
 if "%RC%"=="-2145124329" exit /b 0
 exit /b 1
 
+:why
+rem v2: plain words for the usual Windows Update error codes
+if "%~1"=="-939523550" call :log "   = 0xC8000222: the Windows Update service did not run. Restart the PC once and start this file again."
+if "%~1"=="-2145124330" call :log "   = 0x80240016: another installation is running - wait 10 minutes, then start this file again."
+if "%~1"=="-2145124341" call :log "   = 0x8024000B: the installation was cancelled - start this file again."
+if "%~1"=="-2146498530" call :log "   = 0x800F081E: this update does not fit this Windows (wrong 32 / 64-bit file?)."
+exit /b 0
+
 :find
 rem %1 = pattern -> F = full path of the first match
 set "F="
@@ -146,7 +165,7 @@ call :log "%~1 installing !F! ..."
 start /wait wusa.exe "!F!" /quiet /norestart
 set "RC=!errorlevel!"
 call :log "%~1 finished, code !RC!"
-call :ok !RC! || exit /b 1
+call :ok !RC! || (call :why !RC! & exit /b 1)
 call :restart "step %~1 done"
 
 :sp1
