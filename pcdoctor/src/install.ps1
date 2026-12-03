@@ -12,7 +12,9 @@ function Step($n, $t, $est) { Write-Host ''; Write-Host ("  [$n/$NS] $t") -Foreg
 Write-Host ''; Write-Host '  Davan PC Doctor - setup  (7 steps, usually under 1 minute)' -ForegroundColor Yellow
 Step 1 'Checking Windows' 'a second'
 $os = Get-CimInstance Win32_OperatingSystem
-if ([int]$os.BuildNumber -lt 10240) { Say 'Windows 10 or 11 is needed.' Red; exit 1 }
+# 1.101 (user, 03-Dec-2026: Nutana1): Windows 7 SP1 with PowerShell 5.1 + .NET 4.8 (pcdoctor/win7/Win7-Setup.bat) works too - with a Windows 7 stand-in for the Windows 8+ commands
+if ([int]$os.BuildNumber -lt 7601) { Say 'Windows 7 SP1, 10 or 11 is needed (Windows 7: run Win7-Setup.bat first).' Red; exit 1 }
+if ([int]$os.BuildNumber -lt 10240) { Say 'Windows 7 found - some Windows 10 fixes are not available here; everything else works.' Yellow }
 if ($PSVersionTable.PSVersion.Major -lt 5) { Say 'PowerShell 5.1 is needed (Windows Update).' Red; exit 1 }
 if (Get-Service DFServ -ErrorAction SilentlyContinue) { Say 'Deep Freeze found - this PC must be THAWED now, or the install is lost at the next restart.' Yellow }
 New-Item -ItemType Directory -Force $Root, "$Root\bin", "$Root\setup", "$Root\state", "$Root\req", "$Root\log", "$Root\dl", "$Root\out", "$Root\good" | Out-Null

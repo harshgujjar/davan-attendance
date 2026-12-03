@@ -12,6 +12,45 @@ function PD-FixMachinePath {
     $miss = @($PD_WINPATH | Where-Object { (Test-Path $_) -and ($have -notcontains $_.TrimEnd('\').ToLower()) })
     if ($miss.Count) { [Environment]::SetEnvironmentVariable('Path', ((@($miss) + @($mp -split ';')) | Where-Object { $_ }) -join ';', 'Machine'); PD-Log ('Windows PATH repaired (Windows default entries put back): ' + ($miss -join ', ')) }
   } catch { PD-Log ('PATH repair: ' + $_.Exception.Message) } }
+# ---------- 1.101 Windows 7 (user, 03-Dec-2026: "can we install PC Doctor on Nutana1 (Windows 7 SP1 + PowerShell 5.1)? install it") ----------
+# Windows 8+ commands do not exist on Windows 7. Only where a command is MISSING, PC Doctor gets a stand-in: network + printers from WMI,
+# scheduled tasks through schtasks.exe; other read commands answer nothing; other change commands say "not on Windows 7" (the fix then reports
+# that instead of breaking). Windows 10 / 11 keep the real commands - nothing changes there.
+function PD-NoCmd([string]$n) { !(Get-Command $n -CommandType Cmdlet, Function -ErrorAction SilentlyContinue) }
+if (PD-NoCmd 'Get-NetAdapter') { function global:Get-NetAdapter { param([Parameter(Position = 0)][string[]]$Name, [switch]$Physical, [Parameter(ValueFromRemainingArguments = $true)]$Rest)
+    @(Get-CimInstance Win32_NetworkAdapter -Filter 'NetConnectionID IS NOT NULL' -ErrorAction SilentlyContinue | Where-Object { !$Name -or $Name -contains $_.NetConnectionID } | ForEach-Object {
+      [pscustomobject]@{ Name = $_.NetConnectionID; InterfaceAlias = $_.NetConnectionID; InterfaceDescription = $_.Description; Status = $(if ($_.NetConnectionStatus -eq 2) { 'Up' } else { 'Disconnected' })
+        LinkSpeed = $(if ($_.Speed) { [string][math]::Round([double]$_.Speed / 1e6) + ' Mbps' } else { '' }); PhysicalMediaType = $(if ($_.Description -match 'Wi-?Fi|Wireless|802\.11|WLAN') { 'Native 802.11' } else { '802.3' })
+        MacAddress = $_.MACAddress; InterfaceIndex = $_.InterfaceIndex; ifIndex = $_.InterfaceIndex } }) } }
+if (PD-NoCmd 'Get-NetIPConfiguration') { function global:Get-NetIPConfiguration { param([Parameter(ValueFromRemainingArguments = $true)]$Rest)
+    $ads = @{}; foreach ($a in @(Get-CimInstance Win32_NetworkAdapter -ErrorAction SilentlyContinue)) { $ads[[int]$a.Index] = $a.NetConnectionID }
+    @(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled = TRUE' -ErrorAction SilentlyContinue | ForEach-Object {
+      [pscustomobject]@{ InterfaceAlias = $ads[[int]$_.Index]; InterfaceIndex = $_.InterfaceIndex; IPv4Address = @([pscustomobject]@{ IPAddress = @($_.IPAddress | Where-Object { $_ -match '\.' })[0] })
+        IPv4DefaultGateway = $(if ($_.DefaultIPGateway) { @([pscustomobject]@{ NextHop = @($_.DefaultIPGateway)[0] }) } else { $null })
+        DNSServer = @([pscustomobject]@{ AddressFamily = 2; ServerAddresses = @($_.DNSServerSearchOrder) }) } }) } }
+if (PD-NoCmd 'Get-Printer') { function global:Get-Printer { param([Parameter(Position = 0)][string]$Name, [string]$ComputerName, [Parameter(ValueFromRemainingArguments = $true)]$Rest)
+    @(Get-CimInstance Win32_Printer -ErrorAction SilentlyContinue | Where-Object { !$Name -or $_.Name -eq $Name } | ForEach-Object {
+      [pscustomobject]@{ Name = $_.Name; DriverName = $_.DriverName; PortName = $_.PortName; Shared = [bool]$_.Shared; ShareName = $_.ShareName; ComputerName = $_.SystemName
+        Type = $(if ($_.Network) { 'Connection' } else { 'Local' }); PrinterStatus = $(if ($_.WorkOffline) { 'Offline' } elseif ($_.PrinterStatus -in 1, 2, 3) { 'Normal' } else { 'Error' }) } }) } }
+if (PD-NoCmd 'Register-ScheduledTask') {   # schtasks.exe stand-ins (SYSTEM tasks at start / once; a task for the Users group is skipped - the tray also starts from the Run key)
+  function global:New-ScheduledTaskAction { param([string]$Execute, [string]$Argument, [Parameter(ValueFromRemainingArguments = $true)]$Rest) [pscustomobject]@{ PDX = 'act'; Execute = $Execute; Arguments = $Argument } }
+  function global:New-ScheduledTaskTrigger { param([switch]$AtStartup, [switch]$AtLogOn, [switch]$Once, $At, [Parameter(ValueFromRemainingArguments = $true)]$Rest)
+    [pscustomobject]@{ PDX = 'trg'; Kind = $(if ($AtStartup) { 'onstart' } elseif ($AtLogOn) { 'onlogon' } else { 'once' }); At = $At } }
+  function global:New-ScheduledTaskPrincipal { param([string]$GroupId, [string]$UserId, [string]$RunLevel, [Parameter(ValueFromRemainingArguments = $true)]$Rest) [pscustomobject]@{ PDX = 'pri'; GroupId = $GroupId } }
+  function global:New-ScheduledTaskSettingsSet { param([Parameter(ValueFromRemainingArguments = $true)]$Rest) [pscustomobject]@{ PDX = 'set' } }
+  function global:Register-ScheduledTask { param([string]$TaskName, $Action, $Trigger, $Principal, $Settings, [string]$User, [string]$RunLevel, [switch]$Force, [Parameter(ValueFromRemainingArguments = $true)]$Rest)
+    if ($Principal -and $Principal.GroupId) { return $null }
+    $tr = '"' + $Action.Execute + '"' + $(if ($Action.Arguments) { ' ' + $Action.Arguments } else { '' }); $t = @($Trigger | Where-Object { $_ })[0]
+    $sc = if ($t -and $t.Kind -eq 'onstart') { @('/sc', 'onstart') } elseif ($t -and $t.Kind -eq 'onlogon') { @('/sc', 'onlogon') } else { @('/sc', 'once', '/st', '23:59') }
+    $o = & schtasks.exe /create /tn $TaskName /tr $tr @sc /ru SYSTEM /rl highest /f 2>&1; if ($LASTEXITCODE) { throw "schtasks: $o" }; [pscustomobject]@{ TaskName = $TaskName } }
+  function global:Start-ScheduledTask { param([string]$TaskName, [Parameter(ValueFromRemainingArguments = $true)]$Rest) & schtasks.exe /run /tn $TaskName 2>&1 | Out-Null }
+  function global:Unregister-ScheduledTask { param([string]$TaskName, [Parameter(ValueFromRemainingArguments = $true)]$Rest) & schtasks.exe /delete /tn $TaskName /f 2>&1 | Out-Null }
+  function global:Get-ScheduledTask { param([string]$TaskName, [Parameter(ValueFromRemainingArguments = $true)]$Rest)
+    if (!$TaskName) { return $null }; & schtasks.exe /query /tn $TaskName 2>&1 | Out-Null; if ($LASTEXITCODE -eq 0) { [pscustomobject]@{ TaskName = $TaskName; TaskPath = '\'; State = 'Ready' } } } }
+foreach ($n in 'Get-NetConnectionProfile', 'Get-NetFirewallRule', 'Get-NetFirewallProfile', 'Get-NetRoute', 'Get-NetIPAddress', 'Get-PhysicalDisk', 'Get-StorageReliabilityCounter', 'Get-PrinterDriver', 'Get-SmbShare', 'Get-MpComputerStatus', 'Get-MpThreatDetection', 'Get-LocalUser', 'Get-PnpDevice') {
+  if (PD-NoCmd $n) { Set-Item "function:global:$n" { $null } } }
+foreach ($n in 'Set-NetConnectionProfile', 'Enable-NetFirewallRule', 'Add-Printer', 'Add-PrinterPort', 'Remove-Printer', 'Add-PrinterDriver', 'New-SmbShare', 'Remove-SmbShare', 'New-LocalUser', 'Remove-LocalUser') {
+  if (PD-NoCmd $n) { Set-Item "function:global:$n" { throw ($MyInvocation.MyCommand.Name + ' is not available on Windows 7') } } }
 $PD = @{
   Root   = "$env:ProgramData\DavanPCDoctor"
   Db     = 'https://davan-lab-default-rtdb.asia-southeast1.firebasedatabase.app'
