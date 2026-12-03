@@ -1,0 +1,203 @@
+@echo off
+rem ============================================================================================================================
+rem  Davan - Windows 7 setup for PC Doctor (03-Dec-2026). Put this file in the SAME folder as the update files and double-click.
+rem  It installs, in order, skipping what is already there:  KB2533552 > Service Pack 1 > KB4490628 > KB4474419 > .NET 4.8 >
+rem  PowerShell 5.1 (KB3191566) > KB3140245 > TLS 1.2 settings. It restarts the PC by itself and carries on after the next login.
+rem  First it saves the restart / crash records and turns off "automatic restart" (a blue screen then stays on screen).
+rem  Log: Win7-Setup-<PC>.log next to this file; at the end the log is sent to the PC Doctor server (DB5 lab/diag).
+rem  Deletes nothing. A step that fails twice stops the job and says so.
+rem ============================================================================================================================
+setlocal enabledelayedexpansion
+net session >nul 2>&1 || (powershell -NoProfile -Command "Start-Process '%~f0' -Verb RunAs" & exit /b)
+title Davan Windows 7 setup - %COMPUTERNAME%
+set "D=%~dp0"
+set "LOG=%D%Win7-Setup-%COMPUTERNAME%.log"
+set "ST=%D%Win7-Setup-state.txt"
+set "TASK=DavanWin7Setup"
+cd /d "%D%"
+echo.>>"%LOG%"
+echo ===== %DATE% %TIME%  run on %COMPUTERNAME% =====>>"%LOG%"
+echo.
+echo  Davan Windows 7 setup - please do not switch the PC off. It restarts by itself and carries on.
+echo.
+rem keep going after each restart (at login, as administrator) until everything is done
+schtasks /create /tn %TASK% /tr "%~f0" /sc onlogon /rl highest /f >nul 2>&1
+
+rem ---------- 0. evidence first (once) + automatic restart off ----------
+if not exist "%D%Win7-Setup-evidence-%COMPUTERNAME%.txt" (
+  echo  Saving restart / crash records ...
+  (echo === Restart / crash records [41 = power cut / sudden restart, 1001 = blue screen, 6008 = unexpected shutdown] ===
+   wevtutil qe System "/q:*[System[(EventID=41 or EventID=1001 or EventID=6008)]]" /c:20 /rd:true /f:text
+   echo === Windows ===
+   systeminfo
+   echo === Disks ===
+   wmic logicaldisk get caption,freespace,size
+   echo === Printers ===
+   wmic printer get name,portname,drivername,shared,sharename
+   echo === Temperature [if the board reports it] ===
+   wmic /namespace:\\root\wmi path MSAcpi_ThermalZoneTemperature get CurrentTemperature) > "%D%Win7-Setup-evidence-%COMPUTERNAME%.txt" 2>&1
+  wmic recoveros set AutoReboot = False >nul 2>&1
+  echo [evidence] saved, automatic restart after a blue screen turned OFF>>"%LOG%"
+)
+
+rem ---------- 1. KB2533552 ----------
+call :hasKB KB2533552 && (call :log "1 KB2533552 already installed") || (call :msu 1 "windows6.1-kb2533552-x64*.msu" || goto :fail)
+rem ---------- 2. Service Pack 1 ----------
+call :hasSP1 && (call :log "2 Service Pack 1 already installed") || (call :sp1 || goto :fail)
+rem ---------- 3. KB4490628 ----------
+call :hasKB KB4490628 && (call :log "3 KB4490628 already installed") || (call :msu 3 "windows6.1-kb4490628-x64*.msu" || goto :fail)
+rem ---------- 4. KB4474419 ----------
+call :hasKB KB4474419 && (call :log "4 KB4474419 already installed") || (call :msu 4 "windows6.1-kb4474419-v3-x64*.msu" || goto :fail)
+rem ---------- 5. .NET 4.8 ----------
+call :hasNet48 && (call :log "5 .NET 4.8 already installed") || (call :net48 || goto :fail)
+rem ---------- 6. PowerShell 5.1 (WMF 5.1) ----------
+call :hasPS51 && (call :log "6 PowerShell 5.1 already installed") || (call :wmf || goto :fail)
+rem ---------- 7. KB3140245 ----------
+call :hasKB KB3140245 && (call :log "7 KB3140245 already installed") || (call :msu 7 "windows6.1-kb3140245-x64*.msu" || goto :fail)
+rem ---------- 8. TLS 1.2 on (adds settings, removes nothing) ----------
+call :tls
+
+rem ---------- done ----------
+schtasks /delete /tn %TASK% /f >nul 2>&1
+call :log "ALL DONE - Service Pack 1, updates, .NET 4.8, PowerShell 5.1 and TLS 1.2 are installed"
+call :send
+echo.
+echo  ===============================================================
+echo   ALL DONE on %COMPUTERNAME%. The report was sent to PC Doctor.
+echo   Tell Claude "Win7 setup done".
+echo  ===============================================================
+pause
+exit /b 0
+
+:fail
+schtasks /delete /tn %TASK% /f >nul 2>&1
+call :log "STOPPED - a step failed twice, see the lines above"
+call :send
+echo.
+echo  ===============================================================
+echo   STOPPED on %COMPUTERNAME% - a step did not install.
+echo   The report is in Win7-Setup-%COMPUTERNAME%.log (and sent if possible).
+echo   Tell Claude "Win7 setup stopped".
+echo  ===============================================================
+pause
+exit /b 1
+
+rem ======================= helpers =======================
+:log
+echo [%DATE% %TIME%] %~1>>"%LOG%"
+echo  %~1
+exit /b 0
+
+:hasKB
+wmic qfe get hotfixid 2>nul | find /i "%~1" >nul
+exit /b %errorlevel%
+
+:hasSP1
+wmic os get ServicePackMajorVersion 2>nul | find "1" >nul
+exit /b %errorlevel%
+
+:hasNet48
+set "R=0"
+for /f "tokens=3" %%a in ('reg query "HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" /v Release 2^>nul ^| find "Release"') do set /a R=%%a
+if !R! GEQ 528040 exit /b 0
+exit /b 1
+
+:hasPS51
+reg query "HKLM\SOFTWARE\Microsoft\PowerShell\3\PowerShellEngine" /v PowerShellVersion 2>nul | find "5.1" >nul
+exit /b %errorlevel%
+
+:tries
+rem %1 = step number; returns 1 when this step was already tried twice
+set "N=0"
+if exist "%ST%" for /f "tokens=2 delims==" %%a in ('find "step%~1=" "%ST%" 2^>nul') do set "N=%%a"
+set /a N+=1
+echo step%~1=!N!>>"%ST%"
+if !N! GTR 2 exit /b 1
+exit /b 0
+
+:ok
+rem %1 = exit code: 0 ok, 3010 / 1641 ok + restart, 2359302 already installed, -2145124329 not needed
+set "RC=%~1"
+if "%RC%"=="0" exit /b 0
+if "%RC%"=="3010" exit /b 0
+if "%RC%"=="1641" exit /b 0
+if "%RC%"=="2359302" exit /b 0
+if "%RC%"=="-2145124329" exit /b 0
+exit /b 1
+
+:find
+rem %1 = pattern -> F = full path of the first match
+set "F="
+for %%f in ("%D%%~1") do if not defined F set "F=%%~ff"
+if not defined F (call :log "MISSING FILE %~1 - put it in %D%" & exit /b 1)
+exit /b 0
+
+:restart
+call :log "%~1 - restarting in 30 s, the job carries on after login"
+shutdown /r /t 30 /c "Davan Windows 7 setup: %~1 - restarting, it carries on after login"
+timeout /t 40 >nul
+exit
+
+:msu
+rem %1 = step, %2 = file pattern
+call :tries %~1 || (call :log "%~1 tried twice already" & exit /b 1)
+call :find "%~2" || exit /b 1
+call :log "%~1 installing !F! ..."
+start /wait wusa.exe "!F!" /quiet /norestart
+set "RC=!errorlevel!"
+call :log "%~1 finished, code !RC!"
+call :ok !RC! || exit /b 1
+call :restart "step %~1 done"
+
+:sp1
+call :tries 2 || (call :log "2 tried twice already" & exit /b 1)
+set "FREE=0"
+for /f %%a in ('powershell -NoProfile -Command "[int]((Get-WmiObject Win32_LogicalDisk -Filter \"DeviceID='C:'\").FreeSpace/1GB)"') do set "FREE=%%a"
+if !FREE! LSS 5 (call :log "2 Service Pack 1 needs 5 GB free on C: - only !FREE! GB. Free some space, then run this again." & exit /b 1)
+call :find "windows6.1-kb976932-x64*.exe" || exit /b 1
+call :log "2 installing Service Pack 1 (30-40 minutes, do not switch off) ..."
+start /wait "" "!F!" /unattend /nodialog /norestart
+set "RC=!errorlevel!"
+call :log "2 Service Pack 1 finished, code !RC!"
+call :ok !RC! || exit /b 1
+call :restart "Service Pack 1 installed"
+
+:net48
+call :tries 5 || (call :log "5 tried twice already" & exit /b 1)
+call :find "NDP48-x86-x64-AllOS-ENU.exe" || exit /b 1
+call :log "5 installing .NET 4.8 ..."
+start /wait "" "!F!" /q /norestart
+set "RC=!errorlevel!"
+call :log "5 .NET 4.8 finished, code !RC!"
+call :ok !RC! || exit /b 1
+call :restart ".NET 4.8 installed"
+
+:wmf
+call :tries 6 || (call :log "6 tried twice already" & exit /b 1)
+call :find "Win7AndW2K8R2-KB3191566-x64.zip" || exit /b 1
+if not exist "%D%wmf51\" mkdir "%D%wmf51"
+powershell -NoProfile -Command "$s = New-Object -ComObject Shell.Application; $s.NameSpace('%D%wmf51').CopyHere($s.NameSpace('!F!').Items(), 16)"
+call :find "wmf51\Win7AndW2K8R2-KB3191566-x64.msu" || exit /b 1
+call :log "6 installing PowerShell 5.1 ..."
+start /wait wusa.exe "!F!" /quiet /norestart
+set "RC=!errorlevel!"
+call :log "6 PowerShell 5.1 finished, code !RC!"
+call :ok !RC! || exit /b 1
+call :restart "PowerShell 5.1 installed"
+
+:tls
+reg add "HKLM\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols\TLS 1.2\Client" /v Enabled /t REG_DWORD /d 1 /f >nul
+reg add "HKLM\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols\TLS 1.2\Client" /v DisabledByDefault /t REG_DWORD /d 0 /f >nul
+reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\WinHttp" /v DefaultSecureProtocols /t REG_DWORD /d 0xA80 /f >nul
+reg add "HKLM\SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Internet Settings\WinHttp" /v DefaultSecureProtocols /t REG_DWORD /d 0xA80 /f >nul
+reg add "HKLM\SOFTWARE\Microsoft\.NETFramework\v4.0.30319" /v SchUseStrongCrypto /t REG_DWORD /d 1 /f >nul
+reg add "HKLM\SOFTWARE\Microsoft\.NETFramework\v4.0.30319" /v SystemDefaultTlsVersions /t REG_DWORD /d 1 /f >nul
+reg add "HKLM\SOFTWARE\Wow6432Node\Microsoft\.NETFramework\v4.0.30319" /v SchUseStrongCrypto /t REG_DWORD /d 1 /f >nul
+reg add "HKLM\SOFTWARE\Wow6432Node\Microsoft\.NETFramework\v4.0.30319" /v SystemDefaultTlsVersions /t REG_DWORD /d 1 /f >nul
+call :log "8 TLS 1.2 switched on"
+exit /b 0
+
+:send
+rem the log + the evidence go to the PC Doctor server (works once .NET 4.8 + PowerShell 5.1 + TLS 1.2 are in; before that the file stays here)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { [Net.ServicePointManager]::SecurityProtocol = 3072; $t = (Get-Content '%LOG%' | Out-String) + [char]10 + (Get-Content '%D%Win7-Setup-evidence-%COMPUTERNAME%.txt' -ErrorAction SilentlyContinue | Out-String); $b = @{ name = $env:COMPUTERNAME; text = $t } | ConvertTo-Json; Invoke-RestMethod -Method Post -Uri 'https://davan-release.harshgujjar.workers.dev/lab/diag' -Body ([Text.Encoding]::UTF8.GetBytes($b)) -ContentType 'text/plain' -TimeoutSec 60 | Out-Null; 'sent' } catch { 'not sent: ' + $_.Exception.Message }" >>"%LOG%" 2>&1
+exit /b 0
