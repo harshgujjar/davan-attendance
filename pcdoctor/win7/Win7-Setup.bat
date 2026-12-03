@@ -18,7 +18,7 @@ if /i "!D:~0,2!"=="\\" (
   if exist "!LOC!%~nx0" ( set "D=!LOC!" ) else ( echo. & echo  Please copy this folder to the PC itself ^(e.g. C:\Users\Public\software^) and start it there. & pause & exit /b 1 )
 )
 set "LOG=%D%Win7-Setup-%COMPUTERNAME%.log"
-set "ST=%D%Win7-Setup-state2.txt"
+set "ST=%D%Win7-Setup-state3.txt"
 set "TASK=DavanWin7Setup"
 cd /d "%D%"
 echo.>>"%LOG%"
@@ -142,6 +142,8 @@ if "%~1"=="-939523550" call :log "   = 0xC8000222: the Windows Update service di
 if "%~1"=="-2145124330" call :log "   = 0x80240016: another installation is running - wait 10 minutes, then start this file again."
 if "%~1"=="-2145124341" call :log "   = 0x8024000B: the installation was cancelled - start this file again."
 if "%~1"=="-2146498530" call :log "   = 0x800F081E: this update does not fit this Windows (wrong 32 / 64-bit file?)."
+if "%~1"=="-2146498512" call :log "   = 0x800F0830: Windows needs a restart first - restart the PC and start this file again."
+if "%~1"=="740" call :log "   = 740: not started as administrator - right-click, Run as administrator."
 exit /b 0
 
 :find
@@ -161,12 +163,27 @@ exit
 rem %1 = step, %2 = file pattern
 call :tries %~1 || (call :log "%~1 tried twice already" & exit /b 1)
 call :find "%~2" || exit /b 1
-call :log "%~1 installing !F! ..."
-start /wait wusa.exe "!F!" /quiet /norestart
+call :inst %~1 "!F!" || exit /b 1
+call :restart "step %~1 done"
+
+:inst
+rem v3 (03-Dec-2026, Nutana1: 0xC8000222 twice - the Windows Update service will not run there): an .msu is unpacked (expand) and its package
+rem installed with DISM, which does not need the Windows Update service
+set "X=%D%unpack\step%~1"
+if exist "!X!" rd /s /q "!X!"
+mkdir "!X!"
+call :log "%~1 unpacking %~nx2 ..."
+expand -F:* "%~2" "!X!" >nul
+set "CAB="
+for %%c in ("!X!\Windows6*.cab") do if not defined CAB set "CAB=%%~fc"
+if not defined CAB (call :log "%~1 could not unpack %~nx2" & exit /b 1)
+call :log "%~1 installing the package with DISM (a few minutes) ..."
+dism /online /add-package /packagepath:"!CAB!" /quiet /norestart >>"%LOG%" 2>&1
 set "RC=!errorlevel!"
 call :log "%~1 finished, code !RC!"
+rd /s /q "!X!" 2>nul
 call :ok !RC! || (call :why !RC! & exit /b 1)
-call :restart "step %~1 done"
+exit /b 0
 
 :sp1
 call :tries 2 || (call :log "2 tried twice already" & exit /b 1)
@@ -197,11 +214,7 @@ call :find "Win7AndW2K8R2-KB3191566-x64.zip" || exit /b 1
 if not exist "%D%wmf51\" mkdir "%D%wmf51"
 powershell -NoProfile -Command "$s = New-Object -ComObject Shell.Application; $s.NameSpace('%D%wmf51').CopyHere($s.NameSpace('!F!').Items(), 16)"
 call :find "wmf51\Win7AndW2K8R2-KB3191566-x64.msu" || exit /b 1
-call :log "6 installing PowerShell 5.1 ..."
-start /wait wusa.exe "!F!" /quiet /norestart
-set "RC=!errorlevel!"
-call :log "6 PowerShell 5.1 finished, code !RC!"
-call :ok !RC! || exit /b 1
+call :inst 6 "!F!" || exit /b 1
 call :restart "PowerShell 5.1 installed"
 
 :tls
