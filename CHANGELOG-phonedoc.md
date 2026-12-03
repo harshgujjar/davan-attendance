@@ -1,0 +1,7 @@
+# Davan Phone Doctor - changelog
+(App: DavanPhoneDoctor.apk + phonedoc-version.json, settings phonedoc-cfg.json; source in davan-scraper widgets/phonedoc.)
+
+- p1 (03-Dec-2026): first build. User: "this phone has become super slow - help me with phone doctor". Checks restart age, storage,
+  RAM, heat, battery saver, animations, live wallpaper, system update age, cleaner/booster apps, unused / biggest apps, cache,
+  photos/videos, WhatsApp, speed test; each problem has a one-tap fix button. Saves a check-up every 6 h to DB1
+  harsha_home_bills/phonedoc/<id> (last + 60 days of day lines, ~2 KB per check, no extra reads by the staff apps). Scan, Fixes, Report, DocJob.

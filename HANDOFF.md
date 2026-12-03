@@ -1,6 +1,6 @@
 # Session handoff - read this first (short, current state only)
 
-Last updated: 14-Nov-2026. Old detail (history, done items, numbers): `HANDOFF-old.md` - grep it only when a task needs it.
+Last updated: 03-Dec-2026. Old detail (history, done items, numbers): `HANDOFF-old.md` - grep it only when a task needs it.
 Keep THIS file short: replace old lines, do not append history (history goes in the changelogs / commit messages).
 
 **01-Dec-2026: "Widget release FAILED" alerts every half hour = the 27-Nov hand release had committed git stash clash markers into release-state.json + davan-widget-version.json (invalid JSON). Fixed (kept the 10:17 values). After any hand release, check the jsons parse: `python3 -m json.tool <file>`.**
@@ -327,6 +327,11 @@ password once; set test PCs on Versions. Not tested on a real lab PC yet (only G
   on the other PCs (no typing, password changes follow). Queued 07-Nov: NUTANANEW print_user (st wait), ASHOK + 1DAVAN save_login secret printPw (ready, need user), NUTANANEW blank_pw_net -> undo, driver_share marked not needed, update_now x3. Pending: user sets password in Console Settings, approves, presses ▶ on the PCs. Also suggest undoing the smb_share guest fixes later (not needed with option 1).
 
 - 07-Nov ✅ WORKS: laptop (1DAVAN) printed to NUTANANEW's Canon LBP2900 via option 1 (print login). Next: ASHOK + other PCs the same; later undo the smb_share guest fixes (not needed).
+
+## 🩺 Phone Doctor (Android app) - BUILT 03-Dec-2026, p1
+Why is a phone slow + one-tap fixes. Download: https://github.com/harshgujjar/davan-attendance/raw/main/DavanPhoneDoctor.apk (self-updates via phonedoc-version.json).
+Source davan-scraper widgets/phonedoc (README there: build, key, actions). Reports in DB1 harsha_home_bills/phonedoc/<id> (open node - read with curl, no Action needed):
+`last` = full check-up, `hist/<day>`; Claude can push ✨ tip cards to `phonedoc/<id>/tips/<key>`. Not yet tested on a real phone (user installing p1). `_probe` node = my write test, harmless.
 
 ## Side projects (user's own)
 - **Usage Meter for Claude** (browser extension): source davan-scraper `extensions/usage-meter/` (build.sh -> -firefox / -chrome zips).
