@@ -9,6 +9,10 @@ function PD-Sample {
   $mem = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory
   $dk = Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Filter "Name='_Total'"
   $procs = @(Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.Name -notin '_Total','Idle' })
+  # 1.104 (Windows 7, Nutana1: the WMI performance classes answered nothing - CPU 0 %, no "RAM used by"): the processor's own load + the plain
+  # process list (private memory per program; no per-program CPU there)
+  if ($null -eq $cpu) { $cpu = [int](Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Measure-Object LoadPercentage -Average).Average }
+  if (!$procs.Count) { $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne 0 } | ForEach-Object { [pscustomobject]@{ Name = $_.ProcessName; PercentProcessorTime = 0; WorkingSetPrivate = [int64]$_.PrivateMemorySize64; IODataBytesPersec = 0 } }) }
   $ncpu = [Environment]::ProcessorCount
   $top = @()
   $top += $procs | Sort-Object PercentProcessorTime -Descending | Select-Object -First 5 | ForEach-Object { @{ n = ($_.Name -replace '#\d+$',''); c = [math]::Round($_.PercentProcessorTime / $ncpu, 1); m = [math]::Round($_.WorkingSetPrivate / 1MB); io = [math]::Round($_.IODataBytesPersec / 1KB) } }
@@ -177,6 +181,11 @@ function PD-Smart {
             n = [string]$pd.DeviceId; sys = ([string]$pd.DeviceId -eq $sysN) }
     $out += $o
   }
+  # 1.104 (Windows 7: no Get-PhysicalDisk): the disks from Win32_DiskDrive (no USB / card readers), the Windows disk first
+  if (!$out.Count) { foreach ($dd in @(Get-CimInstance Win32_DiskDrive -ErrorAction SilentlyContinue | Where-Object { [string]$_.InterfaceType -ne 'USB' -and [string]$_.MediaType -like 'Fixed*' } | Sort-Object { if ([string]$_.Index -eq $sysN -or (!$sysN -and $_.Index -eq 0)) { 0 } else { 1 } }, Index)) {
+      $out += @{ model = ([string]$dd.Model).Trim(); serial = ([string]$dd.SerialNumber).Trim(); media = $(if ($dd.Model -match 'SSD|Solid') { 'SSD' } else { '' }); bus = [string]$dd.InterfaceType; sizeGB = [math]::Round([double]$dd.Size / 1GB)
+        health = $(if ([string]$dd.Status -eq 'OK') { 'Healthy' } else { [string]$dd.Status }); op = [string]$dd.Status; hours = $null; temp = $null; tempMax = $null; wear = $null; readErr = $null; writeErr = $null
+        readLatMax = $null; starts = $null; realloc = $null; pending = $null; uncorr = $null; crc = $null; predict = $false; n = [string]$dd.Index; sys = ([string]$dd.Index -eq $sysN -or (!$sysN -and $dd.Index -eq 0)) } } }
   # raw ATA attributes (5 reallocated, 197 pending, 198 uncorrectable, 199 CRC) + predicted failure
   try {
     $fail = @(Get-CimInstance -Namespace root/wmi MSStorageDriver_FailurePredictStatus -ErrorAction Stop)
