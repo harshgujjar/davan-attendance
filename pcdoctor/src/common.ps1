@@ -47,9 +47,9 @@ if (PD-NoCmd 'Register-ScheduledTask') {   # schtasks.exe stand-ins (SYSTEM task
   function global:Unregister-ScheduledTask { param([string]$TaskName, [Parameter(ValueFromRemainingArguments = $true)]$Rest) & schtasks.exe /delete /tn $TaskName /f 2>&1 | Out-Null }
   function global:Get-ScheduledTask { param([string]$TaskName, [Parameter(ValueFromRemainingArguments = $true)]$Rest)
     if (!$TaskName) { return $null }; & schtasks.exe /query /tn $TaskName 2>&1 | Out-Null; if ($LASTEXITCODE -eq 0) { [pscustomobject]@{ TaskName = $TaskName; TaskPath = '\'; State = 'Ready' } } } }
-foreach ($n in 'Get-NetConnectionProfile', 'Get-NetFirewallRule', 'Get-NetFirewallProfile', 'Get-NetRoute', 'Get-NetIPAddress', 'Get-PhysicalDisk', 'Get-StorageReliabilityCounter', 'Get-PrinterDriver', 'Get-SmbShare', 'Get-MpComputerStatus', 'Get-MpThreatDetection', 'Get-LocalUser', 'Get-PnpDevice') {
+foreach ($n in 'Get-NetConnectionProfile', 'Get-NetFirewallRule', 'Get-NetFirewallProfile', 'Get-NetRoute', 'Get-NetIPAddress', 'Get-PhysicalDisk', 'Get-StorageReliabilityCounter', 'Get-PrinterDriver', 'Get-SmbShare', 'Get-MpComputerStatus', 'Get-MpThreatDetection', 'Get-LocalUser', 'Get-PnpDevice', 'Get-PrinterPort', 'Get-PrintJob', 'Get-SmbServerConfiguration', 'Get-SmbClientConfiguration', 'Get-PnpDeviceProperty', 'Get-Tpm', 'Get-Partition', 'Get-NetTCPConnection', 'Get-LocalGroup', 'Confirm-SecureBootUEFI') {   # 1.102: + the ones Nutana1 hit (Get-PrinterPort stopped the daily inventory)
   if (PD-NoCmd $n) { Set-Item "function:global:$n" { $null } } }
-foreach ($n in 'Set-NetConnectionProfile', 'Enable-NetFirewallRule', 'Add-Printer', 'Add-PrinterPort', 'Remove-Printer', 'Add-PrinterDriver', 'New-SmbShare', 'Remove-SmbShare', 'New-LocalUser', 'Remove-LocalUser') {
+foreach ($n in 'Set-NetConnectionProfile', 'Enable-NetFirewallRule', 'Add-Printer', 'Add-PrinterPort', 'Remove-Printer', 'Add-PrinterDriver', 'New-SmbShare', 'Remove-SmbShare', 'New-LocalUser', 'Remove-LocalUser', 'Set-SmbClientConfiguration', 'Set-LocalUser', 'Remove-PrinterPort', 'Enable-PnpDevice', 'Disable-PnpDevice', 'Enable-LocalUser', 'Add-LocalGroupMember') {
   if (PD-NoCmd $n) { Set-Item "function:global:$n" { throw ($MyInvocation.MyCommand.Name + ' is not available on Windows 7') } } }
 $PD = @{
   Root   = "$env:ProgramData\DavanPCDoctor"
