@@ -965,6 +965,7 @@ if ($Mode -eq 'test') {
 }
 
 PD-Log ('agent start, version ' + (A-Ver))
+PD-FixMachinePath   # 1.99: B8 had lost System32 from the Windows PATH
 # 1.32: a new loader.ps1 (e.g. the 5-minute check) is used by the running loader only after it restarts - the service restarts it within 30 s,
 # so: when loader.ps1 on disk is newer than the running loader, stop that loader and end this agent; the new loader starts a fresh agent
 try { $lf = Get-Item (Join-Path $PD.Root 'loader.ps1') -ErrorAction Stop; $svc = Get-Service PCDoctorSvc -ErrorAction SilentlyContinue

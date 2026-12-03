@@ -2,6 +2,16 @@
 # DB5 = Firebase davan-lab. Login: worker davan-release /lab/pc -> custom token -> Firebase ID token; the refresh token is kept in
 # id.json (made at install while Thawed) so a PC keeps working even when the worker is down.
 $ErrorActionPreference = 'Continue'
+# 1.99 (03-Dec-2026, B8: "'cmdkey' / 'bcdedit' is not recognized" - its Windows PATH had lost System32 too, so the daily inventory never finished):
+# every PC Doctor process puts the Windows folders first in its OWN path; the agent (SYSTEM) also puts the missing Windows default entries back
+# into the machine PATH (PD-FixMachinePath) - nothing is removed from it
+$PD_WINPATH = @("$env:SystemRoot\System32", "$env:SystemRoot", "$env:SystemRoot\System32\Wbem", "$env:SystemRoot\System32\WindowsPowerShell\v1.0", "$env:SystemRoot\System32\OpenSSH")
+$env:Path = (@($PD_WINPATH) + @([string]$env:Path -split ';') | Where-Object { $_ } | Select-Object -Unique) -join ';'
+function PD-FixMachinePath {
+  try { $mp = [string][Environment]::GetEnvironmentVariable('Path', 'Machine'); $have = @($mp -split ';' | Where-Object { $_ } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\').ToLower() })
+    $miss = @($PD_WINPATH | Where-Object { (Test-Path $_) -and ($have -notcontains $_.TrimEnd('\').ToLower()) })
+    if ($miss.Count) { [Environment]::SetEnvironmentVariable('Path', ((@($miss) + @($mp -split ';')) | Where-Object { $_ }) -join ';', 'Machine'); PD-Log ('Windows PATH repaired (Windows default entries put back): ' + ($miss -join ', ')) }
+  } catch { PD-Log ('PATH repair: ' + $_.Exception.Message) } }
 $PD = @{
   Root   = "$env:ProgramData\DavanPCDoctor"
   Db     = 'https://davan-lab-default-rtdb.asia-southeast1.firebasedatabase.app'
@@ -109,6 +119,9 @@ function PD-Hwid { if (!$PD.Id) { PD-LoadId | Out-Null }; if ($PD.Id) { $PD.Id.h
 function PD-Db([string]$Method, [string]$Path, $Body = $null, [string]$Query = '', [switch]$NoQueue) {
   if ($PD.Test) { return $null }   # test mode (Windows runner) never touches DB5
   try {
+    # 1.99: a PUT of nothing ("clear this") was sent with no body, Firebase refused it and the old value stayed (the waiting-fixes list ran again every
+    # 5 min - B7 Rename x85, B8 every 5 min); clearing is a DELETE now
+    if ($Method -eq 'PUT' -and $null -eq $Body) { $Method = 'DELETE' }
     $u = $PD.Db + '/' + $Path + '.json?auth=' + (PD-Token) + $(if ($Query) { '&' + $Query } else { '' })
     $p = @{ Method = $Method; Uri = $u; TimeoutSec = 30; ContentType = 'application/json; charset=utf-8' }
     if ($null -ne $Body) { $p.Body = [Text.Encoding]::UTF8.GetBytes((PD-Json $Body)) }
