@@ -9,7 +9,7 @@ rem  Deletes nothing. A step that fails twice stops the job and says so.
 rem ============================================================================================================================
 setlocal enabledelayedexpansion
 net session >nul 2>&1 || (powershell -NoProfile -Command "Start-Process '%~f0' -Verb RunAs" & exit /b)
-title Davan Windows 7 setup v4 - %COMPUTERNAME%
+title Davan Windows 7 setup v5 - %COMPUTERNAME%
 set "D=%~dp0"
 rem v2 (03-Dec-2026, Nutana1): started from the network path (\\nutana1\Users\...) - the same folder on this PC is used instead (C:\Users\...)
 set "UNC=\\%COMPUTERNAME%\Users\"
@@ -18,13 +18,13 @@ if /i "!D:~0,2!"=="\\" (
   if exist "!LOC!%~nx0" ( set "D=!LOC!" ) else ( echo. & echo  Please copy this folder to the PC itself ^(e.g. C:\Users\Public\software^) and start it there. & pause & exit /b 1 )
 )
 set "LOG=%D%Win7-Setup-%COMPUTERNAME%.log"
-set "ST=%D%Win7-Setup-state3.txt"
+set "ST=%D%Win7-Setup-state5.txt"
 set "TASK=DavanWin7Setup"
 cd /d "%D%"
 echo.>>"%LOG%"
-echo ===== %DATE% %TIME%  run on %COMPUTERNAME%  (Win7-Setup v4) =====>>"%LOG%"
+echo ===== %DATE% %TIME%  run on %COMPUTERNAME%  (Win7-Setup v5) =====>>"%LOG%"
 echo.
-echo  Davan Windows 7 setup v4 (installs with DISM) - please do not switch the PC off. It restarts by itself and carries on.
+echo  Davan Windows 7 setup v5 (installs with DISM) - please do not switch the PC off. It restarts by itself and carries on.
 echo.
 rem keep going after each restart (at login, as administrator) until everything is done
 schtasks /create /tn %TASK% /tr "%D%%~nx0" /sc onlogon /rl highest /f >nul 2>&1
@@ -166,6 +166,16 @@ call :find "%~2" || exit /b 1
 call :inst %~1 "!F!" || exit /b 1
 call :restart "step %~1 done"
 
+:wurepair
+if exist "%SystemRoot%\SoftwareDistribution.old" (call :log "   Windows Update cache was renamed before - skipped" & goto :wur2)
+net stop wuauserv >nul 2>&1
+net stop bits >nul 2>&1
+ren "%SystemRoot%\SoftwareDistribution" SoftwareDistribution.old && call :log "   Windows Update cache renamed to SoftwareDistribution.old (a fresh one is made; nothing deleted)"
+:wur2
+for %%s in (wuauserv bits trustedinstaller cryptsvc) do (sc config %%s start= demand >nul 2>&1 & net start %%s >nul 2>&1)
+sc query wuauserv | find "STATE" >>"%LOG%"
+exit /b 0
+
 :inst
 rem v3 (03-Dec-2026, Nutana1: 0xC8000222 twice - the Windows Update service will not run there): an .msu is unpacked (expand) and its package
 rem installed with DISM, which does not need the Windows Update service
@@ -178,8 +188,9 @@ set "CAB="
 for %%c in ("!X!\Windows6*.cab") do if not defined CAB set "CAB=%%~fc"
 if not defined CAB (call :log "%~1 could not unpack %~nx2" & exit /b 1)
 call :log "%~1 installing the package with DISM (a few minutes) ..."
-dism /online /add-package /packagepath:"!CAB!" /quiet /norestart >>"%LOG%" 2>&1
+dism /online /add-package /packagepath:"!CAB!" /quiet /norestart /logpath:"%D%dism-step%~1.log" >"%D%dism-step%~1.txt" 2>&1
 set "RC=!errorlevel!"
+for /f "delims=" %%l in ('findstr /i /c:"error" "%D%dism-step%~1.txt" 2^>nul') do call :log "   DISM: %%l"
 call :log "%~1 finished, code !RC!"
 rd /s /q "!X!" 2>nul
 call :ok !RC! || (call :why !RC! & exit /b 1)
@@ -221,7 +232,14 @@ call :find "Win7AndW2K8R2-KB3191566-x64.zip" || exit /b 1
 if not exist "%D%wmf51\" mkdir "%D%wmf51"
 powershell -NoProfile -Command "$s = New-Object -ComObject Shell.Application; $s.NameSpace('%D%wmf51').CopyHere($s.NameSpace('!F!').Items(), 16)"
 call :find "wmf51\Win7AndW2K8R2-KB3191566-x64.msu" || exit /b 1
-call :inst 6 "!F!" || exit /b 1
+rem v5 (03-Dec-2026, Nutana1: DISM said OK twice but PowerShell stayed 2.0 and no KB3191566 package was there): the normal installer (wusa)
+rem after the usual repair for 0xC8000222 - Windows Update's cache folder is RENAMED (not deleted) so Windows makes a fresh one
+call :wurepair
+call :log "6 installing PowerShell 5.1 with the Windows installer (wusa) ..."
+start /wait wusa.exe "!F!" /quiet /norestart
+set "RC=!errorlevel!"
+call :log "6 wusa finished, code !RC!"
+call :ok !RC! || (call :why !RC! & call :log "6 trying DISM with a full log ..." & call :inst 6 "!F!" || exit /b 1)
 call :restart "PowerShell 5.1 installed"
 
 :tls
