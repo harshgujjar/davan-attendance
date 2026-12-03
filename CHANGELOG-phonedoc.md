@@ -1,6 +1,7 @@
 # Davan Phone Doctor - changelog
 (App: DavanPhoneDoctor.apk + phonedoc-version.json, settings phonedoc-cfg.json; source in davan-scraper widgets/phonedoc.)
 
+- p5 (03-Dec-2026): MIUI ads button opened an empty Security page - now it finds and opens the phone's own Authorization & revocation screen (Fixes.findScreens); report lists those screens.
 - p4 (03-Dec-2026): screen stuck on "Checking…" ~20 s on a phone with 216 apps - now live progress "Checking apps 120 / 216… 8 s", results shown first, then saved. Scan.step, MainActivity.scan.
 - p3 (03-Dec-2026): "apps not opened for 30+ days" was wrong (201 of 216 on the Redmi) - MIUI last-used dates are unreliable and phone-maker apps were counted; now only apps you installed with zero screen time in 30 days. Scan.run.
 - p2 (03-Dec-2026): buttons open the exact screen (Clean junk now = the phone's own cleaner, Passwords & security for MIUI ads, chains a|b), auto update on every open + hourly, version + date on top ("Version p2 · 3 Dec 2026 · ✅ up to date"). Fixes.tryOne, DocJob UPD job, BuildInfo.

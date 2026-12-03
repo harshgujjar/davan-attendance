@@ -331,7 +331,7 @@ password once; set test PCs on Versions. Not tested on a real lab PC yet (only G
 ## 🩺 Phone Doctor (Android app) - BUILT 03-Dec-2026, now p2
 Why is a phone slow + one-tap fixes. Download: https://github.com/harshgujjar/davan-attendance/raw/main/DavanPhoneDoctor.apk (self-updates via phonedoc-version.json).
 Source davan-scraper widgets/phonedoc (README there: build, key, actions). Reports in DB1 harsha_home_bills/phonedoc/<id> (open node - read with curl, no Action needed):
-`last` = full check-up, `hist/<day>`; Claude can push ✨ tip cards to `phonedoc/<id>/tips/<key>`. p1 installed on the user's Redmi Note 8 (id 169437375b24, Android 11 - every update shows Android's one-tap prompt); now p4. `_probe` node = my write test, harmless.
+`last` = full check-up, `hist/<day>`; Claude can push ✨ tip cards to `phonedoc/<id>/tips/<key>`. p1 installed on the user's Redmi Note 8 (id 169437375b24, Android 11 - every update shows Android's one-tap prompt); now p5. `_probe` node = my write test, harmless.
 
 ## Side projects (user's own)
 - **Usage Meter for Claude** (browser extension): source davan-scraper `extensions/usage-meter/` (build.sh -> -firefox / -chrome zips).
