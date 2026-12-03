@@ -9,7 +9,7 @@ rem  Deletes nothing. A step that fails twice stops the job and says so.
 rem ============================================================================================================================
 setlocal enabledelayedexpansion
 net session >nul 2>&1 || (powershell -NoProfile -Command "Start-Process '%~f0' -Verb RunAs" & exit /b)
-title Davan Windows 7 setup v3 - %COMPUTERNAME%
+title Davan Windows 7 setup v4 - %COMPUTERNAME%
 set "D=%~dp0"
 rem v2 (03-Dec-2026, Nutana1): started from the network path (\\nutana1\Users\...) - the same folder on this PC is used instead (C:\Users\...)
 set "UNC=\\%COMPUTERNAME%\Users\"
@@ -22,9 +22,9 @@ set "ST=%D%Win7-Setup-state3.txt"
 set "TASK=DavanWin7Setup"
 cd /d "%D%"
 echo.>>"%LOG%"
-echo ===== %DATE% %TIME%  run on %COMPUTERNAME%  (Win7-Setup v3) =====>>"%LOG%"
+echo ===== %DATE% %TIME%  run on %COMPUTERNAME%  (Win7-Setup v4) =====>>"%LOG%"
 echo.
-echo  Davan Windows 7 setup v3 (installs with DISM) - please do not switch the PC off. It restarts by itself and carries on.
+echo  Davan Windows 7 setup v4 (installs with DISM) - please do not switch the PC off. It restarts by itself and carries on.
 echo.
 rem keep going after each restart (at login, as administrator) until everything is done
 schtasks /create /tn %TASK% /tr "%D%%~nx0" /sc onlogon /rl highest /f >nul 2>&1
@@ -188,7 +188,14 @@ exit /b 0
 :sp1
 call :tries 2 || (call :log "2 tried twice already" & exit /b 1)
 set "FREE=0"
-for /f %%a in ('powershell -NoProfile -Command "[int]((Get-WmiObject Win32_LogicalDisk -Filter \"DeviceID='C:'\").FreeSpace/1GB)"') do set "FREE=%%a"
+rem v4: free space from wmic (the PowerShell 2 check gave 0 on Nutana1); GB = the bytes without the last 9 digits
+set "B="
+for /f "tokens=2 delims==" %%a in ('wmic logicaldisk where "DeviceID='C:'" get FreeSpace /value 2^>nul ^| find "="') do set "B=%%a"
+set "B=!B: =!"
+for /f "delims=" %%b in ("!B!") do set "B=%%b"
+set "FREE=!B:~0,-9!"
+if not defined FREE set "FREE=0"
+call :log "2 C: has about !FREE! GB free"
 if !FREE! LSS 5 (call :log "2 Service Pack 1 needs 5 GB free on C: - only !FREE! GB. Free some space, then run this again." & exit /b 1)
 call :find "windows6.1-kb976932-x64*.exe" || exit /b 1
 call :log "2 installing Service Pack 1 (30-40 minutes, do not switch off) ..."
@@ -231,5 +238,7 @@ exit /b 0
 
 :send
 rem the log + the evidence go to the PC Doctor server (works once .NET 4.8 + PowerShell 5.1 + TLS 1.2 are in; before that the file stays here)
+rem v4: only once PowerShell 5.1 + .NET 4.8 are in (before that it cannot reach the server - the log stays in the folder)
+call :hasPS51 || (echo not sent yet - the report is sent once PowerShell 5.1, .NET 4.8 and TLS 1.2 are installed>>"%LOG%" & exit /b 0)
 powershell -NoProfile -ExecutionPolicy Bypass -Command "try { [Net.ServicePointManager]::SecurityProtocol = 3072; $t = (Get-Content '%LOG%' | Out-String) + [char]10 + (Get-Content '%D%Win7-Setup-evidence-%COMPUTERNAME%.txt' -ErrorAction SilentlyContinue | Out-String); $b = @{ name = $env:COMPUTERNAME; text = $t } | ConvertTo-Json; Invoke-RestMethod -Method Post -Uri 'https://davan-release.harshgujjar.workers.dev/lab/diag' -Body ([Text.Encoding]::UTF8.GetBytes($b)) -ContentType 'text/plain' -TimeoutSec 60 | Out-Null; 'sent' } catch { 'not sent: ' + $_.Exception.Message }" >>"%LOG%" 2>&1
 exit /b 0
