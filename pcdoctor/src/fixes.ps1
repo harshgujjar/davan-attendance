@@ -34,6 +34,9 @@ $PD_FIX = [ordered]@{
   # 1.106 (user, 03-Dec-2026, Nutana1: startup items "A" / "F" = random-named .exe in AppData\Roaming that come back when unticked - "use PC Doctor and
   # take it off, only on this PC first"): stop them, remove every way they start, files to quarantine (renamed, not deleted); ↩ Undo puts all back
   'malware_remove' = @{ k = 'light';  l = 'Remove a suspicious program (stop + startup entries off + file to quarantine)'; sw = $null; del = $true }
+  # 1.109 (user, 03-Dec-2026: Nutana1 (Windows 7) could not connect NUTANANEW's printers - "error 0x00000040" when double-clicking a Windows 11 share):
+  # a Local Port named \\PC\share + a driver already on this PC (works on Windows 7 + 10 + 11, no Point and Print); the login is saved by save_login
+  'printer_localport' = @{ k = 'light'; l = 'Add another PC''s shared printer (local port, driver on this PC)'; sw = $null; perm = $true }
   'upgrade_hold'  = @{ k = 'light';   l = 'Stay on Windows 10 (stop the Windows 11 / big upgrade)'; sw = $null; perm = $true }
   'blank_pw_net'  = @{ k = 'light';   l = 'Let other PCs log in without a password (printer / folder sharing)'; sw = $null; perm = $true }
   'save_login'    = @{ k = 'user';    l = 'Save the login for a sharing PC (this user)'; sw = $null; user = $true }
@@ -369,6 +372,19 @@ function Fix-malware_remove($a) {
   $gone = @($files | Where-Object { Test-Path -LiteralPath ([string]$_) }).Count -eq 0
   @{ ok = ($gone -and !$left); txt = ($rep -join ' | ') + $(if ($gone -and !$left) { ' => removed. Scan with KVRT as well (it can hide elsewhere).' } else { " => NOT fully removed (files left: $(!$gone), still running: $left)" }); undo = $undo }
 }
+function Fix-printer_localport($a) {
+  $h = ([string]$a.host).ToUpper(); $sh = [string]$a.share; $drv = [string]$a.driver; $nm = if ($a.name) { [string]$a.name } else { "$sh ($h)" }
+  if (!$h -or !$sh -or !$drv) { return @{ ok = $false; txt = 'Needs args.host, args.share and args.driver' } }
+  if (!@(Get-CimInstance Win32_PrinterDriver -ErrorAction SilentlyContinue | Where-Object { ([string]$_.Name -split ',')[0] -eq $drv }).Count) { return @{ ok = $false; txt = "The driver '$drv' is not on this PC - install it first" } }
+  $port = "\\$h\$sh"; $pk = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Ports'
+  $had = @((Get-ItemProperty $pk -ErrorAction SilentlyContinue).PSObject.Properties | Where-Object { $_.Name -eq $port }).Count -gt 0
+  if (!$had) { New-ItemProperty $pk -Name $port -Value '' -PropertyType String -Force | Out-Null; Restart-Service Spooler -Force -ErrorAction SilentlyContinue; Start-Sleep 4 }
+  $esc = $nm.Replace('\', '\\').Replace("'", "\'")
+  if (@(Get-CimInstance Win32_Printer -Filter "Name='$esc'" -ErrorAction SilentlyContinue).Count) { return @{ ok = $true; txt = "Printer '$nm' is already there (port $port)" } }
+  try { $p = ([wmiclass]'Win32_Printer').CreateInstance(); $p.DeviceID = $nm; $p.DriverName = $drv; $p.PortName = $port; $p.Network = $false; $p.Shared = $false; [void]$p.Put() } catch { return @{ ok = $false; txt = "Could not add the printer: $($_.Exception.Message)" } }
+  $ok = @(Get-CimInstance Win32_Printer -Filter "Name='$esc'" -ErrorAction SilentlyContinue).Count -gt 0
+  @{ ok = $ok; txt = $(if ($ok) { "Printer '$nm' added (port $port, driver $drv). The Windows user needs the saved login for $h (save_login) - then print a test page." } else { "Printer '$nm' did not appear" }); undo = @{ fix = 'printer_localport'; name = $nm; port = $port; newport = !$had } }
+}
 function Fix-upgrade_hold($a) {
   $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'; $k2 = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\OSUpgrade'
   $cur = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
@@ -621,6 +637,9 @@ function PD-Undo($u) {
       foreach ($x in @($u.runs)) { Set-ItemProperty $x.k $x.n $x.v -ErrorAction SilentlyContinue }
       foreach ($x in @($u.tasks)) { if ($x.xml) { $tf = Join-Path $env:TEMP 'pd-task.xml'; [IO.File]::WriteAllText($tf, $x.xml); schtasks.exe /create /tn $x.n /xml $tf /f 2>&1 | Out-Null; Remove-Item $tf -Force -ErrorAction SilentlyContinue } }
       'suspicious program put back (files, startup entries, tasks)' }
+    'printer_localport' { $esc = ([string]$u.name).Replace('\', '\\').Replace("'", "\'"); foreach ($p in @(Get-WmiObject Win32_Printer -Filter "Name='$esc'" -ErrorAction SilentlyContinue)) { [void]$p.Delete() }
+      if ($u.newport) { Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Ports' -Name ([string]$u.port) -ErrorAction SilentlyContinue; Restart-Service Spooler -Force -ErrorAction SilentlyContinue }
+      "printer '$($u.name)' removed" }
     'blank_pw_net' { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' LimitBlankPasswordUse $(if ($null -eq $u.old) { 1 } else { [int]$u.old }) -Type DWord; 'other PCs need a password again (no-password logins blocked)' }
     'print_user'   { if ($u.new) { Remove-LocalUser -Name ([string]$u.user) -ErrorAction SilentlyContinue; Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList' -Name ([string]$u.user) -ErrorAction SilentlyContinue; Remove-Item (Join-Path $PD.Root 'state\printuser.json') -ErrorAction SilentlyContinue; 'printer login ' + $u.user + ' removed' } else { 'the user was there before - left as it was' } }
     'driver_share' { Remove-SmbShare -Name $PD_DRVSHARE -Force -ErrorAction SilentlyContinue; 'driver share PCDoctor-Drivers switched off (the copied driver files stay)' }

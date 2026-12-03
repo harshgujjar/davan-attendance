@@ -203,6 +203,15 @@ function FxCredSave($e, [string]$hst, [string]$usr, [string]$pw, [int64]$at, [st
   $fxMsg.Text = $(if ($err -eq 0 -and $has) { '✅ ' } else { '❌ ' }) + $txt
 }
 # a changed password (Console) is saved again by itself - only for a login this user already saved
+# 1.109 (user, 03-Dec-2026, Nutana1 -> NUTANANEW printers: "you do all that"): an APPROVED "save the login" whose password comes from the Console
+# (args.secret - nobody types it) runs here by itself, once, in this user's own Windows login
+$script:fxAutoDone = @{}
+function FxAuto {
+  foreach ($e in @($script:fxItems.Values)) {
+    if ([string]$e.fix -ne 'save_login' -or !$e.args -or !$e.args.secret -or [string]$e.st -ne 'ready' -or $script:fxAutoDone[[string]$e.id]) { continue }
+    $pl = J 'printlogin.json'; if (!$pl -or !$pl.pw) { try { Set-Content "$Rq\refresh.flag" '1' } catch {}; continue }
+    $script:fxAutoDone[[string]$e.id] = 1; try { FxUserRun $e } catch {} }
+}
 function FxCredAuto {
   $pl = J 'printlogin.json'; if (!$pl -or !$pl.pw) { return }
   $f = "$env:LOCALAPPDATA\DavanPCDoctor\printlogin_at.txt"; if (!(Test-Path $f)) { return }
@@ -691,7 +700,7 @@ function SelfUpdate { $b = TrayId
     $ni.Visible = $false; try { $mtx.ReleaseMutex(); $mtx.Dispose() } catch {}
     if (Test-Path "$Root\tray-start.vbs") { Start-Process wscript.exe -ArgumentList ("`"$Root\tray-start.vbs`" " + $(if ($show) { '/show' } else { '/now' })) } else { Start-Process "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -WindowStyle Hidden -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Root\bin\tray.ps1`"" }
     [Environment]::Exit(0) } }
-$tm = New-Object Windows.Forms.Timer -Property @{ Interval = 15000 }; $tm.Add_Tick({ try { Refresh } catch {}; try { UpdRefresh } catch {}; try { NotesLoad } catch {}; try { FxLoad; FxCredAuto } catch {}; try { if (!$tp.Enabled) { $pp = J 'updp.json'; if ($pp -and ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [int64]$pp.t) -lt 300000) { $tp.Start() } } } catch {}; try { SelfUpdate } catch {} }); $tm.Start()
+$tm = New-Object Windows.Forms.Timer -Property @{ Interval = 15000 }; $tm.Add_Tick({ try { Refresh } catch {}; try { UpdRefresh } catch {}; try { NotesLoad } catch {}; try { FxLoad; FxCredAuto; FxAuto } catch {}; try { if (!$tp.Enabled) { $pp = J 'updp.json'; if ($pp -and ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [int64]$pp.t) -lt 300000) { $tp.Start() } } } catch {}; try { SelfUpdate } catch {} }); $tm.Start()
 try { Refresh } catch {}; try { UpdRefresh } catch {}; try { NotesLoad } catch {}; try { FxLoad } catch {}
 Sharp $form; Corner
 if ($args -contains '-show') { OpenWin }
