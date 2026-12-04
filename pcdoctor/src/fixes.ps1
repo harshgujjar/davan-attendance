@@ -21,6 +21,7 @@ $PD_FIX = [ordered]@{
   'win_update_dl' = @{ k = 'heavy';   l = 'Download Windows updates';       sw = 'win_update_dl' }
   'check_disk'    = @{ k = 'restart'; l = 'Check disk (chkdsk at restart)'; sw = 'chkdsk'; perm = $true }
   'ram_test'      = @{ k = 'restart'; l = 'RAM test (at restart)';          sw = 'ram_test'; perm = $true }
+  'ram_unlock'    = @{ k = 'restart'; l = 'Use all installed RAM (remove a memory limit)'; sw = $null; perm = $true }
   'update_install'= @{ k = 'restart'; l = 'Install Windows updates';        sw = 'update_install'; perm = $true }
   'rename'        = @{ k = 'restart'; l = 'Rename this PC';                 sw = 'rename'; perm = $true }
   'restart'       = @{ k = 'restart'; l = 'Restart';                        sw = $null }
@@ -299,6 +300,17 @@ function PD-InUse { [bool](PD-LoggedOnUser) }
 function Fix-check_disk($a) { $o = cmd /c 'echo Y | chkdsk C: /scan /perf' 2>&1 | Out-String; cmd /c 'echo Y | chkdsk C: /f' | Out-Null; fsutil dirty set C: | Out-Null
   @{ ok = $true; txt = 'Online scan: ' + $(if ($o -match 'found no problems') { 'no problems' } else { 'problems found' }) + '. Full check disk runs at the next restart.'; restart = $true } }
 function Fix-ram_test($a) { bcdedit /bootsequence '{memdiag}' | Out-Null; @{ ok = ($LASTEXITCODE -eq 0); txt = 'Windows Memory Diagnostic runs at the next restart; the result comes back as an event.'; restart = $true } }
+function Fix-ram_unlock($a) {   # 1.21 (user, 04-Dec-2026, SHIVARAJ: 8 GB stick but Windows sees 2 GB): find WHY, remove a boot memory limit
+  $bc = (& bcdedit /enum '{current}' 2>&1 | Out-String); $old = @{}
+  foreach ($n in 'truncatememory', 'removememory') { if ($bc -match ('(?im)^\s*' + $n + '\s+(\S+)')) { $old[$n] = $Matches[1] } }
+  $cs = Get-CimInstance Win32_ComputerSystem; $os = Get-CimInstance Win32_OperatingSystem
+  $stk = @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object { [math]::Round($_.Capacity / 1GB, 1) }); $inst = ($stk | Measure-Object -Sum).Sum
+  $seen = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1); $vg = @(Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name + ' ' + [math]::Round($_.AdapterRAM / 1MB) + ' MB' }) -join '; '
+  $info = "installed $inst GB (sticks: $($stk -join ' + ')), Windows sees $seen GB, OS $($os.OSArchitecture), video: $vg."
+  if (!$old.Count) { return @{ ok = $false; txt = "No memory limit in Windows boot settings (bcdedit). $info Next: BIOS (Above 4G / iGPU memory size), re-seat the stick or try another slot." } }
+  foreach ($n in $old.Keys) { & bcdedit /deletevalue '{current}' $n 2>&1 | Out-Null }
+  @{ ok = ($LASTEXITCODE -eq 0); txt = "Memory limit removed ($(($old.Keys | ForEach-Object { $_ + '=' + $old[$_] }) -join ', ')). $info Restart needed - then Windows shows all the RAM."; restart = $true; undo = @{ fix = 'ram_unlock'; old = $old } }
+}
 function Fix-update_install($a) {
   $s = New-Object -ComObject Microsoft.Update.Session; $q = $s.CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0'); $col = New-Object -ComObject Microsoft.Update.UpdateColl
   $c = PD-Cfg; foreach ($u in $q.Updates) { if ($c.featureUpgradeHold -ne $false -and ($u.Title -match 'Feature update|version 2\dH\d|Upgrade to Windows')) { continue }; if ($u.IsDownloaded) { [void]$col.Add($u) } }
@@ -553,6 +565,8 @@ function PD-Verify([string]$fix, $a) {
                        return @{ ok = (($pr -notcontains 'Public') -and $fw -gt 0); txt = 'Network ' + ($pr -join ', ') + ', ' + $fw + ' sharing rules on'; t = (PD-NowMs) } }
       'rpc_print'    { $x = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' -ErrorAction SilentlyContinue).RpcAuthnLevelPrivacyEnabled; $y = (Get-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC' -ErrorAction SilentlyContinue).RpcUseNamedPipeProtocol
                        return @{ ok = ($x -eq 0 -and $y -eq 1); txt = "RpcAuthnLevelPrivacyEnabled=$x, RpcUseNamedPipeProtocol=$y"; t = (PD-NowMs) } }
+      'ram_unlock'   { $cs = Get-CimInstance Win32_ComputerSystem; $inst = (Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum).Sum; $seen = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1); $hw = [math]::Round($inst / 1GB, 1)
+                       return @{ ok = ($seen -ge ($hw * 0.8)); txt = "Windows sees $seen GB of $hw GB installed"; t = (PD-NowMs) } }
       'upgrade_hold' { $x = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate' -ErrorAction SilentlyContinue
                        $run = @(Get-Process SetupHost, WindowsUpdateBox -ErrorAction SilentlyContinue).Count
                        return @{ ok = ($x.TargetReleaseVersion -eq 1 -and $x.ProductVersion -and $x.DisableOSUpgrade -eq 1); txt = "Hold: $($x.ProductVersion) $($x.TargetReleaseVersionInfo), DisableOSUpgrade=$($x.DisableOSUpgrade), upgrade programs running: $run"; t = (PD-NowMs) } }
@@ -579,6 +593,7 @@ $PD_CMD = @{
   'net_private'  = @{ c = "Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private; Enable-NetFirewallRule -DisplayGroup 'Network Discovery','File and Printer Sharing'"; u = 'Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Public' }
   'rpc_print'    = @{ c = "Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' RpcAuthnLevelPrivacyEnabled 0 -Type DWord; `$p='HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC'; New-Item `$p -Force | Out-Null; Set-ItemProperty `$p RpcUseNamedPipeProtocol 1 -Type DWord; Set-ItemProperty `$p RpcProtocols 7 -Type DWord; Restart-Service Spooler -Force"
                      u = "Remove-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' RpcAuthnLevelPrivacyEnabled; Remove-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC' RpcUseNamedPipeProtocol,RpcProtocols; Restart-Service Spooler -Force" }
+  'ram_unlock' = @{ c = 'bcdedit /enum {current} (look for truncatememory / removememory) & bcdedit /deletevalue {current} truncatememory & bcdedit /deletevalue {current} removememory, then restart'; u = 'bcdedit /set {current} truncatememory <old value>' }
   'upgrade_hold' = @{ c = 'reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" /v TargetReleaseVersion /t REG_DWORD /d 1 /f & reg add ... /v ProductVersion /d "Windows 10" & /v TargetReleaseVersionInfo /d 22H2 & /v DisableOSUpgrade /d 1'; u = 'reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" /v TargetReleaseVersion /f (and the other 3 values)' }
   'blank_pw_net' = @{ c = 'reg add "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" /v LimitBlankPasswordUse /t REG_DWORD /d 0 /f'; u = 'reg add "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" /v LimitBlankPasswordUse /t REG_DWORD /d 1 /f' }
   'save_login'   = @{ c = 'cmdkey /add:{host} /user:{user} /pass:THE-PASSWORD   (normal Command Prompt, NOT as admin; leave /pass: empty for no password)'; u = 'cmdkey /delete:{host}' }
@@ -634,6 +649,7 @@ function PD-Undo($u) {
     'startup_on'  { foreach ($k in PD-StartupKeys) { $v = (Get-ItemProperty "$k-DavanOff" -ErrorAction SilentlyContinue).($u.name); if ($v) { Set-ItemProperty $k $u.name $v; Remove-ItemProperty "$k-DavanOff" $u.name -ErrorAction SilentlyContinue } }
       foreach ($d in PD-StartupDirs) { foreach ($f in @(Get-ChildItem (Join-Path $d 'DavanOff') -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -eq $u.name -or $_.Name -eq $u.name })) { Move-Item $f.FullName $d -Force } }
       "startup item '$($u.name)' is back" }
+    'ram_unlock'  { foreach ($n in $u.old.Keys) { & bcdedit /set '{current}' $n ([string]$u.old[$n]) 2>&1 | Out-Null }; 'memory limit set again (restart needed)' }
     'rename'      { Rename-Computer -NewName $u.old -Force; "name back to $($u.old) at restart" }
     'upgrade_hold' { $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'; $k2 = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\OSUpgrade'
       foreach ($n in $PD_UPG_VALS) { $v = $u.old.$n; if ($null -eq $v) { Remove-ItemProperty $k $n -ErrorAction SilentlyContinue } else { Set-ItemProperty $k $n $v } }

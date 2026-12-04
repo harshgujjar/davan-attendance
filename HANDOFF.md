@@ -28,6 +28,7 @@ Not checked live: whether the 2023 batch's May/June 2026 Sem VI file (with CGPA)
 
 ## ⏭️ OPEN ITEMS after the 01-04 Dec PC Doctor session (start here)
 - B8: Win11 upgrade package already downloaded (C:\$WINDOWS.~BT, SoftwareDistribution\Download\6d5ba076...) restarted 03-Dec 15:49 despite upgrade_hold. User has NOT yet said yes to deleting those files (planned fix "🧹 Remove Windows 11 upgrade files", del=true). Until then: do not restart B8.
+- SHIVARAJ (a17ed4aad7ef5119, Ryzen 5 3400G): 8 GB stick but Windows sees 2 GB (ramGB 2, ramSticks 8 GB) -> Doctor wrongly says 'Too little RAM'. Agent 1.112 fix ram_unlock (find limit + remove, restart) queued for him; screenshot cmd c179635827910891 still queued at last look. Check lab/book + lab/shot/<hwid>.
 - 📸 Screenshot (1.111) not yet tested on a real PC (Nutana1 was off at 1.110). Test: DB5 cmd screenshot -> DB5 peek lab/shot/<hwid>.
 - Nutana1: default printer still Brother on davan3 (offline) - user to set Canon (NUTANANEW) as default; group not set (New PCs); KVRT scan + password change advised; restarts = power (old SMPS likely) - user to check.
 - Other 3 office Windows 7 PCs: same path (Win7-Setup.bat v5 -> PCDoctor-Setup.cmd -> printer_localport for NUTANANEW printers).
