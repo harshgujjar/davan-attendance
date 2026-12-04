@@ -26,6 +26,15 @@ r501 (01-Dec-2026): BATCH row (Running / Passed out <year>, never mixed) replace
 OPEN: 🌟 Excellence tab rule for passed-out students - user: "we'll come back to this tab later" (now it keeps everyone).
 Not checked live: whether the 2023 batch's May/June 2026 Sem VI file (with CGPA) is uploaded - if not, the holders card shows "result not in this selection".
 
+## ⏭️ OPEN ITEMS after the 01-04 Dec PC Doctor session (start here)
+- B8: Win11 upgrade package already downloaded (C:\$WINDOWS.~BT, SoftwareDistribution\Download\6d5ba076...) restarted 03-Dec 15:49 despite upgrade_hold. User has NOT yet said yes to deleting those files (planned fix "🧹 Remove Windows 11 upgrade files", del=true). Until then: do not restart B8.
+- 📸 Screenshot (1.111) not yet tested on a real PC (Nutana1 was off at 1.110). Test: DB5 cmd screenshot -> DB5 peek lab/shot/<hwid>.
+- Nutana1: default printer still Brother on davan3 (offline) - user to set Canon (NUTANANEW) as default; group not set (New PCs); KVRT scan + password change advised; restarts = power (old SMPS likely) - user to check.
+- Other 3 office Windows 7 PCs: same path (Win7-Setup.bat v5 -> PCDoctor-Setup.cmd -> printer_localport for NUTANANEW printers).
+- Offered, NOT built (user: "for now build nothing"): print from anywhere (way 2 PC Doctor print queue / way 3 Tailscale), "Set service to Manual" (Oracle services slow B7 start), "Tidy desktop", alert for random-named AppData startup items, tray update bar only on Update now.
+- Option 2 prompt (live remote control from the Claude desktop app) is in the 📸 section below - give it when the user asks.
+- Explained (no action): why NUTANANEW (Win11 25H2) printer double-click fails from Win7 (no guest, RPC privacy, Point-and-Print driver) - use printer_localport + print login. Chetak scooter tracker question answered (4G GPS tracker -> Traccar; model unconfirmed).
+
 ## 📸 Seeing a PC's screen (03-Dec-2026, agent 1.111 / Console 1.46)
 Option 1 (built): Claude asks a screenshot itself - davan-scraper Action "DB5 cmd" pcs=<PC> kind=screenshot (read-only, no approval), wait ~1 min,
 then "DB5 peek" lab/shot/<hwid> (field img = JPEG base64, ~50-150 KB) -> base64 -d to a .jpg in the scratchpad -> Read it. One slot per PC, auto-deleted
