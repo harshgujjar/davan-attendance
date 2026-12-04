@@ -309,7 +309,13 @@ function Fix-printer_driver_set($a) {   # 1.118 (user, 04-Dec-2026, PUC2020: the
   $d = @(Get-PrinterDriver -Name $dn -ErrorAction SilentlyContinue | Where-Object { $_.PrinterEnvironment -eq 'Windows x64' }) | Select-Object -First 1
   if (!$d) { return @{ ok = $false; txt = "Driver '$dn' is not installed on this PC. Installed: " + ((@(Get-PrinterDriver | ForEach-Object { $_.Name }) -join '; ')) } }
   $old = [string]$p.DriverName; $oldPaper = ''; try { $oldPaper = [string](Get-PrintConfiguration -PrinterName $pn -ErrorAction Stop).PaperSize } catch {}
-  if ($old -ne $dn) { try { Set-Printer -Name $pn -DriverName $dn -ErrorAction Stop } catch { return @{ ok = $false; txt = "Windows refused the driver change: $($_.Exception.Message)" } } }
+  if ($old -ne $dn) { try { Set-Printer -Name $pn -DriverName $dn -ErrorAction Stop } catch {
+      # 1.119: Windows will not turn a v4 class-driver printer into a v3 one - add a SECOND printer on the same port with the real driver (nothing is deleted)
+      $why = $_.Exception.Message; $nn = "$dn (A4)"; if (Get-Printer -Name $nn -ErrorAction SilentlyContinue) { $nn = "$dn (A4) 2" }
+      try { Add-Printer -Name $nn -DriverName $dn -PortName ([string]$p.PortName) -ErrorAction Stop; $sh = ''; if ($p.Shared) { $sn = "$dn A4"; Set-Printer -Name $nn -Shared $true -ShareName $sn -ErrorAction Stop; $sh = " shared as '$sn' (SHIVARAJ: add \\$env:COMPUTERNAME\$sn)" }
+        $pp = ''; try { Set-PrintConfiguration -PrinterName $nn -PaperSize $paper -ErrorAction Stop; $pp = " Paper $paper." } catch { $pp = " Paper size not changed ($($_.Exception.Message))." }
+        return @{ ok = $true; txt = "Windows would not change '$pn' in place ($why). Added a new printer '$nn' with the real driver on port $($p.PortName),$sh.$pp Print the test from '$nn'. The old printer is untouched."; undo = @{ fix = 'printer_driver_set'; added = $nn } }
+      } catch { return @{ ok = $false; txt = "Windows refused the driver change ($why) and adding a second printer failed: $($_.Exception.Message)" } } } }
   $pp = ''; try { Set-PrintConfiguration -PrinterName $pn -PaperSize $paper -ErrorAction Stop; $pp = " Paper set to $paper (was $oldPaper)." } catch { $pp = " Paper size not changed ($($_.Exception.Message))." }
   $p2 = Get-Printer -Name $pn -ErrorAction SilentlyContinue; $ok = ($p2 -and $p2.DriverName -eq $dn)
   @{ ok = $ok; txt = "Printer '$pn' uses driver '$($p2.DriverName)' (was '$old'), port $($p2.PortName), shared as '$($p2.ShareName)'.$pp Print one test page (landscape sheet from Excel)."; undo = @{ fix = 'printer_driver_set'; printer = $pn; old = $old; oldPaper = $oldPaper } }
@@ -666,7 +672,7 @@ function PD-Undo($u) {
     'startup_on'  { foreach ($k in PD-StartupKeys) { $v = (Get-ItemProperty "$k-DavanOff" -ErrorAction SilentlyContinue).($u.name); if ($v) { Set-ItemProperty $k $u.name $v; Remove-ItemProperty "$k-DavanOff" $u.name -ErrorAction SilentlyContinue } }
       foreach ($d in PD-StartupDirs) { foreach ($f in @(Get-ChildItem (Join-Path $d 'DavanOff') -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -eq $u.name -or $_.Name -eq $u.name })) { Move-Item $f.FullName $d -Force } }
       "startup item '$($u.name)' is back" }
-    'printer_driver_set' { if ($u.old) { Set-Printer -Name ([string]$u.printer) -DriverName ([string]$u.old) -ErrorAction SilentlyContinue }; if ($u.oldPaper) { try { Set-PrintConfiguration -PrinterName ([string]$u.printer) -PaperSize ([string]$u.oldPaper) -ErrorAction Stop } catch {} }; "printer '$($u.printer)' back on driver '$($u.old)'" }
+    'printer_driver_set' { if ($u.added) { Remove-Printer -Name ([string]$u.added) -ErrorAction SilentlyContinue; return "added printer '$($u.added)' removed" }; if ($u.old) { Set-Printer -Name ([string]$u.printer) -DriverName ([string]$u.old) -ErrorAction SilentlyContinue }; if ($u.oldPaper) { try { Set-PrintConfiguration -PrinterName ([string]$u.printer) -PaperSize ([string]$u.oldPaper) -ErrorAction Stop } catch {} }; "printer '$($u.printer)' back on driver '$($u.old)'" }
     'ram_unlock'  { foreach ($n in $u.old.Keys) { & bcdedit /set '{current}' $n ([string]$u.old[$n]) 2>&1 | Out-Null }; 'memory limit set again (restart needed)' }
     'rename'      { Rename-Computer -NewName $u.old -Force; "name back to $($u.old) at restart" }
     'upgrade_hold' { $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'; $k2 = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\OSUpgrade'
