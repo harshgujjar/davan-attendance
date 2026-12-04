@@ -225,10 +225,11 @@ function PD-Alert([string]$kind, [string]$title, [string]$body, [string]$color =
 $PD_WD_SCRIPT = @'
 $Root = "$env:ProgramData\DavanPCDoctor"; $st = "$Root\state"; $f = "$st\wd.txt"
 try {
+  $now = [int64]([DateTime]::UtcNow - (New-Object DateTime 1970, 1, 1)).TotalMilliseconds
+  try { [IO.File]::WriteAllText("$st\wd_run.txt", [string]$now) } catch {}
   $os = Get-WmiObject Win32_OperatingSystem; $up = ((Get-Date) - [Management.ManagementDateTimeConverter]::ToDateTime($os.LastBootUpTime)).TotalMinutes
   if ($up -lt 12) { exit }
   $m = Get-Service 'Mesh Agent' -ErrorAction SilentlyContinue; if ($m -and $m.Status -ne 'Running') { Start-Service 'Mesh Agent' -ErrorAction SilentlyContinue }
-  $now = [int64]([DateTime]::UtcNow - (New-Object DateTime 1970, 1, 1)).TotalMilliseconds
   $hb = 0; try { $hb = [int64]([IO.File]::ReadAllText("$st\hb.txt").Trim()) } catch {}
   if (($now - $hb) / 60000 -lt 10) { exit }
   $n = 0; $at = 0; try { $a = ([IO.File]::ReadAllText($f).Trim() -split ' '); $n = [int]$a[0]; $at = [int64]$a[1] } catch {}
@@ -247,9 +248,11 @@ function PD-EnsureWatchdog {
     $f = Join-Path $PD.Root 'watchdog.ps1'
     if (!(Test-Path $f) -or ([IO.File]::ReadAllText($f) -ne $PD_WD_SCRIPT)) { [IO.File]::WriteAllText($f, $PD_WD_SCRIPT) }
     $q = (& schtasks.exe /query /tn 'Davan PC Doctor Watchdog' 2>&1 | Out-String)
+    $script:WD_TASK = ($q -match 'Davan PC Doctor Watchdog')
     if ($q -notmatch 'Davan PC Doctor Watchdog') {
       $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
       & schtasks.exe /create /tn 'Davan PC Doctor Watchdog' /tr ('"' + $ps + '" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $f + '"') /sc minute /mo 5 /ru SYSTEM /rl HIGHEST /f 2>&1 | Out-Null
+      $script:WD_TASK = ((& schtasks.exe /query /tn 'Davan PC Doctor Watchdog' 2>&1 | Out-String) -match 'Davan PC Doctor Watchdog')
     }
   } catch { PD-Log ('watchdog install: ' + $_.Exception.Message) }
 }
@@ -262,6 +265,18 @@ function PD-WatchdogReport {
     PD-Event 'watchdog' '🐕' ("PC Doctor was stuck and the watchdog restarted it ($n time(s), last $ago min ago) - details in log\watchdog.log") @{ n = $n } | Out-Null
     [IO.File]::WriteAllText($f, '0 ' + $a[1])
   } catch {}
+}
+# 1.114 (user, 04-Dec-2026: "the PC window must tell me how much RAM I have and can use, whether it talks to the server, and whether the watchdog is live"):
+# RAM installed vs usable (read hourly), and the watchdog state (its last run + tries, read from its own small files every minute)
+function PD-RamFacts {
+  try { $in = (Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum).Sum; $cs = Get-CimInstance Win32_ComputerSystem
+    $vid = (Get-CimInstance Win32_VideoController | Where-Object { $_.AdapterRAM } | Measure-Object -Property AdapterRAM -Maximum).Maximum
+    @{ inst = [math]::Round($in / 1GB, 1); use = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1); vid = [int]([math]::Round($vid / 1MB)) } } catch { $null }
+}
+function PD-WdState {
+  try { $r = 0; $f = Join-Path $PD.Root 'state\wd_run.txt'; if (Test-Path $f) { $r = [int64]([IO.File]::ReadAllText($f).Trim()) }
+    $n = 0; $at = 0; $g = Join-Path $PD.Root 'state\wd.txt'; if (Test-Path $g) { $a = ([IO.File]::ReadAllText($g).Trim() -split ' '); $n = [int]$a[0]; $at = [int64]$a[1] }
+    @{ ok = [bool]($r -gt 0 -and ((PD-NowMs) - $r) -lt 720000); at = $r; n = $n; nAt = $at; task = [bool]$script:WD_TASK } } catch { @{ ok = $false; at = 0; n = 0; task = $false } }
 }
 function PD-Event([string]$k, [string]$icon, [string]$txt, $extra = $null) {
   $t = PD-NowMs; $e = @{ t = $t; k = $k; icon = $icon; txt = $txt }

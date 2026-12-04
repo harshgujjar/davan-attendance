@@ -662,6 +662,17 @@ function Refresh {
   $nt = $n.nt
   FactSafe { FactRow 'Internet' ($(if ($n.online) { 'OK' } else { 'No internet - saved, sends later' }) + $(if ($nt -and $nt.type) { '   ·   ' + [string]$nt.type + $(if ($nt.ssid) { ' "' + [string]$nt.ssid + '"' } else { '' }) + $(if ($nt.sig) { ' ' + [string]$nt.sig + '%' } else { '' }) + $(if ($nt.link) { '   ·   link ' + [string]$nt.link } else { '' }) + $(if ($null -ne $nt.dl) { '   ·   ' + [string]$nt.dl + ' Mbps' } else { '' }) + $(if ($nt.also) { '   (' + [string]$nt.also + ' also on)' } else { '' }) } else { '' })) $(if ($n.online) { $CL.ok } else { $CL.wa }) }
   FactSafe { if ($nt -and ($nt.dl -or $nt.dlErr)) { FactRow 'Download' $(if ($nt.dl) { [string]$nt.dl + ' Mbps   (tested ' + (IST $nt.dlAt) + ')' } else { 'test failed: ' + [string]$nt.dlErr }) $(if ($nt.dl -and $nt.dl -lt 2) { $CL.wa } else { $null }) } }
+  # 1.114 (user, 04-Dec-2026): RAM installed / usable, server link, watchdog - each with its own colour and, when wrong, the reason
+  FactSafe { if ($n.ramIn) { $lowR = ($n.ramUse -lt ($n.ramIn * 0.7)); FactRow 'RAM' ([string]$n.ramIn + ' GB installed   ·   ' + [string]$n.ramUse + ' GB usable   ·   ' + [string]$n.ram + '% in use' + $(if ($n.ramVid -ge 256 -and $n.ramVid -lt 8192) { '   ·   graphics keeps ' + [string]$n.ramVid + ' MB' } else { '' }) + $(if ($lowR) { '   -  Windows cannot use all of it (memory limit / BIOS) - Console: Fixes > Use all installed RAM' } else { '' })) $(if ($lowR) { $CL.wa } else { $null }) } else { FactRow 'RAM' ('not read yet (first reading about an hour after start)  ·  ' + [string]$n.ram + '% in use') } }
+  FactSafe { $ageS = [int]((([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) - [int64]$n.t) / 1000)
+             if (!$n.online) { FactRow 'Server' ('NOT reaching the server - ' + $(if ($n.err) { ([string]$n.err).Substring(0, [math]::Min(110, ([string]$n.err).Length)) } else { 'no answer' }) + '   (saved here, sent later)') $CL.er }
+             elseif ($ageS -gt 240) { FactRow 'Server' ('Connected, but the agent has not sent for ' + [string][math]::Round($ageS / 60) + ' min') $CL.wa }
+             else { FactRow 'Server' ('Connected  ✓   last sent ' + [string]$ageS + ' s ago' + $(if ($n.q) { "   ($($n.q) waiting)" } else { '' })) $CL.ok } }
+  FactSafe { $w = $n.wd
+             if (!$w) { FactRow 'Watchdog' 'not reported yet' $CL.wa }
+             elseif ($w.ok) { FactRow 'Watchdog' ('Live  ✓   last check ' + [string][math]::Round((([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) - [int64]$w.at) / 60000) + ' min ago' + $(if ($w.n -gt 0) { '   ·   restarted PC Doctor ' + [string]$w.n + ' time(s)' } else { '' })) $CL.ok }
+             elseif (!$w.task) { FactRow 'Watchdog' 'NOT installed - the agent installs it within an hour' $CL.er }
+             else { FactRow 'Watchdog' ('Installed but has not run for ' + $(if ($w.at) { [string][math]::Round((([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) - [int64]$w.at) / 60000) + ' min' } else { 'a while' })) $CL.wa } }
   FactSafe { FactRow 'Last sent' ((IST $n.t) + $(if ($n.q) { "   ($($n.q) waiting)" } else { '' })) }
   FactSafe { FactRow 'C: drive' "$($n.cfreeGB) GB free   ·   answers in $($n.lat) ms" }
   FactSafe { $rt = @($n.rtop); for ($k = 0; $k -lt $rt.Count; $k++) { FactRow $(if ($k -eq 0) { 'RAM used by' } else { '' }) ([string]$rt[$k].n + '   ' + $(if ($rt[$k].m -ge 1024) { [string][math]::Round($rt[$k].m / 1024, 1) + ' GB' } else { [string]$rt[$k].m + ' MB' }) + $(if ($rt[$k].k -gt 1) { '   (' + $rt[$k].k + ' copies)' } else { '' })) } }
