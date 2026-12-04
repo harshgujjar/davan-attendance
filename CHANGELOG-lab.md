@@ -2,6 +2,7 @@
 Parts: PC Doctor Agent (background), PC Doctor (tray window), PC Doctor Console (lab.html), PC Doctor Rescue (pendrive).
 Versions of every part: pcdoctor/lab-version.json. Plan: ROADMAP-pcdoctor.md.
 
+- **Agent 1.122 (04-Dec-2026)** - `usb_check` finds USB devices by their Windows ID (the class name is empty on old Windows, so NUTANA1 showed no USB devices at all). Reads only. Changed: PD-UsbCheck.
 - **Agent 1.121 / Fixes 1.24 (04-Dec-2026)** - new read-only command `usb_check`: lists a PC's printers, printer ports, USB / printer devices with their Windows error codes and the HP / Canon drivers installed (NUTANA1: HP 1020 plugged by USB but not showing). Reads only. DB5 cmd/res. Changed: PD-UsbCheck, A-Do.
 - **Console 1.51 (04-Dec-2026)** - Fixes page: every fix / problem entry that has a result gets a **📋 Result** button that copies only that one entry (title + Result + Check), ready to paste. The old 📋 Details still copies everything. No data touched. Changed: bookBtns.
 - **Agent 1.120 / Fixes 1.24 / Console 1.50 (04-Dec-2026)** - new fix `printer_remove` (arg: printer): removes one named printer (never the last one; deletes, so it runs only when the Super Admin taps ✅). Used on PUC2020 to drop the old Canon that printed low (generic class driver); the "(A4)" printer with the real driver prints right. ↩ Undo adds it back (driver, port, share). DB5 only. Changed: Fix-printer_remove, PD-Verify, PD-Undo, Console FIX label.
