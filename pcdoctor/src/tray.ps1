@@ -637,6 +637,24 @@ $ni.ContextMenuStrip = $menu
 $ni.Add_MouseClick({ if ($_.Button -eq 'Left') { try { if (!$script:unlocked) { $ni.ShowBalloonTip(4000, ('PC Doctor ' + (VerTxt)), [string]$script:verdictTxt, 'Info') } } catch {}; OpenWin } })
 $form.Add_FormClosing({ if ($_.CloseReason -eq 'UserClosing') { $_.Cancel = $true; $form.Hide(); $script:unlocked = $false } })   # closing never stops anything
 $seen = @{}; $lastLv = ''
+# 1.57 (user, 04-Dec-2026: "it shows Printer error but does not tell the solution - every problem must tell the solution too"): under the verdict the window lists
+# "What to do" - the SAME steps as the Console (src/steps.json is made from the Console's STEPS list on every publish), wrapped to fit the list
+function StepsFor([string]$vk) {
+  try { $f = "$Root\bin\steps.json"; if (!(Test-Path $f)) { return @() }
+    $mt = (Get-Item $f).LastWriteTime; if (!$script:stepsJ -or $script:stepsAt -ne $mt) { $script:stepsJ = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; $script:stepsAt = $mt }
+    @($script:stepsJ.$vk) } catch { @() }
+}
+function WrapTxt([string]$t, [int]$w) { $o = @(); $cur = ''; foreach ($wd in ($t -split '\s+')) { if (($cur + ' ' + $wd).Trim().Length -gt $w -and $cur) { $o += $cur; $cur = $wd } else { $cur = ($cur + ' ' + $wd).Trim() } }; if ($cur) { $o += $cur }; $o }
+function TodoRow([string]$lab, [string]$val, $col) { $it = New-Object Windows.Forms.ListViewItem(''); $it.UseItemStyleForSubItems = $false; [void]$it.SubItems.Add($lab); [void]$it.SubItems.Add($val)
+  $it.SubItems[1].ForeColor = $CL.ye; $it.SubItems[2].ForeColor = $(if ($col) { $col } else { $CL.tx }); [void]$facts.Items.Add($it) }
+function TodoRows($vd) {
+  if (!$vd -or $vd.lv -eq 'green' -or $vd.lv -eq 'off' -or !$vd.vk) { return }
+  $st = @(StepsFor ([string]$vd.vk)); if (!$st.Count) { return }
+  TodoRow '👉 What to do' '' $null
+  $k = 0; foreach ($step in $st) { $k++; $ls = @(WrapTxt ([string]$step) 46); for ($j = 0; $j -lt $ls.Count; $j++) { TodoRow $(if ($j -eq 0) { "$k)" } else { '' }) $ls[$j] $null } }
+  TodoRow '' 'Console > this PC > Fixes has the one-tap buttons; the Fixes tab here shows what is waiting for this PC.' $CL.mu
+  TodoRow '' '' $null
+}
 function Refresh {
   $n = J 'now.json'; $v = J 'verdict.json'
   if (!$n) { $head.Text = 'PC Doctor - starting'; $verd.Text = 'The PC Doctor Agent has not written its first check yet (about a minute after start).'; return }
@@ -651,6 +669,7 @@ function Refresh {
   # value breaks only its own row; numbers from now.json are taken only when they really are numbers (an empty list came back as an object)
   $facts.BeginUpdate(); try { $facts.Items.Clear(); $script:factNo = 0
   $tmpC = $(if ($n.temp -is [ValueType]) { [double]$n.temp } else { $null }); $v12n = $(if ($n.v12 -is [ValueType]) { [double]$n.v12 } else { $null }); $fl = @(@($n.fans) | Where-Object { $_ -is [ValueType] } | ForEach-Object { [int]$_ })
+  FactSafe { TodoRows $v }
   FactSafe { FactRow 'Name' $(if ($pn.same) { $pn.con } else { $pn.con + '  (Console name)' }) $CL.ac }
   FactSafe { if (!$pn.same) { FactRow 'Windows name' ($pn.win + '  ->  ' + $pn.con + ' after a Thawed restart') $CL.wa } }
   # 1.35 (user, 05-Nov-2026): CPU temperature + fan speed + 12 V (the three that tell overheating from a weak power supply), or WHY they are missing

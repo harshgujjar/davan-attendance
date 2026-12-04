@@ -10,6 +10,12 @@ IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 note = (sys.argv[1] if len(sys.argv) > 1 else "").strip()
 PARTS = {"agent": ["agent.ps1", "common.ps1", "loader.ps1", "install.ps1", "dlh.ps1"], "checks": ["checks.ps1"], "fixes": ["fixes.ps1"],
          "tray": ["tray.ps1", "notes.txt", "davan-logo.jpg"], "rescue": ["../DavanRescue.cmd"], "console": ["../../lab.html"]}
+# 04-Dec-2026: the tray's "What to do" rows read src/steps.json = the Console's own STEPS list (lab.html, one source) - written here on every publish
+import subprocess
+_js = "const fs=require('fs'),vm=require('vm');const t=fs.readFileSync(process.argv[1],'utf8');const m=t.match(/const STEPS = \\{[\\s\\S]*?\\n\\};/);if(!m)process.exit(2);const o=vm.runInNewContext('('+m[0].slice(m[0].indexOf('{'),-1)+')');process.stdout.write(JSON.stringify(o,null,1))"
+_r = subprocess.run(["node", "-e", _js, os.path.join(os.path.dirname(R), "lab.html")], capture_output=True)
+if _r.returncode == 0 and _r.stdout: open(os.path.join(R, "src", "steps.json"), "wb").write(_r.stdout)
+else: print("WARNING: steps.json not regenerated:", _r.stderr[:200])
 for f in os.listdir(os.path.join(R, "src")):
     if f.endswith(".ps1"):
         p = os.path.join(R, "src", f); b = open(p, "rb").read()
