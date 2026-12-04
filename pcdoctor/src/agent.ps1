@@ -533,6 +533,7 @@ function A-Do([string]$kind, $a, [string]$by, [string]$id) {
   switch -regex ($kind) {
     '^(evidence)$'   { @{ ok = $true; txt = (PD-Evidence $(if ($a.hours) { [double]$a.hours } else { 2 })) } }   # 1.71 🩺 read-only: the evidence pack on demand
     '^(snap)$'       { try { A-SnapCheck } catch {}; $sn = PD-Snap; @{ ok = $true; txt = (($sn.Keys | ForEach-Object { $_ + ': ' + $sn[$_] }) -join "`n") } }   # 1.71 read-only: settings now (+ changes sent)
+    '^(usb_check)$'  { @{ ok = $true; txt = (PD-UsbCheck) } }   # 1.121 read-only: USB printer not showing (NUTANA1 HP 1020)
     '^(share_diag)$' { @{ ok = $true; txt = (PD-ShareDiag $(if ($a.hours) { [double]$a.hours } else { 3 })) } }   # 1.70 read-only; the code is PD-ShareDiag (checks.ps1, 1.71)
     '^(temp_check)$' {   # 1.56 read-only (user, 05-Nov-2026: "build CPU temperature, fan, 12 V so it tells why GUJJARHOME switches off"): why the built-in sensor reader gives nothing
       $o = @(); $ld = Join-Path $PD.Root 'dl\lhm096'; $ll = Join-Path $ld 'LibreHardwareMonitorLib.dll'
