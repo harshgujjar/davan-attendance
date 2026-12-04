@@ -998,7 +998,7 @@ while ($true) {
   try {
     $t0 = Get-Date
     if ($first -or ($t0 - $S.lastHour).TotalMinutes -ge 60) {
-      PD-Cfg -Force | Out-Null; A-SyncPc; A-VerReport; A-Daily; $S.verdict = $null; $S.lastHour = $t0
+      PD-Cfg -Force | Out-Null; PD-EnsureWatchdog; PD-WatchdogReport; A-SyncPc; A-VerReport; A-Daily; $S.verdict = $null; $S.lastHour = $t0
       try { A-Policies } catch { PD-Log ('rules: ' + $_.Exception.Message) }   # 1.97: standing rules (lab/cfg policies)
       try { $sa = [int64](Get-Content (Join-Path $PD.Root 'state\shot_at.txt') -ErrorAction Stop); if ($sa -and (PD-NowMs) - $sa -gt 86400000) { PD-Db PUT ('lab/shot/' + (A-Hwid)) $null | Out-Null; Remove-Item (Join-Path $PD.Root 'state\shot_at.txt') -Force } } catch {}   # 1.111: screenshot gone after 24 h
       try { A-SnapCheck } catch { PD-Log ('snapshot: ' + $_.Exception.Message) }   # 1.71 🩺: only what changed goes to the server

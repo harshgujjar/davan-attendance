@@ -219,6 +219,50 @@ function PD-Alert([string]$kind, [string]$title, [string]$body, [string]$color =
   if ($PD.Test) { return }
   try { Invoke-RestMethod -Method Post -Uri ($PD.Worker + '/lab/alert') -Body (PD-Json @{ idToken = (PD-Token); kind = $kind; title = $title; body = $body; color = $color }) -ContentType 'text/plain' -TimeoutSec 30 | Out-Null } catch { PD-Log ('alert not sent: ' + $_.Exception.Message) }
 }
+# 1.113 (user, 04-Dec-2026: PUC2020 sat silent for 41 h with PC Doctor stuck): a SECOND, tiny watchdog task (SYSTEM, every 5 min, plain PowerShell, no
+# dependency on the loader or agent). If state\hb.txt is older than 10 min it kills the stuck loader / agent and restarts PCDoctorSvc; it also starts a stopped
+# Mesh Agent. At most once per 20 min and 3 tries, then waits 6 h. The agent (re)installs it hourly - existing PCs get it with the normal update.
+$PD_WD_SCRIPT = @'
+$Root = "$env:ProgramData\DavanPCDoctor"; $st = "$Root\state"; $f = "$st\wd.txt"
+try {
+  $os = Get-WmiObject Win32_OperatingSystem; $up = ((Get-Date) - [Management.ManagementDateTimeConverter]::ToDateTime($os.LastBootUpTime)).TotalMinutes
+  if ($up -lt 12) { exit }
+  $m = Get-Service 'Mesh Agent' -ErrorAction SilentlyContinue; if ($m -and $m.Status -ne 'Running') { Start-Service 'Mesh Agent' -ErrorAction SilentlyContinue }
+  $now = [int64]([DateTime]::UtcNow - (New-Object DateTime 1970, 1, 1)).TotalMilliseconds
+  $hb = 0; try { $hb = [int64]([IO.File]::ReadAllText("$st\hb.txt").Trim()) } catch {}
+  if (($now - $hb) / 60000 -lt 10) { exit }
+  $n = 0; $at = 0; try { $a = ([IO.File]::ReadAllText($f).Trim() -split ' '); $n = [int]$a[0]; $at = [int64]$a[1] } catch {}
+  if (($now - $at) -gt 21600000) { $n = 0 }
+  if ($n -ge 3 -or ($now - $at) -lt 1200000) { exit }
+  foreach ($pp in @(Get-WmiObject Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'DavanPCDoctor\\(loader|bin\\agent)\.ps1' })) { try { [void]$pp.Terminate() } catch {} }
+  Restart-Service PCDoctorSvc -Force -ErrorAction SilentlyContinue
+  Start-Sleep 20
+  schtasks.exe /run /tn 'Davan PC Doctor' | Out-Null
+  [IO.File]::WriteAllText($f, ([string]($n + 1) + ' ' + [string]$now))
+  Add-Content "$Root\log\watchdog.log" ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' silent ' + [math]::Round(($now - $hb) / 60000) + ' min - restarted PC Doctor (try ' + ($n + 1) + ')') -ErrorAction SilentlyContinue
+} catch {}
+'@
+function PD-EnsureWatchdog {
+  try {
+    $f = Join-Path $PD.Root 'watchdog.ps1'
+    if (!(Test-Path $f) -or ([IO.File]::ReadAllText($f) -ne $PD_WD_SCRIPT)) { [IO.File]::WriteAllText($f, $PD_WD_SCRIPT) }
+    $q = (& schtasks.exe /query /tn 'Davan PC Doctor Watchdog' 2>&1 | Out-String)
+    if ($q -notmatch 'Davan PC Doctor Watchdog') {
+      $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+      & schtasks.exe /create /tn 'Davan PC Doctor Watchdog' /tr ('"' + $ps + '" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $f + '"') /sc minute /mo 5 /ru SYSTEM /rl HIGHEST /f 2>&1 | Out-Null
+    }
+  } catch { PD-Log ('watchdog install: ' + $_.Exception.Message) }
+}
+# tell the Console when the watchdog had to restart PC Doctor (once per episode), then clear the counter
+function PD-WatchdogReport {
+  try {
+    $f = Join-Path $PD.Root 'state\wd.txt'; if (!(Test-Path $f)) { return }
+    $a = ([IO.File]::ReadAllText($f).Trim() -split ' '); $n = [int]$a[0]; if ($n -lt 1) { return }
+    $ago = [math]::Round(((PD-NowMs) - [int64]$a[1]) / 60000)
+    PD-Event 'watchdog' '🐕' ("PC Doctor was stuck and the watchdog restarted it ($n time(s), last $ago min ago) - details in log\watchdog.log") @{ n = $n } | Out-Null
+    [IO.File]::WriteAllText($f, '0 ' + $a[1])
+  } catch {}
+}
 function PD-Event([string]$k, [string]$icon, [string]$txt, $extra = $null) {
   $t = PD-NowMs; $e = @{ t = $t; k = $k; icon = $icon; txt = $txt }
   if ($extra) { foreach ($p in $extra.Keys) { $e[$p] = $extra[$p] } }
