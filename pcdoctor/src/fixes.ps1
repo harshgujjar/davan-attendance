@@ -22,6 +22,7 @@ $PD_FIX = [ordered]@{
   'check_disk'    = @{ k = 'restart'; l = 'Check disk (chkdsk at restart)'; sw = 'chkdsk'; perm = $true }
   'ram_test'      = @{ k = 'restart'; l = 'RAM test (at restart)';          sw = 'ram_test'; perm = $true }
   'ram_unlock'    = @{ k = 'restart'; l = 'Use all installed RAM (remove a memory limit)'; sw = $null; perm = $true }
+  'printer_driver_set' = @{ k = 'light'; l = 'Use the right driver + A4 paper for a printer (args: printer, driver)'; sw = $null; perm = $true }
   'update_install'= @{ k = 'restart'; l = 'Install Windows updates';        sw = 'update_install'; perm = $true }
   'rename'        = @{ k = 'restart'; l = 'Rename this PC';                 sw = 'rename'; perm = $true }
   'restart'       = @{ k = 'restart'; l = 'Restart';                        sw = $null }
@@ -300,6 +301,19 @@ function PD-InUse { [bool](PD-LoggedOnUser) }
 function Fix-check_disk($a) { $o = cmd /c 'echo Y | chkdsk C: /scan /perf' 2>&1 | Out-String; cmd /c 'echo Y | chkdsk C: /f' | Out-Null; fsutil dirty set C: | Out-Null
   @{ ok = $true; txt = 'Online scan: ' + $(if ($o -match 'found no problems') { 'no problems' } else { 'problems found' }) + '. Full check disk runs at the next restart.'; restart = $true } }
 function Fix-ram_test($a) { bcdedit /bootsequence '{memdiag}' | Out-Null; @{ ok = ($LASTEXITCODE -eq 0); txt = 'Windows Memory Diagnostic runs at the next restart; the result comes back as an event.'; restart = $true } }
+function Fix-printer_driver_set($a) {   # 1.118 (user, 04-Dec-2026, PUC2020: the shared Canon prints low with an empty top - it uses the generic "Canon UFR II B/W Class Driver" while the real driver sits on an offline copy)
+  $pn = [string]$a.printer; $dn = [string]$a.driver; $paper = $(if ($a.paper) { [string]$a.paper } else { 'A4' })
+  if (!$pn -or !$dn) { return @{ ok = $false; txt = 'Needs args printer and driver (the printer name and the exact driver name).' } }
+  $p = Get-Printer -Name $pn -ErrorAction SilentlyContinue
+  if (!$p) { return @{ ok = $false; txt = "No printer '$pn' on this PC. Printers here: " + ((@(Get-Printer | ForEach-Object { $_.Name }) -join '; ')) } }
+  $d = @(Get-PrinterDriver -Name $dn -ErrorAction SilentlyContinue | Where-Object { $_.PrinterEnvironment -eq 'Windows x64' }) | Select-Object -First 1
+  if (!$d) { return @{ ok = $false; txt = "Driver '$dn' is not installed on this PC. Installed: " + ((@(Get-PrinterDriver | ForEach-Object { $_.Name }) -join '; ')) } }
+  $old = [string]$p.DriverName; $oldPaper = ''; try { $oldPaper = [string](Get-PrintConfiguration -PrinterName $pn -ErrorAction Stop).PaperSize } catch {}
+  if ($old -ne $dn) { try { Set-Printer -Name $pn -DriverName $dn -ErrorAction Stop } catch { return @{ ok = $false; txt = "Windows refused the driver change: $($_.Exception.Message)" } } }
+  $pp = ''; try { Set-PrintConfiguration -PrinterName $pn -PaperSize $paper -ErrorAction Stop; $pp = " Paper set to $paper (was $oldPaper)." } catch { $pp = " Paper size not changed ($($_.Exception.Message))." }
+  $p2 = Get-Printer -Name $pn -ErrorAction SilentlyContinue; $ok = ($p2 -and $p2.DriverName -eq $dn)
+  @{ ok = $ok; txt = "Printer '$pn' uses driver '$($p2.DriverName)' (was '$old'), port $($p2.PortName), shared as '$($p2.ShareName)'.$pp Print one test page (landscape sheet from Excel)."; undo = @{ fix = 'printer_driver_set'; printer = $pn; old = $old; oldPaper = $oldPaper } }
+}
 function Fix-ram_unlock($a) {   # 1.21 (user, 04-Dec-2026, SHIVARAJ: 8 GB stick but Windows sees 2 GB): find WHY, remove a boot memory limit
   $bc = (& bcdedit /enum '{current}' 2>&1 | Out-String); $old = @{}
   foreach ($n in 'truncatememory', 'removememory') { if ($bc -match ('(?im)^\s*' + $n + '\s+(\S+)')) { $old[$n] = $Matches[1] } }
@@ -565,6 +579,8 @@ function PD-Verify([string]$fix, $a) {
                        return @{ ok = (($pr -notcontains 'Public') -and $fw -gt 0); txt = 'Network ' + ($pr -join ', ') + ', ' + $fw + ' sharing rules on'; t = (PD-NowMs) } }
       'rpc_print'    { $x = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' -ErrorAction SilentlyContinue).RpcAuthnLevelPrivacyEnabled; $y = (Get-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC' -ErrorAction SilentlyContinue).RpcUseNamedPipeProtocol
                        return @{ ok = ($x -eq 0 -and $y -eq 1); txt = "RpcAuthnLevelPrivacyEnabled=$x, RpcUseNamedPipeProtocol=$y"; t = (PD-NowMs) } }
+      'printer_driver_set' { $pn = [string]$a.printer; $p = Get-Printer -Name $pn -ErrorAction SilentlyContinue; $pc = $(try { [string](Get-PrintConfiguration -PrinterName $pn -ErrorAction Stop).PaperSize } catch { '?' })
+                       return @{ ok = ($p -and $p.DriverName -eq [string]$a.driver); txt = "Driver now: $($p.DriverName), paper $pc, status $($p.PrinterStatus)"; t = (PD-NowMs) } }
       'ram_unlock'   { $cs = Get-CimInstance Win32_ComputerSystem; $inst = (Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum).Sum; $seen = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1); $hw = [math]::Round($inst / 1GB, 1)
                        return @{ ok = ($seen -ge ($hw * 0.8)); txt = "Windows sees $seen GB of $hw GB installed"; t = (PD-NowMs) } }
       'upgrade_hold' { $x = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate' -ErrorAction SilentlyContinue
@@ -593,6 +609,7 @@ $PD_CMD = @{
   'net_private'  = @{ c = "Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private; Enable-NetFirewallRule -DisplayGroup 'Network Discovery','File and Printer Sharing'"; u = 'Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Public' }
   'rpc_print'    = @{ c = "Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' RpcAuthnLevelPrivacyEnabled 0 -Type DWord; `$p='HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC'; New-Item `$p -Force | Out-Null; Set-ItemProperty `$p RpcUseNamedPipeProtocol 1 -Type DWord; Set-ItemProperty `$p RpcProtocols 7 -Type DWord; Restart-Service Spooler -Force"
                      u = "Remove-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' RpcAuthnLevelPrivacyEnabled; Remove-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC' RpcUseNamedPipeProtocol,RpcProtocols; Restart-Service Spooler -Force" }
+  'printer_driver_set' = @{ c = 'Set-Printer -Name "<printer>" -DriverName "<driver>" ; Set-PrintConfiguration -PrinterName "<printer>" -PaperSize A4'; u = 'Set-Printer -Name "<printer>" -DriverName "<old driver>"' }
   'ram_unlock' = @{ c = 'bcdedit /enum {current} (look for truncatememory / removememory) & bcdedit /deletevalue {current} truncatememory & bcdedit /deletevalue {current} removememory, then restart'; u = 'bcdedit /set {current} truncatememory <old value>' }
   'upgrade_hold' = @{ c = 'reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" /v TargetReleaseVersion /t REG_DWORD /d 1 /f & reg add ... /v ProductVersion /d "Windows 10" & /v TargetReleaseVersionInfo /d 22H2 & /v DisableOSUpgrade /d 1'; u = 'reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" /v TargetReleaseVersion /f (and the other 3 values)' }
   'blank_pw_net' = @{ c = 'reg add "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" /v LimitBlankPasswordUse /t REG_DWORD /d 0 /f'; u = 'reg add "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" /v LimitBlankPasswordUse /t REG_DWORD /d 1 /f' }
@@ -649,6 +666,7 @@ function PD-Undo($u) {
     'startup_on'  { foreach ($k in PD-StartupKeys) { $v = (Get-ItemProperty "$k-DavanOff" -ErrorAction SilentlyContinue).($u.name); if ($v) { Set-ItemProperty $k $u.name $v; Remove-ItemProperty "$k-DavanOff" $u.name -ErrorAction SilentlyContinue } }
       foreach ($d in PD-StartupDirs) { foreach ($f in @(Get-ChildItem (Join-Path $d 'DavanOff') -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -eq $u.name -or $_.Name -eq $u.name })) { Move-Item $f.FullName $d -Force } }
       "startup item '$($u.name)' is back" }
+    'printer_driver_set' { if ($u.old) { Set-Printer -Name ([string]$u.printer) -DriverName ([string]$u.old) -ErrorAction SilentlyContinue }; if ($u.oldPaper) { try { Set-PrintConfiguration -PrinterName ([string]$u.printer) -PaperSize ([string]$u.oldPaper) -ErrorAction Stop } catch {} }; "printer '$($u.printer)' back on driver '$($u.old)'" }
     'ram_unlock'  { foreach ($n in $u.old.Keys) { & bcdedit /set '{current}' $n ([string]$u.old[$n]) 2>&1 | Out-Null }; 'memory limit set again (restart needed)' }
     'rename'      { Rename-Computer -NewName $u.old -Force; "name back to $($u.old) at restart" }
     'upgrade_hold' { $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'; $k2 = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\OSUpgrade'
