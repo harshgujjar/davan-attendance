@@ -22,6 +22,7 @@ $PD_FIX = [ordered]@{
   'check_disk'    = @{ k = 'restart'; l = 'Check disk (chkdsk at restart)'; sw = 'chkdsk'; perm = $true }
   'ram_test'      = @{ k = 'restart'; l = 'RAM test (at restart)';          sw = 'ram_test'; perm = $true }
   'ram_unlock'    = @{ k = 'restart'; l = 'Use all installed RAM (remove a memory limit)'; sw = $null; perm = $true }
+  'printer_remove' = @{ k = 'light'; l = 'Remove a printer from this PC (args: printer)'; sw = $null; perm = $true; del = $true }
   'printer_driver_set' = @{ k = 'light'; l = 'Use the right driver + A4 paper for a printer (args: printer, driver)'; sw = $null; perm = $true }
   'update_install'= @{ k = 'restart'; l = 'Install Windows updates';        sw = 'update_install'; perm = $true }
   'rename'        = @{ k = 'restart'; l = 'Rename this PC';                 sw = 'rename'; perm = $true }
@@ -320,6 +321,15 @@ function Fix-printer_driver_set($a) {   # 1.118 (user, 04-Dec-2026, PUC2020: the
   $p2 = Get-Printer -Name $pn -ErrorAction SilentlyContinue; $ok = ($p2 -and $p2.DriverName -eq $dn)
   @{ ok = $ok; txt = "Printer '$pn' uses driver '$($p2.DriverName)' (was '$old'), port $($p2.PortName), shared as '$($p2.ShareName)'.$pp Print one test page (landscape sheet from Excel)."; undo = @{ fix = 'printer_driver_set'; printer = $pn; old = $old; oldPaper = $oldPaper } }
 }
+function Fix-printer_remove($a) {   # 1.120 (user, 04-Dec-2026, PUC2020: remove the old Canon printer that prints low; the new "(A4)" one prints right)
+  $pn = [string]$a.printer; if (!$pn) { return @{ ok = $false; txt = 'Needs arg printer (the exact printer name).' } }
+  $p = Get-Printer -Name $pn -ErrorAction SilentlyContinue
+  if (!$p) { return @{ ok = $true; txt = "No printer '$pn' here - nothing to remove." } }
+  if (@(Get-Printer | Where-Object { $_.Name -ne $pn }).Count -lt 1) { return @{ ok = $false; txt = 'It is the only printer - not removed.' } }
+  $jobs = @(Get-PrintJob -PrinterName $pn -ErrorAction SilentlyContinue).Count
+  try { Remove-Printer -Name $pn -ErrorAction Stop } catch { return @{ ok = $false; txt = "Windows refused: $($_.Exception.Message)" } }
+  @{ ok = !(Get-Printer -Name $pn -ErrorAction SilentlyContinue); txt = "Printer '$pn' removed (driver '$($p.DriverName)', port $($p.PortName), was shared as '$($p.ShareName)'; $jobs job(s) were waiting). Set the new printer as default: right-click it > Set as default printer. Undo adds it back."; undo = @{ fix = 'printer_remove'; printer = $pn; driver = [string]$p.DriverName; port = [string]$p.PortName; share = $(if ($p.Shared) { [string]$p.ShareName } else { '' }) } }
+}
 function Fix-ram_unlock($a) {   # 1.21 (user, 04-Dec-2026, SHIVARAJ: 8 GB stick but Windows sees 2 GB): find WHY, remove a boot memory limit
   $bc = (& bcdedit /enum '{current}' 2>&1 | Out-String); $old = @{}
   foreach ($n in 'truncatememory', 'removememory') { if ($bc -match ('(?im)^\s*' + $n + '\s+(\S+)')) { $old[$n] = $Matches[1] } }
@@ -585,6 +595,7 @@ function PD-Verify([string]$fix, $a) {
                        return @{ ok = (($pr -notcontains 'Public') -and $fw -gt 0); txt = 'Network ' + ($pr -join ', ') + ', ' + $fw + ' sharing rules on'; t = (PD-NowMs) } }
       'rpc_print'    { $x = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' -ErrorAction SilentlyContinue).RpcAuthnLevelPrivacyEnabled; $y = (Get-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC' -ErrorAction SilentlyContinue).RpcUseNamedPipeProtocol
                        return @{ ok = ($x -eq 0 -and $y -eq 1); txt = "RpcAuthnLevelPrivacyEnabled=$x, RpcUseNamedPipeProtocol=$y"; t = (PD-NowMs) } }
+      'printer_remove' { $pn = [string]$a.printer; $g = Get-Printer -Name $pn -ErrorAction SilentlyContinue; return @{ ok = !$g; txt = $(if ($g) { "Printer '$pn' is still there" } else { "Printer '$pn' is gone; left: " + ((@(Get-Printer | ForEach-Object { $_.Name }) -join '; ')) }); t = (PD-NowMs) } }
       'printer_driver_set' { $pn = [string]$a.printer; $p = Get-Printer -Name $pn -ErrorAction SilentlyContinue; $pc = $(try { [string](Get-PrintConfiguration -PrinterName $pn -ErrorAction Stop).PaperSize } catch { '?' })
                        return @{ ok = ($p -and $p.DriverName -eq [string]$a.driver); txt = "Driver now: $($p.DriverName), paper $pc, status $($p.PrinterStatus)"; t = (PD-NowMs) } }
       'ram_unlock'   { $cs = Get-CimInstance Win32_ComputerSystem; $inst = (Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum).Sum; $seen = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1); $hw = [math]::Round($inst / 1GB, 1)
@@ -615,6 +626,7 @@ $PD_CMD = @{
   'net_private'  = @{ c = "Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private; Enable-NetFirewallRule -DisplayGroup 'Network Discovery','File and Printer Sharing'"; u = 'Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Public' }
   'rpc_print'    = @{ c = "Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' RpcAuthnLevelPrivacyEnabled 0 -Type DWord; `$p='HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC'; New-Item `$p -Force | Out-Null; Set-ItemProperty `$p RpcUseNamedPipeProtocol 1 -Type DWord; Set-ItemProperty `$p RpcProtocols 7 -Type DWord; Restart-Service Spooler -Force"
                      u = "Remove-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' RpcAuthnLevelPrivacyEnabled; Remove-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC' RpcUseNamedPipeProtocol,RpcProtocols; Restart-Service Spooler -Force" }
+  'printer_remove' = @{ c = 'Remove-Printer -Name "<printer>"'; u = 'Add-Printer -Name "<printer>" -DriverName "<driver>" -PortName "<port>" (+ share)' }
   'printer_driver_set' = @{ c = 'Set-Printer -Name "<printer>" -DriverName "<driver>" ; Set-PrintConfiguration -PrinterName "<printer>" -PaperSize A4'; u = 'Set-Printer -Name "<printer>" -DriverName "<old driver>"' }
   'ram_unlock' = @{ c = 'bcdedit /enum {current} (look for truncatememory / removememory) & bcdedit /deletevalue {current} truncatememory & bcdedit /deletevalue {current} removememory, then restart'; u = 'bcdedit /set {current} truncatememory <old value>' }
   'upgrade_hold' = @{ c = 'reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" /v TargetReleaseVersion /t REG_DWORD /d 1 /f & reg add ... /v ProductVersion /d "Windows 10" & /v TargetReleaseVersionInfo /d 22H2 & /v DisableOSUpgrade /d 1'; u = 'reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" /v TargetReleaseVersion /f (and the other 3 values)' }
@@ -672,6 +684,7 @@ function PD-Undo($u) {
     'startup_on'  { foreach ($k in PD-StartupKeys) { $v = (Get-ItemProperty "$k-DavanOff" -ErrorAction SilentlyContinue).($u.name); if ($v) { Set-ItemProperty $k $u.name $v; Remove-ItemProperty "$k-DavanOff" $u.name -ErrorAction SilentlyContinue } }
       foreach ($d in PD-StartupDirs) { foreach ($f in @(Get-ChildItem (Join-Path $d 'DavanOff') -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -eq $u.name -or $_.Name -eq $u.name })) { Move-Item $f.FullName $d -Force } }
       "startup item '$($u.name)' is back" }
+    'printer_remove' { Add-Printer -Name ([string]$u.printer) -DriverName ([string]$u.driver) -PortName ([string]$u.port) -ErrorAction Stop; if ($u.share) { Set-Printer -Name ([string]$u.printer) -Shared $true -ShareName ([string]$u.share) -ErrorAction SilentlyContinue }; "printer '$($u.printer)' added back" }
     'printer_driver_set' { if ($u.added) { Remove-Printer -Name ([string]$u.added) -ErrorAction SilentlyContinue; return "added printer '$($u.added)' removed" }; if ($u.old) { Set-Printer -Name ([string]$u.printer) -DriverName ([string]$u.old) -ErrorAction SilentlyContinue }; if ($u.oldPaper) { try { Set-PrintConfiguration -PrinterName ([string]$u.printer) -PaperSize ([string]$u.oldPaper) -ErrorAction Stop } catch {} }; "printer '$($u.printer)' back on driver '$($u.old)'" }
     'ram_unlock'  { foreach ($n in $u.old.Keys) { & bcdedit /set '{current}' $n ([string]$u.old[$n]) 2>&1 | Out-Null }; 'memory limit set again (restart needed)' }
     'rename'      { Rename-Computer -NewName $u.old -Force; "name back to $($u.old) at restart" }
