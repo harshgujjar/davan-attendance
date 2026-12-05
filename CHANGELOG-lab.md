@@ -2,6 +2,7 @@
 Parts: PC Doctor Agent (background), PC Doctor (tray window), PC Doctor Console (lab.html), PC Doctor Rescue (pendrive).
 Versions of every part: pcdoctor/lab-version.json. Plan: ROADMAP-pcdoctor.md.
 
+- **Console 1.52 (05-Dec-2026)** - new page **🔎 Reports** (button on every PC page): all results this PC answered (last 30, full text + the Data behind it, e.g. the blue-screen list), one 📋 Copy each and 📋 Copy all, so the same text Claude reads can be pasted. Reads lab/res/<hwid> (30 entries) when opened. Changed: pageReads, PC page buttons.
 - **Agent 1.123 (05-Dec-2026)** - new read-only command `dump_send` (GUJJARSONY blue screens, code 0x3B: the stored report does not name the driver): sends the newest crash dump (max 1.5 MB) to DB5 lab/dump/<hwid>, where Claude reads the failing driver out of it. Removed from the server after 24 h by the agent's hourly job. Costs one write of ~1 MB per use. New DB5 rule for lab/dump. Changed: A-Do, hourly block.
 - **Agent 1.122 (04-Dec-2026)** - `usb_check` finds USB devices by their Windows ID (the class name is empty on old Windows, so NUTANA1 showed no USB devices at all). Reads only. Changed: PD-UsbCheck.
 - **Agent 1.121 / Fixes 1.24 (04-Dec-2026)** - new read-only command `usb_check`: lists a PC's printers, printer ports, USB / printer devices with their Windows error codes and the HP / Canon drivers installed (NUTANA1: HP 1020 plugged by USB but not showing). Reads only. DB5 cmd/res. Changed: PD-UsbCheck, A-Do.
