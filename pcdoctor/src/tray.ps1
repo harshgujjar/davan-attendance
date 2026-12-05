@@ -383,6 +383,9 @@ foreach ($k in @(@('cpu','CPU'), @('ram','RAM'), @('busy','Disk busy'), @('cfree
 # 1.17 (user, 05-Nov-2026: "make it properly aligned so the points look neat, I do not want to miss any point"): a two-column list -
 # what on the left (grey), the value on the right, one fact per row, RAM programs and the last-7-days findings one per row (coloured)
 $facts = New-Object Windows.Forms.ListView -Property @{ Left = 12; Top = $y + 4; Width = 420; Height = 292; View = 'Details'; HeaderStyle = 'None'; FullRowSelect = $false; BackColor = $CL.card; ForeColor = $CL.tx; Font = $FT.s; BorderStyle = 'None'; Scrollable = $true; MultiSelect = $false; HideSelection = $true }
+function FactsRowAt($pt) { foreach ($x in @($facts.Items)) { if ($x.Tag -and $x.GetBounds('Entire').Contains($pt)) { return $x } }; $null }   # 1.59: lines with a Tag open a Windows settings page when tapped
+$facts.Add_MouseMove({ param($s, $e) try { $facts.Cursor = $(if (FactsRowAt $e.Location) { [Windows.Forms.Cursors]::Hand } else { [Windows.Forms.Cursors]::Default }) } catch {} })
+$facts.Add_MouseUp({ param($s, $e) try { $x = FactsRowAt $e.Location; if ($x -and $x.Tag -eq 'powercfg') { Start-Process 'control.exe' 'powercfg.cpl,,3' } } catch {} })
 [void]$facts.Columns.Add('', [int](30 * $DPIK)); [void]$facts.Columns.Add('', [int](98 * $DPIK)); [void]$facts.Columns.Add('', [int](270 * $DPIK))
 $script:factNo = 0
 $tMe.Controls.Add($facts)
@@ -645,13 +648,13 @@ function StepsFor([string]$vk) {
     @($script:stepsJ.$vk) } catch { @() }
 }
 function WrapTxt([string]$t, [int]$w) { $o = @(); $cur = ''; foreach ($wd in ($t -split '\s+')) { if (($cur + ' ' + $wd).Trim().Length -gt $w -and $cur) { $o += $cur; $cur = $wd } else { $cur = ($cur + ' ' + $wd).Trim() } }; if ($cur) { $o += $cur }; $o }
-function TodoRow([string]$lab, [string]$val, $col) { $it = New-Object Windows.Forms.ListViewItem(''); $it.UseItemStyleForSubItems = $false; [void]$it.SubItems.Add($lab); [void]$it.SubItems.Add($val)
+function TodoRow([string]$lab, [string]$val, $col, [string]$tag = '') { $it = New-Object Windows.Forms.ListViewItem(''); if ($tag) { $it.Tag = $tag }; $it.UseItemStyleForSubItems = $false; [void]$it.SubItems.Add($lab); [void]$it.SubItems.Add($val)
   $it.SubItems[1].ForeColor = $CL.ye; $it.SubItems[2].ForeColor = $(if ($col) { $col } else { $CL.tx }); [void]$facts.Items.Add($it) }
 function TodoRows($vd) {
   if (!$vd -or $vd.lv -eq 'green' -or $vd.lv -eq 'off' -or !$vd.vk) { return }
   $st = @(StepsFor ([string]$vd.vk)); if (!$st.Count) { return }
   TodoRow '👉 What to do' '' $null
-  $k = 0; foreach ($step in $st) { $k++; $ls = @(WrapTxt ([string]$step) 46); for ($j = 0; $j -lt $ls.Count; $j++) { TodoRow $(if ($j -eq 0) { "$k)" } else { '' }) $ls[$j] $null } }
+  $k = 0; foreach ($step in $st) { $k++; $tg = $(if ([string]$step -match 'Maximum processor state') { 'powercfg' } else { '' }); $ls = @(WrapTxt ([string]$step) 46); for ($j = 0; $j -lt $ls.Count; $j++) { TodoRow $(if ($j -eq 0) { "$k)" } else { '' }) $(if ($tg -and $j -eq $ls.Count - 1) { $ls[$j] + '  👆 tap to open' } else { $ls[$j] }) $(if ($tg) { $CL.ye } else { $null }) $tg } }
   TodoRow '' 'Console > this PC > Fixes has the one-tap buttons; the Fixes tab here shows what is waiting for this PC.' $CL.mu
   TodoRow '' '' $null
 }
