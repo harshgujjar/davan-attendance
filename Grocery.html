@@ -3,8 +3,11 @@
 <head>
 <!--
   GROCERY TRACKER — grocery.html
-  v3.29 — 2026-12-05
+  v3.30 — 2026-12-05
   CHANGELOG:
+  v3.30 — 🌐 ಕನ್ನಡ builds the Kannada message from fixed spoken-Kannada sentences + each
+          item's saved Kannada name (waBuild) instead of Google Translate, which spoilt
+          names; Google only for typed-over text. Missing nameKn filled in items_master.
   v3.29 — In the Android app the header has 🌐 Browser (opens the website in Chrome)
           instead of ← Back.
   v3.28 — Kannada translate works in the Android app (grocGetText -> GROCAPP.get, app g6);
@@ -529,7 +532,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
   <div class="hdr-row">
     <div>
       <div class="app-title">🛒 Grocery Tracker</div>
-      <div class="app-ver" id="app-ver">v3.29 — Davangere</div>
+      <div class="app-ver" id="app-ver">v3.30 — Davangere</div>
     </div>
     <div class="hdr-actions">
       <div class="theme-switch" id="theme-switch" onclick="toggleTheme()" role="button" aria-label="Toggle dark mode"></div>
@@ -887,7 +890,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 // service worker cache name, so they can never silently drift out of sync
 // with each other the way they did before (header stuck at v2.3 while the
 // cache had moved on to v3.2).
-const APP_VERSION = '3.29';   // 3.16 (30-Sep-2026): own PWA manifest file + page-only worker - installs separately from the other Davan apps
+const APP_VERSION = '3.30';   // 3.16 (30-Sep-2026): own PWA manifest file + page-only worker - installs separately from the other Davan apps
 document.getElementById('app-ver').textContent = `v${APP_VERSION} — Davangere`;
 
 const firebaseConfig = {
@@ -2199,13 +2202,42 @@ function waSyncFromBox(taId) {
   else { v.en = t; v.kn = ''; }                    // new English: old Kannada is stale
   return v;
 }
+// v3.30: the box's message built again in 'en' or 'kn' (null when the box is not one of the two order boxes)
+function waBuild(taId, lang) {
+  const keep = orderLang; orderLang = lang;
+  try {
+    if (taId === 'wa-preview') return buildWaMessage();
+    if (taId === 'order-wa-msg') {
+      const order = window._currentBillOrder; if (!order) return null;
+      return buildWaMessageFor(allShops[order.shopId] || { name: order.shopName||'' }, orderWaItems(), order.month);
+    }
+    return null;
+  } catch(e) { return null; } finally { orderLang = keep; }
+}
 async function waShowLang(taId, mode, btn) {
   const v = waSyncFromBox(taId);
   if (mode === 'en') {
     if (!v.en) { showToast('No English version for this message','warn'); return; }
     waSetBox(taId, v.en); return;
   }
-  if (!v.kn && !(await translateKn(taId, btn))) return;
+  // v3.30 (user: "lot of Kannada spelling mistakes"): Google spoilt item / shop names. When the English is the app's own
+  // message (not typed over), the Kannada one is built from fixed Kannada sentences + each item's saved Kannada name.
+  const own = waBuild(taId, 'en');
+  const ol = own ? own.trim().split('\n') : [], el = (v.en || '').split('\n');
+  const missing = ol.filter(l => l.trim() && !el.includes(l)), extra = el.filter(l => l.trim() && !ol.includes(l));
+  if (own && !missing.length) {                       // the app's message, maybe with lines added: only the added lines go to Google
+    let kn = waBuild(taId, 'kn').trim();
+    if (extra.length) {
+      const lab = btn ? btn.textContent : ''; if (btn) { btn.disabled = true; btn.textContent = '⏳ ...'; }
+      try { kn += '\n\n' + await gtKn(extra.join('\n')); }
+      catch(e) { showToast('Could not translate your added lines - try 🤖 ChatGPT','error'); return; }
+      finally { if (btn) { btn.disabled = false; btn.textContent = lab; } }
+    }
+    v.kn = kn;
+  } else if (!v.kn) {
+    if (!(await translateKn(taId, btn))) return;
+    showToast('Your typed text was translated by Google - check the names before sending','warn');
+  }
   waSetBox(taId, mode === 'kn' ? v.kn : (v.en ? v.kn + WA_BOTH_SEP + v.en : v.kn));
   if (mode === 'both') showToast('Kannada + English ✓','success');
 }
@@ -2222,6 +2254,11 @@ async function grocGetText(url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.text();
+}
+// v3.30: Google Translate of a short text (the lines a person typed in) -> Kannada
+async function gtKn(text) {
+  const j = JSON.parse(await grocGetText('https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=kn&dt=t&q=' + encodeURIComponent(text)));
+  return (j[0] || []).map(x => x[0] || '').join('').trim();
 }
 async function translateKn(taId, btn) {
   const v = waSyncFromBox(taId);
@@ -3871,20 +3908,20 @@ function buildWaMessageFor(shop, items, monthArg) {
     const [yr,mo] = month.split('-');
     const monthKn = KN_MONTHS[parseInt(mo)] + ' ' + yr;
     const shopName = shop.nameKn || shop.name;
-    let msg = `ನಮಸ್ಕಾರ ${shopName}!\n${todayStr}\n${monthKn} ಆರ್ಡರ್:\n\nಸಾಮಾನು:\n`;
+    let msg = `ನಮಸ್ಕಾರ ${shopName}!\n${todayStr}\n${monthKn} ತಿಂಗಳ ಆರ್ಡರ್:\n\nಸಾಮಾನುಗಳು:\n`;
     items.forEach((it,idx)=>{
-      const n = it.nameKn || it.name;
+      const n = it.nameKn || allItems[it.itemId]?.nameKn || it.name;   // v3.30: an old order's copy has no Kannada name -> take it from the item list
       const v = it.variant ? ` (${it.variant})` : '';
       const u = KN_UNIT[it.unit]||it.unit;
       msg += `${idx+1}. ${n}${v} - ${it.qty} ${u}\n`;
     });
-    msg += `\nಒಟ್ಟು ಐಟಂಗಳು: ${items.length}\n`;
-    msg += `\nದಯವಿಟ್ಟು ದೃಢೀಕರಿಸಿ ಮತ್ತು ತಲುಪಿಸಿ. ಧನ್ಯವಾದಗಳು!\n`;
+    msg += `\nಒಟ್ಟು ಸಾಮಾನುಗಳು: ${items.length}\n`;
+    msg += `\nದಯವಿಟ್ಟು ಕನ್ಫರ್ಮ್ ಮಾಡಿ, ಮನೆಗೆ ಕಳಿಸಿ. ಧನ್ಯವಾದಗಳು!\n`;   // v3.30: spoken Kannada, not the bookish ದೃಢೀಕರಿಸಿ / ತಲುಪಿಸಿ
     if (custName || custPhone) {
-      msg += `\nಗ್ರಾಹಕ: ${custName || '—'}`;
+      msg += `\nಗ್ರಾಹಕರು: ${custName || '—'}`;
       if (custPhone) msg += ` (${custPhone})`;
     }
-    if (shop.phone) msg += `\nಅಂಗಡಿ ಸಂಪರ್ಕ: ${shop.phone}`;
+    if (shop.phone) msg += `\nಅಂಗಡಿ ನಂಬರ್: ${shop.phone}`;
     return msg;
   } else {
     let msg = `Hello ${shop.name}!\n${todayStr}\nOrder for ${formatMonth(month)}:\n\nItems:\n`;
