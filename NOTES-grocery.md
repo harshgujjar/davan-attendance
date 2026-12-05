@@ -2,6 +2,7 @@
 Read this for ANY Grocery work. Facts checked in the files on 05-Dec-2026: `Grocery.html` (title "🛒 Grocery Tracker", APP_VERSION 3.24, 4,354 lines), `manifest-grocery.json`, icons `icon-grocery-*.png`. No notes existed before this file (nothing was written in the old HANDOFF.md) - **the user must tell the next session what the app does and what is open; write it here at the end of the session.**
 
 ## Open items
+- g8 + page v3.29 (05-Dec-2026): 🌐 Browser header button in the app; step-aside in its own <script> (tested in headless Chromium); app reloads a changed page when back after 5+ min.
 - g7 (05-Dec-2026): Kannada still failed - native requests now send the WebView UA (Google Translate gives 'Dalvik' UA a captcha). New app build drops the saved page.
 - g6 + page v3.28 (05-Dec-2026): g5 OPENED on the user's phone. WebView's own requests fail there (translate failed) -> GROCAPP.get native fetch (grocGetText); saved page opens at once. Floating Add Item / Save Draft hide while Send Order shows. Still to do: port native download to Rates / HC Admin / PC Doctor.
 - g5 (05-Dec-2026): g4 log = Java internet fine, WebView main request never starts on the user's S26 (Android 17, WebView 158). g5 downloads the page natively and loadDataWithBaseURL(real https URL). If this works, port to Rates / HC Admin / PC Doctor.
