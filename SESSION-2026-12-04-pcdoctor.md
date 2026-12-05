@@ -31,3 +31,10 @@ Agent 1.122 · Fixes 1.24 · Console 1.51 · Android app a3 (PCDoctor.apk) · tr
 - Not built: silent-PC alert, night auto-reboot, smart plug; Console does not show lab/now ramIn / ramUse / ramVid / err / wd.
 - Idea: one-click "Fix class-driver Canon" (driver set + remove old) for other PCs.
 - GUJJARSONY blue screen: see the section below (filled at the end of the session).
+
+## 05 Dec 2026 - GUJJARSONY (Sony VAIO SVF15218SNW) blue screens + watchdog
+- Cause found FROM THE CRASH FILE (agent `dump_send` -> DB5 lab/dump/<hwid>, parsed in the container): bugcheck 0x3B, arg1 0xC0000005, faulting address inside **SynTP.sys** (Synaptics touchpad driver, built 06-Oct-2015). Not RAM / disk / Windows. The loud fan (CPU 69 C idle) is a separate heat problem (dust / thermal paste).
+- Sony gives no Windows 10 drivers for this model (support article 2018: "does not plan to provide Windows 10 dedicated drivers"; the SVF152 Downloads page lists no Windows 10 touchpad driver). Generic web advice: remove the Synaptics driver so Windows uses its own PS/2 mouse driver. The user wants NO guess work and a 100% fix.
+- PLAN (not done yet): 1) `driver_info` (agent 1.128, read-only) on GUJJARSONY -> exact Synaptics version / INF / device id / package. 2) Only then a one-click fix (waits for the user's tap, with undo) that removes that driver package so Windows loads its generic driver, and a check that SynTP.sys is no longer loaded. 3) Verify: read the next crash dumps / blue screen count over several days.
+- Watchdog: root cause of "never runs" was the old command-line task; the XML-made task works (GUJJARSONY: last run 10:25, result 0, restarted a silent agent at 10:12). Agent 1.128 rebuilds every PC's task once from XML. Verify on other PCs after they reach 1.128: tray says the watchdog ran; Console `lab/now.wd.ok = true`.
+- Tools added: `dump_send`, `wd_check`, `driver_info`, `usb_check` (all read-only), Console 🔎 Reports page, Action "DB5 remove PC".

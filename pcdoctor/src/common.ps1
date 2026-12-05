@@ -249,7 +249,8 @@ function PD-EnsureWatchdog {   # 1.125: the task is made from an XML file (the o
     if (!(Test-Path $f) -or ([IO.File]::ReadAllText($f) -ne $PD_WD_SCRIPT)) { [IO.File]::WriteAllText($f, $PD_WD_SCRIPT) }
     $q = (& schtasks.exe /query /tn 'Davan PC Doctor Watchdog' /xml 2>&1 | Out-String)
     $script:WD_TASK = ($q -match 'watchdog\.ps1')
-    if (!$script:WD_TASK) {
+    $wmark = Join-Path $PD.Root 'state\wd_task_v2.txt'   # 1.128: every PC gets the XML-made task once - it was proven on GUJJARSONY (ran every 5 min, result 0, restarted a silent agent); the old command-line tasks never wrote their run mark
+    if (!$script:WD_TASK -or !(Test-Path $wmark)) {
       $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
       $x = '<?xml version="1.0" encoding="UTF-16"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><Triggers><TimeTrigger><Repetition><Interval>PT5M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>2026-01-01T00:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>' +
         '<Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>' +
@@ -259,6 +260,7 @@ function PD-EnsureWatchdog {   # 1.125: the task is made from an XML file (the o
       $o = (& schtasks.exe /create /tn 'Davan PC Doctor Watchdog' /xml $xf /f 2>&1 | Out-String); if ($LASTEXITCODE) { PD-Log ('watchdog task: ' + $o.Trim()) }
       & schtasks.exe /run /tn 'Davan PC Doctor Watchdog' 2>&1 | Out-Null
       $script:WD_TASK = ((& schtasks.exe /query /tn 'Davan PC Doctor Watchdog' /xml 2>&1 | Out-String) -match 'watchdog\.ps1')
+      if ($script:WD_TASK) { try { Set-Content $wmark ([string](PD-NowMs)) } catch {} }
     }
   } catch { PD-Log ('watchdog install: ' + $_.Exception.Message) }
 }

@@ -553,6 +553,16 @@ function A-Do([string]$kind, $a, [string]$by, [string]$id) {
       $o += 'Now ms: ' + (PD-NowMs) + ' | PowerShell ' + $PSVersionTable.PSVersion + ' | exec policy: ' + ((Get-ExecutionPolicy -List | ForEach-Object { $_.Scope.ToString() + '=' + $_.ExecutionPolicy }) -join ', ')
       $wl = Join-Path $PD.Root 'log\watchdog.log'; if (Test-Path $wl) { $o += 'watchdog.log: ' + ((Get-Content $wl -Tail 5) -join ' | ') }
       @{ ok = $true; txt = ($o -join "`n") } }
+    '^(driver_info)$' {   # 1.128 read-only (user, 05-Dec-2026, GUJJARSONY SynTP.sys blue screen: "no guess work"): the REAL facts of a driver - installed version / date / INF, the device ids it serves, the files and the driver packages in the store. args: match (regex, default Synaptics|SynTP)
+      $m = $(if ($a.match) { [string]$a.match } else { 'Synaptics|SynTP|SYN' }); $o = @()
+      try { foreach ($d in @(Get-CimInstance Win32_PnPSignedDriver -ErrorAction Stop | Where-Object { ([string]$_.DeviceName + ' ' + [string]$_.Manufacturer + ' ' + [string]$_.InfName + ' ' + [string]$_.DriverProviderName) -match $m })) { $o += 'Driver: ' + $d.DeviceName + ' | ' + $d.Manufacturer + ' | version ' + $d.DriverVersion + ' | date ' + $(try { $d.DriverDate.ToString('yyyy-MM-dd') } catch { '?' }) + ' | inf ' + $d.InfName + ' | ' + $d.DeviceID + ' | hw: ' + ((@($d.HardWareID) | Select-Object -First 3) -join ', ') + ' | signed ' + $d.IsSigned } } catch { $o += 'PnPSignedDriver: ' + $_.Exception.Message }
+      try { foreach ($d in @(Get-CimInstance Win32_PointingDevice -ErrorAction Stop)) { $o += 'Pointing: ' + $d.Name + ' | ' + $d.Manufacturer + ' | ' + $d.PNPDeviceID + ' | status ' + $d.Status } } catch {}
+      try { foreach ($fn in 'SynTP.sys', 'SynTP.sys.bak') { $g = Join-Path $env:SystemRoot ('System32\drivers\' + $fn); if (Test-Path $g) { $i = Get-Item $g; $o += 'File: ' + $g + ' | ' + $i.VersionInfo.FileVersion + ' | ' + $i.LastWriteTime.ToString('yyyy-MM-dd') + ' | ' + $i.Length + ' bytes' } } } catch {}
+      try { $pk = (& pnputil.exe /enum-drivers 2>&1 | Out-String) -split "(\r?\n){2,}" | Where-Object { $_ -match $m }; foreach ($b in @($pk)) { $o += 'Package: ' + (([string]$b -replace '\s+', ' ').Trim()) } } catch {}
+      try { $o += 'Service SynTP: ' + ((Get-CimInstance Win32_SystemDriver -Filter "Name='SynTP'" -ErrorAction Stop | ForEach-Object { $_.State + ' / ' + $_.StartMode + ' / ' + $_.PathName }) -join '; ') } catch {}
+      try { $o += 'Windows: ' + (Get-CimInstance Win32_OperatingSystem).Caption + ' build ' + (Get-CimInstance Win32_OperatingSystem).BuildNumber + ' | model ' + (Get-CimInstance Win32_ComputerSystem).Model + ' | BIOS ' + (Get-CimInstance Win32_BIOS).SMBIOSBIOSVersion } catch {}
+      if (!$o.Count) { $o += 'Nothing matches ' + $m }
+      @{ ok = $true; txt = ($o -join "`n") } }
     '^(usb_check)$'  { @{ ok = $true; txt = (PD-UsbCheck) } }   # 1.121 read-only: USB printer not showing (NUTANA1 HP 1020)
     '^(share_diag)$' { @{ ok = $true; txt = (PD-ShareDiag $(if ($a.hours) { [double]$a.hours } else { 3 })) } }   # 1.70 read-only; the code is PD-ShareDiag (checks.ps1, 1.71)
     '^(temp_check)$' {   # 1.56 read-only (user, 05-Nov-2026: "build CPU temperature, fan, 12 V so it tells why GUJJARHOME switches off"): why the built-in sensor reader gives nothing
