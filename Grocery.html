@@ -3,8 +3,10 @@
 <head>
 <!--
   GROCERY TRACKER — grocery.html
-  v3.26 — 2026-12-05
+  v3.27 — 2026-12-05
   CHANGELOG:
+  v3.27 — Grocery app g3: page sends the app's log (and any failed-open log) to
+          grocery/config/app_logs (grocSendAppLog); no service worker inside the app.
   v3.26 — Real reminders in the Grocery app (g2): order not delivered after 2 days (7 pm),
           list saved but not sent (next day 7 pm), monthly order (10 am) - grocSyncReminders()
           -> GROCAPP.setReminders. On/Off button green when On. Browser card offers the app.
@@ -877,7 +879,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 // service worker cache name, so they can never silently drift out of sync
 // with each other the way they did before (header stuck at v2.3 while the
 // cache had moved on to v3.2).
-const APP_VERSION = '3.26';   // 3.16 (30-Sep-2026): own PWA manifest file + page-only worker - installs separately from the other Davan apps
+const APP_VERSION = '3.27';   // 3.16 (30-Sep-2026): own PWA manifest file + page-only worker - installs separately from the other Davan apps
 document.getElementById('app-ver').textContent = `v${APP_VERSION} — Davangere`;
 
 const firebaseConfig = {
@@ -4352,6 +4354,22 @@ async function grocSyncReminders(force) {
   } catch(e) { console.warn('reminders', e); }
   updateNotifUI();
 }
+// v3.27: app logs collected by themselves - 15 s after a good open the app's log (+ the log of an earlier slow / failed open)
+// goes to grocery/config/app_logs/<phone> (one doc per phone, overwritten = never grows; 1 write per open)
+function grocSendAppLog() {
+  if (!window.GROCAPP || !GROCAPP.takeFail) return;
+  setTimeout(async () => {
+    try {
+      await authReady;
+      const dev = GROCAPP.dev(), fail = GROCAPP.takeFail();
+      const ref = db.collection('grocery/config/app_logs').doc(dev.replace(/[^A-Za-z0-9]+/g,'_').slice(0,60));
+      const d = { at: firebase.firestore.FieldValue.serverTimestamp(), ver: GROCAPP.ver(), page: APP_VERSION, dev, log: String(GROCAPP.log()).slice(-6000) };
+      if (fail) { d.lastFail = fail.slice(-6000); d.lastFailSeen = new Date().toISOString(); }
+      await ref.set(d, { merge: true });
+    } catch(e) { console.warn('app log', e); }
+  }, 15000);
+}
+grocSendAppLog();
 window.grocAppResume = () => { updateNotifUI(); grocSyncReminders(); };
 if (grocApp()) {
   setTimeout(() => grocSyncReminders(true), 4000);
@@ -4407,7 +4425,8 @@ self.addEventListener('fetch',e=>{
 `;
   const swBlob = new Blob([SW_SRC], {type:'text/javascript'});
   const swUrl = URL.createObjectURL(swBlob);
-  navigator.serviceWorker.register('app-sw.js', {scope: './Grocery.html'}).catch(()=>{});   // v3.16: page-only worker (a blob: worker never registered)
+  if (/DavanGroceryApp/.test(navigator.userAgent)) navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});   // v3.27: no worker inside the Android app (it cached nothing and could hold up the app's first request)
+  else navigator.serviceWorker.register('app-sw.js', {scope: './Grocery.html'}).catch(()=>{});   // v3.16: page-only worker (a blob: worker never registered)
 
   // Offline / online toast
   window.addEventListener('offline', ()=>showToast('You are offline — data will sync when connected','warn'));
