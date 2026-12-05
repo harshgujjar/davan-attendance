@@ -2,6 +2,10 @@
 Read this for ANY PC Doctor work. Newest first. Session story: SESSION-2026-12-04-pcdoctor.md. History: CHANGELOG-lab.md. Plan: ROADMAP-pcdoctor.md.
 Tools to read PCs: davan-scraper Actions DB5 cmd / peek / book / remove PC (CLAUDE.md has the rules).
 
+## ⏭️ 1DAVAN / GUJJAR (ASUS TUF A15, hwid 90e4cc49c04fec48) arrow keys dead (05-Dec-2026)
+- driver_info (agent 1.128, match Keyboard|kbd|i8042|ATK|ASUS System): built-in keyboard = Standard PS/2 Keyboard (keyboard.inf, ACPI\VEN_MSFT&DEV_0001), signed, no error; ASUS System Control Interface v3 3.1.73.0 (19-Oct-2026); rogkb.inf 1.0.47.0 in the store (not bound). Windows 11 build 26300 (Insider build). External USB mice (Lenovo, Dell) connected. => no driver fault seen; ASKED the user for the BIOS (F2) arrow test: dead in BIOS = keyboard hardware / ribbon, works = Windows setting.
+- 1st driver_info (c179644884655817, wide match incl. HID|Fn) stayed 'running' and the PC stopped reporting for ~30 min; the 2nd (narrow match) finished in ~1 min. Mesh pdlog could not find the device by meshId end. Check whether driver_info can hang the agent (Win32_PnPSignedDriver) before using wide matches.
+
 ## ⏭️ GUJJARSONY touchpad blue screen - FACTS read from the laptop (05-Dec-2026, driver_info on agent 1.128)
 - Touchpad = Synaptics SMBus ClickPad, ACPI\SYN2706 (hw ACPI\VEN_SYN&DEV_2706), on the Intel SMBus controller PCI 8086:1E22 (Synaptics SMBus Driver). Laptop SVF15218SNW, BIOS R0250DA, Windows 10 build 19045.
 - ACTIVE (crashing): Synaptics 19.0.19.13 (06-Oct-2015): oem66.inf (synpd, touchpad) + oem76.inf (synsmbdrv), SynTP.sys 19.0.19.13 (service Running). Crash dump 05-Dec 09:31: 0x3B / 0xC0000005 inside SynTP.sys at RVA 0x4aec9.
