@@ -3,8 +3,11 @@
 <head>
 <!--
   GROCERY TRACKER — grocery.html
-  v3.25 — 2026-12-05
+  v3.26 — 2026-12-05
   CHANGELOG:
+  v3.26 — Real reminders in the Grocery app (g2): order not delivered after 2 days (7 pm),
+          list saved but not sent (next day 7 pm), monthly order (10 am) - grocSyncReminders()
+          -> GROCAPP.setReminders. On/Off button green when On. Browser card offers the app.
   v3.25 — Android app "Grocery" (DavanGrocery.apk, grocery-app-version.json, updates itself):
           🖨 Print summary uses the app's own print (GROCAPP.print), since a
           pop-up window cannot print inside an app. Browser unchanged.
@@ -874,7 +877,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 // service worker cache name, so they can never silently drift out of sync
 // with each other the way they did before (header stuck at v2.3 while the
 // cache had moved on to v3.2).
-const APP_VERSION = '3.25';   // 3.16 (30-Sep-2026): own PWA manifest file + page-only worker - installs separately from the other Davan apps
+const APP_VERSION = '3.26';   // 3.16 (30-Sep-2026): own PWA manifest file + page-only worker - installs separately from the other Davan apps
 document.getElementById('app-ver').textContent = `v${APP_VERSION} — Davangere`;
 
 const firebaseConfig = {
@@ -4269,33 +4272,90 @@ function showToast(msg, type='success') {
 }
 
 // ─── NOTIFICATIONS ────────────────────────────────────────────────────────────
+// v3.26: real reminders in the Android app (g2+). The page works out the list from the orders and hands it to the app
+// (GROCAPP.setReminders), which shows them as phone notifications even when the app is closed. A browser cannot remind
+// without a server, so the browser card offers the app instead. Firestore: 1 small read of this + last month's orders per sync.
+const GROC_APK = 'https://harshgujjar.github.io/davan-attendance/DavanGrocery.apk';
+function grocApp() { return !!(window.GROCAPP && GROCAPP.setReminders); }
+function grocRemOn() { return localStorage.getItem('grocRemOff') !== '1'; }
+function grocAppPerm() { try { return JSON.parse(GROCAPP.perms()).notif !== false; } catch(e) { return true; } }
 function updateNotifUI() {
   const status = document.getElementById('notif-status');
   const btn = document.getElementById('notif-btn');
-  if (!('Notification' in window)) {
-    if (status) status.textContent = 'Notifications not supported on this browser.';
-    if (btn) btn.style.display = 'none';
+  if (!status || !btn) return;
+  btn.style.display = '';
+  btn.style.cssText = '';
+  if (!grocApp()) {
+    status.textContent = 'Reminders (delivery check, unsent list, monthly order) come as phone notifications in the Grocery Android app.';
+    btn.textContent = '📲 Get the Grocery app';
     return;
   }
-  const p = Notification.permission;
-  if (p === 'granted') {
-    if (status) status.textContent = '✅ Reminders enabled — you will be notified for pending orders.';
-    if (btn) btn.textContent = '🔔 Reminders On';
-  } else if (p === 'denied') {
-    if (status) status.textContent = '❌ Blocked — enable notifications in browser settings.';
-    if (btn) btn.style.display = 'none';
+  const on = grocRemOn(), perm = grocAppPerm();
+  if (on && perm) {
+    const n = +(localStorage.getItem('grocRemN')||0);
+    status.textContent = n ? `✅ ${n} reminder${n===1?'':'s'} set: order not delivered, list not sent, monthly order.` : '✅ Reminders on. Nothing to remind right now.';
+    btn.textContent = '✅ Reminders On';
+    btn.style.cssText = 'background:#1E7B3A;border-color:#1E7B3A;color:#fff;font-weight:800;';
+  } else if (on && !perm) {
+    status.textContent = '⚠️ Allow notifications for Grocery so the reminders can show.';
+    btn.textContent = '🔔 Allow notifications';
   } else {
-    if (status) status.textContent = 'Allow reminders for: pending order follow-ups, monthly order prompts (Phase 2).';
-    if (btn) btn.textContent = '🔔 Enable Reminders';
+    status.textContent = 'Reminders are off. Turn on to be reminded: order not delivered, list not sent, monthly order.';
+    btn.textContent = '🔔 Reminders Off';
   }
 }
-
-async function requestNotifPermission() {
-  if (!('Notification' in window)) { showToast('Not supported on this browser','warn'); return; }
-  const result = await Notification.requestPermission();
+function requestNotifPermission() {
+  if (!grocApp()) { window.open(GROC_APK, '_blank'); return; }
+  const on = grocRemOn(), perm = grocAppPerm();
+  if (on && !perm) { GROCAPP.openPerm('notif'); return; }
+  localStorage.setItem('grocRemOff', on ? '1' : '0');
+  if (!on && !perm) GROCAPP.openPerm('notif');
+  showToast(on ? 'Reminders off' : 'Reminders on ✓', on ? 'warn' : 'success');
+  grocSyncReminders(true);
+}
+// reminder time = the next `hour`:00 that is after `from` and at least a minute from now
+function grocSlot(from, hour) {
+  const d = new Date(Math.max(from, Date.now() + 60000));
+  const t = new Date(d); t.setHours(hour, 0, 0, 0);
+  if (t <= d) t.setDate(t.getDate() + 1);
+  return t.getTime();
+}
+let _grocRemAt = 0;
+async function grocSyncReminders(force) {
+  if (!grocApp()) return;
+  if (!force && Date.now() - _grocRemAt < 60000) return;
+  _grocRemAt = Date.now();
+  let list = [];
+  try {
+    if (grocRemOn()) {
+      await authReady;
+      const now = new Date();
+      const ym = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+      const cur = ym(now), prev = ym(new Date(now.getFullYear(), now.getMonth()-1, 1));
+      const snap = await db.collection(COL.orders).where('month','in',[cur, prev]).get();
+      const orders = snap.docs.map(d=>({id:d.id,...d.data()}));
+      const ms = v => v && v.toMillis ? v.toMillis() : (v ? +new Date(v) : Date.now());
+      orders.forEach(o => {
+        const shop = o.shopName || 'the shop';
+        if (o.status === 'ordered') list.push({ id:'d_'+o.id, at: grocSlot(ms(o.orderedAt) + 2*86400000, 19),
+          title:'📦 Did your grocery come?', text:`Your ${formatMonth(o.month)} order from ${shop} is not marked delivered yet. Open Grocery and enter the bill.` });
+        else if (o.status === 'draft') list.push({ id:'s_'+o.id, at: grocSlot(ms(o.draftSavedAt) + 86400000, 19),
+          title:'📝 List not sent', text:`Your ${formatMonth(o.month)} list for ${shop} is saved but not sent. Open Grocery to send it on WhatsApp.` });
+      });
+      const hasCur = orders.some(o => o.month === cur && o.status !== 'snapshot');
+      if (!hasCur) list.push({ id:'m_'+cur, at: grocSlot(Date.now(), 10), title:`🛒 ${formatMonth(cur)} grocery order`, text:'No order made for this month yet. Open Grocery to make the list.' });
+      const nx = new Date(now.getFullYear(), now.getMonth()+1, 1, 10, 0, 0);
+      list.push({ id:'m_'+ym(nx), at: nx.getTime(), title:`🛒 ${formatMonth(ym(nx))} grocery order`, text:'New month - time to make the grocery list.' });
+    }
+    const n = GROCAPP.setReminders(JSON.stringify(list));
+    localStorage.setItem('grocRemN', String(n));
+  } catch(e) { console.warn('reminders', e); }
   updateNotifUI();
-  if (result === 'granted') showToast('Reminders enabled ✓','success');
-  else showToast('Reminders not enabled','warn');
+}
+window.grocAppResume = () => { updateNotifUI(); grocSyncReminders(); };
+if (grocApp()) {
+  setTimeout(() => grocSyncReminders(true), 4000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') grocSyncReminders(true); });
 }
 
 // ─── PWA: MANIFEST ────────────────────────────────────────────────────────────
