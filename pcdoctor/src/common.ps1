@@ -243,16 +243,22 @@ try {
   Add-Content "$Root\log\watchdog.log" ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' silent ' + [math]::Round(($now - $hb) / 60000) + ' min - restarted PC Doctor (try ' + ($n + 1) + ')') -ErrorAction SilentlyContinue
 } catch {}
 '@
-function PD-EnsureWatchdog {
+function PD-EnsureWatchdog {   # 1.125: the task is made from an XML file (the old command-line /tr lost its quotes, so the task existed but never ran); an existing task whose action does not name watchdog.ps1 is made again
   try {
     $f = Join-Path $PD.Root 'watchdog.ps1'
     if (!(Test-Path $f) -or ([IO.File]::ReadAllText($f) -ne $PD_WD_SCRIPT)) { [IO.File]::WriteAllText($f, $PD_WD_SCRIPT) }
-    $q = (& schtasks.exe /query /tn 'Davan PC Doctor Watchdog' 2>&1 | Out-String)
-    $script:WD_TASK = ($q -match 'Davan PC Doctor Watchdog')
-    if ($q -notmatch 'Davan PC Doctor Watchdog') {
+    $q = (& schtasks.exe /query /tn 'Davan PC Doctor Watchdog' /xml 2>&1 | Out-String)
+    $script:WD_TASK = ($q -match 'watchdog\.ps1')
+    if (!$script:WD_TASK) {
       $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-      & schtasks.exe /create /tn 'Davan PC Doctor Watchdog' /tr ('"' + $ps + '" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $f + '"') /sc minute /mo 5 /ru SYSTEM /rl HIGHEST /f 2>&1 | Out-Null
-      $script:WD_TASK = ((& schtasks.exe /query /tn 'Davan PC Doctor Watchdog' 2>&1 | Out-String) -match 'Davan PC Doctor Watchdog')
+      $x = '<?xml version="1.0" encoding="UTF-16"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><Triggers><TimeTrigger><Repetition><Interval>PT5M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>2026-01-01T00:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>' +
+        '<Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>' +
+        '<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT10M</ExecutionTimeLimit><Enabled>true</Enabled></Settings>' +
+        '<Actions Context="Author"><Exec><Command>' + $ps + '</Command><Arguments>-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $f + '"</Arguments></Exec></Actions></Task>'
+      $xf = Join-Path $PD.Root 'state\wd_task.xml'; [IO.File]::WriteAllText($xf, $x, [Text.Encoding]::Unicode)
+      $o = (& schtasks.exe /create /tn 'Davan PC Doctor Watchdog' /xml $xf /f 2>&1 | Out-String); if ($LASTEXITCODE) { PD-Log ('watchdog task: ' + $o.Trim()) }
+      & schtasks.exe /run /tn 'Davan PC Doctor Watchdog' 2>&1 | Out-Null
+      $script:WD_TASK = ((& schtasks.exe /query /tn 'Davan PC Doctor Watchdog' /xml 2>&1 | Out-String) -match 'watchdog\.ps1')
     }
   } catch { PD-Log ('watchdog install: ' + $_.Exception.Message) }
 }

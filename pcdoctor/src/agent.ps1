@@ -499,12 +499,15 @@ function A-InvDiff($o, $n) {
 # ---------- peers (6): who answers a ping, so the Console can tell "on but stuck" from "off" ----------
 function A-Peers {
   $h = A-Hwid; $ip = ''; try { $ip = (Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1).IPv4Address.IPAddress } catch {}
-  PD-Db PUT ('lab/peers/' + $h) @{ ip = $ip; name = $env:COMPUTERNAME; grp = [string]$S.pc.grp; t = (PD-NowMs); fixing = $S.fixing } | Out-Null
+  $mac = ''; try { $mac = ([string](Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=True' -ErrorAction Stop | Where-Object { $_.IPAddress -contains $ip } | Select-Object -First 1).MACAddress).ToLower().Replace(':', '') } catch {}   # 1.125: a ping answer counts only from this PC's own network card (a phone / other PC can take over an old IP)
+  PD-Db PUT ('lab/peers/' + $h) @{ ip = $ip; mac = $mac; name = $env:COMPUTERNAME; grp = [string]$S.pc.grp; t = (PD-NowMs); fixing = $S.fixing } | Out-Null
   $all = PD-Db GET 'lab/peers'; if (!$all) { return }
   $S.peers = $all; $pp = @{}; $tasks = @{}
   foreach ($p in $all.PSObject.Properties) { if ($p.Name -eq $h -or !$p.Value.ip -or [string]$p.Value.grp -ne [string]$S.pc.grp) { continue }
     $tasks[$p.Name] = (New-Object Net.NetworkInformation.Ping).SendPingAsync($p.Value.ip, 800) }
-  foreach ($k in $tasks.Keys) { try { $tasks[$k].Wait(1500) | Out-Null; $pp[$k] = $(if ($tasks[$k].Result.Status -eq 'Success') { 1 } else { 0 }) } catch { $pp[$k] = 0 } }
+  foreach ($k in $tasks.Keys) { try { $tasks[$k].Wait(1500) | Out-Null; $pp[$k] = $(if ($tasks[$k].Result.Status -eq 'Success') { 1 } else { 0 })
+      if ($pp[$k] -eq 1 -and $all.$k.mac) { try { $pip = [string]$all.$k.ip; $ln = @(arp.exe -a $pip 2>$null | Where-Object { $_ -match ('^\s*' + [regex]::Escape($pip) + '\s+([0-9a-f-]{17})') }) | Select-Object -First 1
+          if ($ln -and ($ln -match '([0-9a-f]{2}(-[0-9a-f]{2}){5})') -and ($Matches[1].Replace('-', '').ToLower() -ne [string]$all.$k.mac)) { $pp[$k] = 0 } } catch {} } } catch { $pp[$k] = 0 } }   # 1.125: same IP but another network card = not that PC
   $S.pp = $pp
 }
 function A-FixingCount { $n = 0; if ($S.peers) { foreach ($p in $S.peers.PSObject.Properties) { if ($p.Value.fixing -and ((PD-NowMs) - [int64]$p.Value.t) -lt 15 * 60000) { $n++ } } }; $n }
