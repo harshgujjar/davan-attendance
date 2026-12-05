@@ -2,6 +2,7 @@
 Read this for ANY Grocery work. Facts checked in the files on 05-Dec-2026: `Grocery.html` (title "🛒 Grocery Tracker", APP_VERSION 3.24, 4,354 lines), `manifest-grocery.json`, icons `icon-grocery-*.png`. No notes existed before this file (nothing was written in the old HANDOFF.md) - **the user must tell the next session what the app does and what is open; write it here at the end of the session.**
 
 ## Open items
+- page v3.31 (05-Dec-2026): Admin -> 📲 Grocery App card (app only): versions, Check for update (GROCAPP.update -> hcAppUpd status), What's new = grocery-app-version.json "news" - ADD A LINE THERE WITH EVERY NEW APK.
 - page v3.30 (05-Dec-2026): 🌐 ಕನ್ನಡ = waBuild (fixed spoken Kannada + item nameKn), Google only for typed-in extra lines (gtKn). Claude filled nameKn for 37 items + 2 shops in items_master / shops (left English: 'Lartikiya Shampoo Full Sheet', '2nd Shop'; guessed 'Kaadul Chana' = ಕಾಬೂಲಿ ಚನಾ, 'Shamunar' = ಶಾಮನೂರು).
 - g8 + page v3.29 (05-Dec-2026): 🌐 Browser header button in the app; step-aside in its own <script> (tested in headless Chromium); app reloads a changed page when back after 5+ min.
 - g7 (05-Dec-2026): Kannada still failed - native requests now send the WebView UA (Google Translate gives 'Dalvik' UA a captcha). New app build drops the saved page.
