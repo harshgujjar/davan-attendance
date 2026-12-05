@@ -533,6 +533,14 @@ function A-Do([string]$kind, $a, [string]$by, [string]$id) {
   switch -regex ($kind) {
     '^(evidence)$'   { @{ ok = $true; txt = (PD-Evidence $(if ($a.hours) { [double]$a.hours } else { 2 })) } }   # 1.71 🩺 read-only: the evidence pack on demand
     '^(snap)$'       { try { A-SnapCheck } catch {}; $sn = PD-Snap; @{ ok = $true; txt = (($sn.Keys | ForEach-Object { $_ + ': ' + $sn[$_] }) -join "`n") } }   # 1.71 read-only: settings now (+ changes sent)
+    '^(dump_send)$'  {   # 1.123 (user, 05-Dec-2026, GUJJARSONY: "find the exact reason" of the blue screen) read-only: sends the NEWEST crash dump (minidump, up to 1.5 MB) to lab/dump/<hwid>; Claude reads the failing driver out of it. Deleted again after 24 h.
+      $d = @(Get-ChildItem (Join-Path $env:SystemRoot 'Minidump\*.dmp') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending) | Select-Object -First 1
+      if (!$d) { return @{ ok = $false; txt = 'No crash dump (Minidump folder is empty).' } }
+      if ($d.Length -gt 1600000) { return @{ ok = $false; txt = "Newest dump $($d.Name) is $([int]($d.Length / 1024)) KB - too big to send." } }
+      $b = [IO.File]::ReadAllBytes($d.FullName)
+      PD-Db PUT ('lab/dump/' + (A-Hwid)) @{ t = (PD-NowMs); f = $d.Name; when = $d.LastWriteTime.ToString('s'); kb = [int]($b.Length / 1024); b64 = [Convert]::ToBase64String($b) } | Out-Null
+      try { Set-Content (Join-Path $PD.Root 'state\dump_at.txt') ([string](PD-NowMs)) } catch {}
+      @{ ok = $true; txt = "Sent $($d.Name) ($([int]($b.Length / 1024)) KB, $($d.LastWriteTime.ToString('d MMM HH:mm'))) - it is removed from the server after 24 h." } }
     '^(usb_check)$'  { @{ ok = $true; txt = (PD-UsbCheck) } }   # 1.121 read-only: USB printer not showing (NUTANA1 HP 1020)
     '^(share_diag)$' { @{ ok = $true; txt = (PD-ShareDiag $(if ($a.hours) { [double]$a.hours } else { 3 })) } }   # 1.70 read-only; the code is PD-ShareDiag (checks.ps1, 1.71)
     '^(temp_check)$' {   # 1.56 read-only (user, 05-Nov-2026: "build CPU temperature, fan, 12 V so it tells why GUJJARHOME switches off"): why the built-in sensor reader gives nothing
@@ -1003,6 +1011,7 @@ while ($true) {
       PD-Cfg -Force | Out-Null; PD-EnsureWatchdog; PD-WatchdogReport; $S.ramf = PD-RamFacts; A-SyncPc; A-VerReport; A-Daily; $S.verdict = $null; $S.lastHour = $t0
       try { A-Policies } catch { PD-Log ('rules: ' + $_.Exception.Message) }   # 1.97: standing rules (lab/cfg policies)
       try { $sa = [int64](Get-Content (Join-Path $PD.Root 'state\shot_at.txt') -ErrorAction Stop); if ($sa -and (PD-NowMs) - $sa -gt 86400000) { PD-Db PUT ('lab/shot/' + (A-Hwid)) $null | Out-Null; Remove-Item (Join-Path $PD.Root 'state\shot_at.txt') -Force } } catch {}   # 1.111: screenshot gone after 24 h
+      try { $da = [int64](Get-Content (Join-Path $PD.Root 'state\dump_at.txt') -ErrorAction Stop); if ($da -and (PD-NowMs) - $da -gt 86400000) { PD-Db PUT ('lab/dump/' + (A-Hwid)) $null | Out-Null; Remove-Item (Join-Path $PD.Root 'state\dump_at.txt') -Force } } catch {}   # 1.123: crash dump gone after 24 h
       try { A-SnapCheck } catch { PD-Log ('snapshot: ' + $_.Exception.Message) }   # 1.71 🩺: only what changed goes to the server
       try { A-PrintPwSync } catch {}   # 1.78: printer login password follows the Console
       if (!$first) { A-AutoFix }
