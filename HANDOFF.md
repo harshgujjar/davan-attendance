@@ -11,7 +11,10 @@ Keep THIS file short: replace old lines, do not append history (history goes in 
 | PC Doctor (PCs, Console, agent, tray, app, printers, blue screens) | `NOTES-pcdoctor.md` (+ `SESSION-2026-12-04-pcdoctor.md`, `ROADMAP-pcdoctor.md`, `CHANGELOG-lab.md`) | open items first, every PC's status, tools |
 | Home Class (kids / parent app) | `NOTES-homeclass.md` (+ `HOMECLASS.md`, `ROADMAP-homeclass.md`; private `homeclass-play/`) | current state, open items |
 | Gold / silver / currency rates | `NOTES-goldrate.md` | where it lives + history |
-| Staff app, student portal, widgets, results, library, placement, meter | `NOTES-staff-student-apps.md` (+ `ROADMAP-*.md`, `CHANGELOG-admin/-portal/-results.md`) | everything else |
+| Meter Tracker (meter.html) | `NOTES-meter.md` | cap guard, reader, UPS, widget |
+| Grocery Tracker (Grocery.html) | `NOTES-grocery.md` | (new - fill in) |
+| PUC web app (puc.html) | `NOTES-puc.md` | (new - fill in) |
+| Staff app, student portal, widgets, results, library, placement | `NOTES-staff-student-apps.md` (+ `ROADMAP-*.md`, `CHANGELOG-admin/-portal/-results.md`) | everything else |
 | Rules, how to build, versions | `CLAUDE.md`, this file's sections below | |
 
 **At the end of a session update the ONE topic file you worked in (open items on top) and, if something is urgent for everyone, one line here.**

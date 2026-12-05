@@ -2,7 +2,7 @@
 
 **Who the user is + how he likes answers: read `PROFILE.md` in the PRIVATE repo davan-scraper (attached every session) before replying - read ONLY its "How to write and talk" section at the start (`sed -n` / grep, ~400 tokens); read the other sections (family, health, salary, travel...) only when the question needs them. Update it when he shares new facts. Never copy its contents into this public repo.**
 
-**New session? Read `HANDOFF.md` first** (short index: which file to read, current versions, how the user works), then ONLY the topic file you need: `NOTES-pcdoctor.md`, `NOTES-homeclass.md`, `NOTES-goldrate.md` or `NOTES-staff-student-apps.md` - then work without asking the user to
+**New session? Read `HANDOFF.md` first** (short index: which file to read, current versions, how the user works), then ONLY the topic file you need: `NOTES-pcdoctor.md`, `NOTES-homeclass.md`, `NOTES-goldrate.md`, `NOTES-meter.md`, `NOTES-grocery.md`, `NOTES-puc.md` or `NOTES-staff-student-apps.md` - then work without asking the user to
 repeat anything. At the end of every session update the ONE topic file you worked in (open items on top) and, if urgent for everyone, one line in HANDOFF.md, in the same commit.
 
 **Every session: attach `harshgujjar/davan-scraper` at the start (add_repo, access push, then ONE `git clone --depth 1` into /home/user/davan-scraper, then register_repo_root) - user, 12-Nov-2026: "always attach davan-scraper here and future also". Needed to read DB2 / DB5 (peek Actions) yourself.**

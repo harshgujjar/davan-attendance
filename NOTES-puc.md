@@ -1,0 +1,9 @@
+# NOTES - PUC web app (puc.html, "PUC Dashboard - Davan")
+Read this for ANY PUC work. Facts checked in the files on 05-Dec-2026: `puc.html` (APP_VERSION v5.248, 39,052 lines), `manifest-puc.json`; `puc1.html` also exists (APP_VERSION v5.177, 31,159 lines, same title) - its purpose is NOT yet checked (probably an older copy; ask the user before touching either). Data it reads / writes: `puc_daily/`, `puc_remedial/`, `puc_subject_map`, `puc_students/`, `davan_pub/puc_photos` (databases davan-attendance-2026, davan-student-portal, davan-lessonplan-archive). `toc_viewer_puc_v5.html` is a separate PUC page.
+Rules that touch PUC (from CLAUDE.md): the PUC app's Subject Map counts as "a subject is allocated" for faculty lists; PUC is left out of the notifications roadmap. No PUC history existed in the old HANDOFF.md - **write open items here at the end of any PUC session.**
+
+## Open items
+- (none recorded yet)
+
+## History
+- 05-Dec-2026: file created when the notes were split per topic.
