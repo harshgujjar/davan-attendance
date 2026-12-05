@@ -544,6 +544,15 @@ function A-Do([string]$kind, $a, [string]$by, [string]$id) {
       PD-Db PUT ('lab/dump/' + (A-Hwid)) @{ t = (PD-NowMs); f = $d.Name; when = $d.LastWriteTime.ToString('s'); kb = [int]($b.Length / 1024); b64 = [Convert]::ToBase64String($b) } | Out-Null
       try { Set-Content (Join-Path $PD.Root 'state\dump_at.txt') ([string](PD-NowMs)) } catch {}
       @{ ok = $true; txt = "Sent $($d.Name) ($([int]($b.Length / 1024)) KB, $($d.LastWriteTime.ToString('d MMM HH:mm'))) - it is removed from the server after 24 h." } }
+    '^(wd_check)$'   {   # 1.127 read-only (user, 05-Dec-2026: watchdog task exists but never writes state\wd_run.txt): the task's last run + result code, its action, the script and the state files
+      $o = @(); $tn = 'Davan PC Doctor Watchdog'
+      $o += (& schtasks.exe /query /tn $tn /v /fo list 2>&1 | Out-String)
+      $x = (& schtasks.exe /query /tn $tn /xml 2>&1 | Out-String); $o += 'Action XML: ' + ([regex]::Match($x, '<Actions[\s\S]*?</Actions>').Value)
+      $f = Join-Path $PD.Root 'watchdog.ps1'; $o += 'watchdog.ps1: ' + $(if (Test-Path $f) { [string](Get-Item $f).Length + ' bytes, ' + (Get-Item $f).LastWriteTime } else { 'MISSING' })
+      foreach ($n in 'wd_run.txt', 'wd.txt', 'hb.txt') { $g = Join-Path $PD.Root ('state\' + $n); $o += $n + ': ' + $(if (Test-Path $g) { ([IO.File]::ReadAllText($g).Trim()) + ' (' + (Get-Item $g).LastWriteTime + ')' } else { 'none' }) }
+      $o += 'Now ms: ' + (PD-NowMs) + ' | PowerShell ' + $PSVersionTable.PSVersion + ' | exec policy: ' + ((Get-ExecutionPolicy -List | ForEach-Object { $_.Scope.ToString() + '=' + $_.ExecutionPolicy }) -join ', ')
+      $wl = Join-Path $PD.Root 'log\watchdog.log'; if (Test-Path $wl) { $o += 'watchdog.log: ' + ((Get-Content $wl -Tail 5) -join ' | ') }
+      @{ ok = $true; txt = ($o -join "`n") } }
     '^(usb_check)$'  { @{ ok = $true; txt = (PD-UsbCheck) } }   # 1.121 read-only: USB printer not showing (NUTANA1 HP 1020)
     '^(share_diag)$' { @{ ok = $true; txt = (PD-ShareDiag $(if ($a.hours) { [double]$a.hours } else { 3 })) } }   # 1.70 read-only; the code is PD-ShareDiag (checks.ps1, 1.71)
     '^(temp_check)$' {   # 1.56 read-only (user, 05-Nov-2026: "build CPU temperature, fan, 12 V so it tells why GUJJARHOME switches off"): why the built-in sensor reader gives nothing
