@@ -3,6 +3,8 @@
 Last updated: 03-Dec-2026. Old detail (history, done items, numbers): `HANDOFF-old.md` - grep it only when a task needs it.
 Keep THIS file short: replace old lines, do not append history (history goes in the changelogs / commit messages).
 
+**💰 My Money (06-Dec-2026, money.html v1.00): private shares + crypto app for the user and his wife only. Everything about it (data, job, open items) is in the PRIVATE repo davan-scraper `money/MONEY.md` - read that, never copy it here.**
+
 **01-Dec-2026: "Widget release FAILED" alerts every half hour = the 27-Nov hand release had committed git stash clash markers into release-state.json + davan-widget-version.json (invalid JSON). Fixed (kept the 10:17 values). After any hand release, check the jsons parse: `python3 -m json.tool <file>`.**
 
 ## 💸 GitHub Actions minutes ran out (26-Nov-2026) - IN PROGRESS
