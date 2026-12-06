@@ -69,7 +69,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
 <script>
-var MM_VER = '1.02', MM_DATE = '06 Dec 2026, 11:55 pm';
+var MM_VER = '1.03', MM_DATE = '07 Dec 2026, 12:40 am';
 var FB = { apiKey: 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w', authDomain: 'davan-student-portal.firebaseapp.com',
   databaseURL: 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app', projectId: 'davan-student-portal' };
 var S = { acct: (function () { try { return localStorage.getItem('mm_acct') || 'all'; } catch (e) { return 'all'; } })(), tab: 'home', key: null, L: null, H: null, sel: null, rng: 90, at: 0, checked: 0, err: '' };
@@ -221,6 +221,63 @@ function fundCalc(f) {
   return { k: k, p: p, pv: pv, navDate: lv.t ? iso(new Date(lv.t * 1000 + (330 + new Date().getTimezoneOffset()) * 60000)) : null, stale: lv.stale, val: val, inv: inv, pl: pl, plp: pl / inv * 100,
     day: pv ? (p - pv) * f.units : null, dayp: pv ? (p - pv) / pv * 100 : null, held: held, eq: eq, tax: tax, x: val / inv };
 }
+/* Fund buy history is not in the data (only units + invested from the CAS), so it is worked out:
+   SIP = equal monthly instalments from the start date, lump sum = the day the NAV was nearest the average cost.
+   Units are scaled so the total matches the statement. Marked "about" on screen. */
+var _fsim = {};
+function fundSim(f) {
+  var k = fundKey(f), a = series(k), id = k + f.folio + f.units + (a.length && a[a.length - 1][0]);
+  if (_fsim[id]) return _fsim[id];
+  var r = { lots: [], first: null, est: false };
+  if (!a.length) return r;
+  var end = f.asOf || todayIso(), avg = f.invested / f.units;
+  if (f.sip && f.firstDate) {
+    var d0 = D(f.firstDate), dates = [];
+    for (var m = 0; m < 400; m++) { var d = new Date(d0.getFullYear(), d0.getMonth() + m, Math.min(f.sip.day || d0.getDate(), 28)); if (iso(d) > end) break; dates.push(iso(d)); }
+    var amt = f.invested / dates.length, u = 0;
+    dates.forEach(function (d) { var n = closeOn(k, d) || a[0][1]; r.lots.push({ d: d, amt: amt, u: amt / n }); u += amt / n; });
+    r.lots.forEach(function (l) { l.u *= f.units / u; });
+    r.first = f.firstDate; r.est = true;
+  } else {
+    var best = null; a.forEach(function (p) { if (p[0] <= end && (best == null || Math.abs(p[1] - avg) < Math.abs(best[1] - avg))) best = p; });
+    var fd = f.firstDate || best[0];
+    r.lots.push({ d: fd, amt: f.invested, u: f.units }); r.first = fd; r.est = !f.firstDate;
+    r.early = !f.firstDate && days(a[0][0], fd) < 45; /* nearest NAV is at the start of the history: may be earlier */
+  }
+  return (_fsim[id] = r);
+}
+function fundHistory(f) {
+  var k = fundKey(f), sim = fundSim(f), v = [], inv = [];
+  series(k).forEach(function (p) { var u = 0, c = 0; sim.lots.forEach(function (l) { if (l.d <= p[0]) { u += l.u; c += l.amt; } }); if (u) { v.push([p[0], u * p[1]]); inv.push([p[0], c]); } });
+  return { v: v, i: inv };
+}
+function mergeHist(list) { /* list of {v, i}: add them day by day, carrying each one's last value forward */
+  var all = {}; list.forEach(function (h) { h.v.forEach(function (p) { all[p[0]] = 1; }); });
+  var ks = Object.keys(all).sort(), V = [], I = [];
+  var idx = list.map(function () { return 0; }), lv = list.map(function () { return 0; }), li = list.map(function () { return 0; });
+  ks.forEach(function (d) {
+    var sv = 0, si = 0;
+    list.forEach(function (h, j) { while (idx[j] < h.v.length && h.v[idx[j]][0] <= d) { lv[j] = h.v[idx[j]][1]; li[j] = h.i[idx[j]][1]; idx[j]++; } sv += lv[j]; si += li[j]; });
+    V.push([d, sv]); I.push([d, si]);
+  });
+  return { v: V, i: I };
+}
+function fundsHistory() { return mergeHist(myFunds().map(fundHistory)); }
+function growthLine(inv, val, first) { var n = days(first, todayIso()); return inr(inv, 0) + ' put in became <b>' + inr(val, 0) + '</b> in <b>' + n.toLocaleString('en-IN') + ' days</b> (' + esc(dur(n)) + ') · ' + (val / inv).toFixed(2) + '×'; }
+function savingsCard(t) {
+  var inv = t.sInv + t.cInv + t.fInv, val = t.sVal + t.cVal + t.fVal, pl = val - inv;
+  var firsts = myShares().map(function (s) { return shareCalc(s).first; }).concat(myFunds().map(function (f) { return fundSim(f).first; }), showCrypto() ? allBuys().map(function (b) { return b.date; }) : []).filter(Boolean).sort();
+  var h = '<div class="card" style="border:2px solid var(--ok)"><h2>💰 TOTAL SAVINGS NOW</h2><div class="big">' + inr(val, 0) + '</div><div class="' + cls(pl) + ' num">' + sgn(pl, 0) + ' (' + pct(pl / inv * 100) + ') on ' + inr(inv, 0) + ' put in</div>';
+  if (firsts.length) h += '<p class="hint" style="margin:4px 0 8px">' + growthLine(inv, val, firsts[0]) + ', since the first buy on ' + esc(fmtD(firsts[0])) + '.</p>';
+  [['📈 Shares', t.sInv, t.sVal, 'shares'], ['🏦 Mutual funds', t.fInv, t.fVal, 'funds'], ['₿ Crypto', t.cInv, t.cVal, 'crypto']].forEach(function (x) {
+    if (!x[1]) return;
+    h += '<div class="row" onclick="go(\'' + x[3] + '\')" style="cursor:pointer"><span>' + x[0] + '<br><span class="hint">' + inr(x[1], 0) + ' put in · ' + (x[2] / val * 100).toFixed(0) + '% of savings</span></span><span class="r">' + inr(x[2], 0) + '<br><span class="' + cls(x[2] - x[1]) + '" style="font-size:12px">' + sgn(x[2] - x[1], 0) + ' (' + pct((x[2] - x[1]) / x[1] * 100) + ')</span></span></div>';
+  });
+  h += '<div class="num ' + cls(t.sDay + t.fDay) + '" style="font-size:12.5px;margin-top:6px">Last day: ' + sgn(t.sDay + t.fDay, 0) + ' (shares ' + sgn(t.sDay, 0) + ', funds ' + sgn(t.fDay, 0) + ')</div></div>';
+  var hist = mergeHist([worthHistory(), fundsHistory()]);
+  if (hist.v.length > 2) h += '<div class="card"><h2>📊 TOTAL SAVINGS · PUT IN vs WORTH</h2>' + rngBtns('render()') + lineChart(cut(hist.v, S.rng), { line2: cut(hist.i, S.rng) }) + '<p class="hint">Shares + mutual funds together. Solid = worth that day, dashed = money put in. Fund buys before the statement are worked out from the SIP (about).</p></div>';
+  return h;
+}
 function cryptoSet() { return S.L.hold.settings.crypto; }
 function feeF() { var c = cryptoSet(); return c.feePct / 100 * (1 + c.gstPct / 100); }
 function taxF() { var c = cryptoSet(); return c.taxPct / 100 * (1 + c.cessPct / 100); }
@@ -332,8 +389,7 @@ function totals() {
 }
 function homeTab() {
   var t = totals(), inv = t.sInv + t.cInv + t.fInv, val = t.sVal + t.cVal + t.fVal, pl = val - inv;
-  var h = acctBar() + '<div class="card"><p class="sub">Everything together · ' + esc(fmtD(todayIso())) + '</p><div class="big">' + inr(val, 0) + '</div><div class="' + cls(pl) + ' num">' + sgn(pl, 0) + ' (' + pct(pl / inv * 100) + ') on ' + inr(inv, 0) + ' put in</div>' +
-    '<div class="num ' + cls(t.sDay) + '" style="font-size:12.5px;margin-top:2px">' + dayLabel() + ' (shares): ' + sgn(t.sDay, 0) + '</div></div>';
+  var h = acctBar() + savingsCard(t);
   h += '<div class="card"><h2>WHERE YOUR MONEY IS</h2>' + donut(myShares().map(function (s) { return { n: s.name, v: shareCalc(s).val || 0 }; }).concat(t.fVal ? [{ n: 'Mutual funds', v: t.fVal }] : [], t.cVal ? [{ n: 'Crypto', v: t.cVal }] : [])) + '</div>';
   var hist = worthHistory();
   if (hist.v.length > 2) h += '<div class="card"><h2>PUT IN vs WORTH · SHARES</h2>' + rngBtns('render()') + lineChart(cut(hist.v, S.rng), { line2: cut(hist.i, S.rng) }) + '<p class="hint">Solid = worth that day, dashed = money put in.</p></div>';
@@ -393,14 +449,17 @@ function fundsTab() {
   var h = acctBar();
   if (!fl.length) return h + '<div class="card"><p class="hint" style="margin:0">No mutual funds in this account yet. They come in from the CAS / fund house mails in Gmail.</p></div>';
   h += '<div class="card" style="border-color:var(--ok)"><div class="grid2"><div><span>Current value</span><b>' + inr(t.fVal, 2) + '</b></div><div><span>Invested</span><b>' + inr(t.fInv, 2) + '</b></div><div><span>Total P&amp;L</span><b class="' + cls(t.fVal - t.fInv) + '">' + sgn(t.fVal - t.fInv, 2) + '</b></div><div><span>Last NAV day</span><b class="' + cls(t.fDay) + '">' + sgn(t.fDay, 2) + '</b></div></div>' +
-    (function () { var sh = S.L.hold.settings.shares, fs = S.L.hold.settings.funds || { slabPct: 30 }, cess = 1 + sh.cessPct / 100, eg = 0, dg = 0; fl.forEach(function (f) { var c = fundCalc(f); if (c.eq) eg += c.pl || 0; else dg += Math.max(0, c.pl || 0); }); var tx = Math.max(0, eg - sh.ltcgExempt) * sh.ltcgPct / 100 * cess + dg * fs.slabPct / 100 * cess; return '<p class="hint" style="margin:8px 0 0">Redeem all funds in one year: tax about <b class="dn">' + inr(tx, 0) + '</b> (one ₹1.25 lakh long-term allowance for funds + shares together). Spread over years to use the allowance each year.</p>'; })() + '<p class="hint" style="margin:8px 0 0">' + inr(t.fInv, 0) + ' put in is now <b>' + (t.fVal / t.fInv).toFixed(2) + '×</b>. NAVs come once a day (night) from AMFI.</p></div>';
+    (function () { var sh = S.L.hold.settings.shares, fs = S.L.hold.settings.funds || { slabPct: 30 }, cess = 1 + sh.cessPct / 100, eg = 0, dg = 0; fl.forEach(function (f) { var c = fundCalc(f); if (c.eq) eg += c.pl || 0; else dg += Math.max(0, c.pl || 0); }); var tx = Math.max(0, eg - sh.ltcgExempt) * sh.ltcgPct / 100 * cess + dg * fs.slabPct / 100 * cess; return '<p class="hint" style="margin:8px 0 0">Redeem all funds in one year: tax about <b class="dn">' + inr(tx, 0) + '</b> (one ₹1.25 lakh long-term allowance for funds + shares together). Spread over years to use the allowance each year.</p>'; })() + '<p class="hint" style="margin:8px 0 0">' + (function () { var fs = fl.map(function (f) { return fundSim(f).first; }).filter(Boolean).sort(); return fs.length ? growthLine(t.fInv, t.fVal, fs[0]) + ', since ' + esc(fmtD(fs[0])) + ' (about)' : inr(t.fInv, 0) + ' put in is now <b>' + (t.fVal / t.fInv).toFixed(2) + '×</b>'; })() + '. NAVs come once a day (night) from AMFI.</p></div>';
+  var fh = fundsHistory();
+  if (fh.v.length > 2) h += '<div class="card"><h2>PUT IN vs WORTH · FUNDS</h2>' + rngBtns('render()') + lineChart(cut(fh.v, S.rng), { line2: cut(fh.i, S.rng) }) + '<p class="hint">Solid = worth that day, dashed = money put in (SIP months worked out from the statement, about).</p></div>';
+  h += donut(fl.map(function (f) { return { n: f.name, v: fundCalc(f).val || 0 }; })) ? '<div class="card"><h2>WHERE YOUR FUND MONEY IS</h2>' + donut(fl.map(function (f) { return { n: f.name, v: fundCalc(f).val || 0 }; })) + '</div>' : '';
   var sips = fl.filter(function (f) { return f.sip; });
   if (sips.length) h += '<div class="card"><h2>🔁 RUNNING SIPs</h2>' + sips.map(function (f) { return '<div class="row"><span>' + esc(f.name) + '<br><span class="hint">every month on the ' + f.sip.day + (f.sip.day === 1 ? 'st' : f.sip.day === 2 ? 'nd' : f.sip.day === 3 ? 'rd' : 'th') + (f.sip.note ? ' · ' + esc(f.sip.note) : '') + '</span></span><span class="r">' + inr(f.sip.amount, 0) + '</span></div>'; }).join('') + '<div class="row"><span><b>Every month</b></span><span class="r"><b>' + inr(sips.reduce(function (a, f) { return a + f.sip.amount; }, 0), 0) + '</b></span></div></div>';
   fl.map(function (f) { return [f, fundCalc(f)]; }).sort(function (a, b) { return (b[1].val || 0) - (a[1].val || 0); }).forEach(function (x) {
     var f = x[0], c = x[1];
     h += '<div class="card hold" onclick="openSym(\'' + c.k + '\')"><div style="display:flex;justify-content:space-between;gap:8px"><span class="nm">' + esc(f.name) + acctOf(f) + '</span><span class="num ' + cls(c.pl) + '">' + sgn(c.pl, 0) + ' (' + pct(c.plp, 1) + ')</span></div>' +
       '<div class="l" style="margin-top:4px"><span class="mut">' + f.units.toLocaleString('en-IN') + ' units · Invested ' + inr(c.inv, 0) + '</span><span class="num">NAV ' + inr(c.p, 2) + ' <span class="' + cls(c.dayp) + '">(' + pct(c.dayp, 2) + ')</span></span>' +
-      '<span class="mut">' + (c.held != null ? 'Since ' + esc(fmtD(f.firstDate)) + ' · ' + esc(dur(c.held)) : 'Folio ' + esc(f.folio)) + '</span><span class="num">' + inr(c.val, 0) + '</span></div>' +
+      '<span class="mut">' + (function () { var sm = fundSim(f); return sm.first ? days(sm.first, todayIso()).toLocaleString('en-IN') + ' days · ' + esc(dur(days(sm.first, todayIso()))) + (sm.early ? ' (2017 or earlier)' : sm.est ? ' (about)' : '') : 'Folio ' + esc(f.folio); })() + '</span><span class="num">' + inr(c.val, 0) + '</span></div>' +
       '<div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap"><span class="tag">' + esc(FTYPE[f.type] || f.type) + '</span>' + (f.sip ? '<span class="tag ok">SIP ' + inr(f.sip.amount, 0) + '</span>' : '') + '<span class="tag ' + (c.x >= 1 ? 'ok' : 'dn') + '">' + c.x.toFixed(2) + '×</span>' + (c.stale || !c.p ? '<span class="tag wn">old NAV</span>' : '') + '</div></div>';
   });
   h += '<p class="hint">Units and invested amount from the CDSL statement of ' + esc(fmtD(fl[0].asOf)) + '; new SIP units come in with the next monthly statement.</p>';
@@ -414,7 +473,11 @@ function fundDetail(k) {
     '<div class="grid2" style="margin-top:8px"><div><span>Units</span><b>' + f.units.toLocaleString('en-IN') + '</b></div><div><span>Worth now</span><b>' + inr(c.val, 2) + '</b></div><div><span>Invested</span><b>' + inr(c.inv, 2) + '</b></div><div><span>Profit / loss</span><b class="' + cls(c.pl) + '">' + sgn(c.pl, 2) + '</b></div>' +
     '<div><span>' + (f.firstDate ? 'Since ' + esc(fmtD(f.firstDate)) : 'Since') + '</span><b>' + (c.held != null ? c.held.toLocaleString('en-IN') + ' days' : '—') + '</b></div><div><span>Growth</span><b class="' + cls(c.plp) + '">' + c.x.toFixed(2) + '×</b></div></div>' +
     (f.sip ? '<p class="hint" style="margin:8px 0 0">🔁 SIP ' + inr(f.sip.amount, 0) + ' every month on the ' + f.sip.day + 'th' + (f.sip.note ? ' (' + esc(f.sip.note) + ')' : '') + '. With a SIP the money went in month by month, so "×" is on the total put in.</p>' : '') + '</div>';
-  h += '<div class="card"><h2>NAV LINE</h2>' + rngBtns('render()') + lineChart(cut(series(k), S.rng), {}) + '</div>';
+  var sm = fundSim(f);
+  if (sm.first) h += '<div class="card"><h2>📈 HOW IT GREW</h2><p style="margin:0">' + growthLine(c.inv, c.val, sm.first) + '.</p><p class="hint" style="margin:6px 0 0">' + (f.sip ? 'SIP since ' + esc(fmtD(sm.first)) + ': the first money has been in ' + days(sm.first, todayIso()).toLocaleString('en-IN') + ' days, the latest only weeks.' : (sm.est ? 'Buy date worked out from the average cost (NAV was ' + inr(c.inv / f.units, 2) + ' around ' + esc(fmtD(sm.first)) + '), so it is about' + (sm.early ? '; NAV history here starts in 2017, so it may be older' : '') + '.' : 'Bought on ' + esc(fmtD(sm.first)) + '.')) + ' An FD at 7% from the same dates would be about ' + inr(sm.lots.reduce(function (a, l) { return a + l.amt * Math.pow(1.07, days(l.d, todayIso()) / 365.25); }, 0), 0) + '.</p>';
+  var fh1 = fundHistory(f); if (fh1.v.length > 2) h += rngBtns('render()') + lineChart(cut(fh1.v, S.rng), { line2: cut(fh1.i, S.rng) }) + '<p class="hint">Solid = your worth, dashed = money put in.</p>';
+  h += '</div>';
+  h += '<div class="card"><h2>NAV LINE</h2>' + rngBtns('render()') + lineChart(cut(series(k), S.rng), { marks: sm.lots.length < 3 ? sm.lots.map(function (l) { return l.d; }) : [] }) + '</div>';
   if (series(k).length > 30) h += moveCheck(k, f.name);
   h += '<div class="card"><h2>IF YOU REDEEM ALL TODAY</h2><div class="row"><span>Value</span><span class="r">' + inr(c.val, 2) + '</span></div><div class="row"><span>Gain</span><span class="r ' + cls(c.pl) + '">' + sgn(c.pl, 2) + '</span></div>' +
     '<div class="row"><span>Tax (about)</span><span class="r dn">−' + inr(c.tax, 0) + '</span></div><div class="row"><span><b>Real profit</b></span><span class="r ' + cls(c.pl - c.tax) + '"><b>' + sgn(c.pl - c.tax, 0) + '</b></span></div>' +
