@@ -64,14 +64,14 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 </style>
 </head>
 <body>
-<header id="hdr" hidden><div class="top"><h1>💰 My Money</h1><button class="btn" id="rbtn" onclick="refresh(true)">🔄</button></div><p class="sub" id="status">…</p></header>
+<header id="hdr" hidden><div class="top"><h1>💰 My Money</h1><button class="btn" id="sbtn" onclick="go('set')" title="Settings" style="margin-right:6px">⚙️</button><button class="btn" id="rbtn" onclick="refresh(true)">🔄</button></div><p class="sub" id="status">…</p></header>
 <div class="wrap" id="app"><div class="card" style="margin-top:14px">Loading…</div></div>
 <nav id="nav" hidden></nav>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
 <script>
-var MM_VER = '1.17', MM_DATE = '07 Dec 2026, 12:20 AM';
+var MM_VER = '1.18', MM_DATE = '07 Dec 2026, 12:55 AM';
 var FB = { apiKey: 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w', authDomain: 'davan-student-portal.firebaseapp.com',
   databaseURL: 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app', projectId: 'davan-student-portal' };
 var S = { acct: (function () { try { return localStorage.getItem('mm_acct') || 'all'; } catch (e) { return 'all'; } })(), tab: 'home', key: null, L: null, H: null, sel: null, rng: 90, at: 0, checked: 0, err: '' };
@@ -640,8 +640,8 @@ function render() {
   if (!S.L) return; CH.length = 0;
   if (needPin()) { if (!S.pinShown) pinScreen(); return; }
   $('hdr').hidden = false; $('nav').hidden = false; status();
-  $('nav').innerHTML = [['home', '🏠', 'Overview'], ['shares', '📈', 'Shares'], ['funds', '🏦', 'Funds'], ['others', '🪙', 'Others'], ['crypto', '₿', 'Crypto'], ['set', '⚙️', 'Settings']].map(function (t) { return '<button aria-pressed="' + (S.tab === t[0]) + '" onclick="go(\'' + t[0] + '\')"><b>' + t[1] + '</b>' + t[2] + '</button>'; }).join('');
-  var h = S.sel ? detail(S.sel) : S.tab === 'shares' ? sharesTab() : S.tab === 'crypto' ? cryptoTab() : S.tab === 'funds' ? fundsTab() : S.tab === 'others' ? othersTab() : S.tab === 'set' ? setTab() : homeTab();
+  $('nav').innerHTML = [['home', '🏠', 'Overview'], ['shares', '📈', 'Shares'], ['funds', '🏦', 'Funds'], ['others', '🪙', 'Others'], ['crypto', '₿', 'Crypto'], ['prac', '🧪', 'Practice']].map(function (t) { return '<button aria-pressed="' + (S.tab === t[0]) + '" onclick="go(\'' + t[0] + '\')"><b>' + t[1] + '</b>' + t[2] + '</button>'; }).join('');
+  var h = S.sel ? detail(S.sel) : S.tab === 'shares' ? sharesTab() : S.tab === 'crypto' ? cryptoTab() : S.tab === 'funds' ? fundsTab() : S.tab === 'others' ? othersTab() : S.tab === 'set' ? '<button class="btn" onclick="go(\'home\')">‹ Back</button>' + setTab() : S.tab === 'prac' ? practiceTab() : homeTab();
   h = updBanner() + h;
   $('app').innerHTML = h + '<p class="foot">💰 My Money ' + verLine() + '<br>Only you two can open this · not financial advice</p>';
 }
@@ -689,35 +689,77 @@ function shCh(v, side) {
   return { brok: brok, exch: exch + sebi, gst: gst, stt: stt, stamp: stamp, dp: dp, total: brok + exch + sebi + gst + stt + stamp + dp };
 }
 /* sell price per share that brings back exactly `get` rupees after the selling charges */
-function shSellFor(get, qty) {
-  if (!qty) return null; var lo = get / qty, hi = lo * 1.5 + 100;
-  for (var i = 0; i < 60; i++) { var m = (lo + hi) / 2, v = m * qty; if (v - shCh(v, 'sell').total < get) lo = m; else hi = m; }
+/* intraday (IIFL Premium plan page: 0.05% brokerage; STT 0.025% on the sell only, stamp 0.003% on the buy, no DP) */
+function shChI(v, side) {
+  var st = S.L.hold.settings.shares, flat = +st.brokerageFlat || 0;
+  var brok = flat > 0 ? Math.min(flat, v * 0.025) : v * (st.intradayPct != null ? st.intradayPct : 0.05) / 100, exch = v * (st.exchPct + st.sebiPct) / 100, gst = (brok + exch) * st.gstPct / 100;
+  var stt = side === 'sell' ? v * (st.intraSttPct != null ? st.intraSttPct : 0.025) / 100 : 0, stamp = side === 'buy' ? v * (st.intraStampPct != null ? st.intraStampPct : 0.003) / 100 : 0;
+  return { brok: brok, exch: exch, gst: gst, stt: stt, stamp: stamp, dp: 0, total: brok + exch + gst + stt + stamp };
+}
+function chFn(mode) { return mode === 'intra' ? shChI : shCh; }
+function shSellFor(get, qty, mode) {
+  if (!qty) return null; var f = chFn(mode), lo = get / qty, hi = lo * 1.5 + 100;
+  for (var i = 0; i < 60; i++) { var m = (lo + hi) / 2, v = m * qty; if (v - f(v, 'sell').total < get) lo = m; else hi = m; }
   return hi;
 }
-function shBreakeven(inv, qty) { return shSellFor(inv, qty); }
+function shBreakeven(inv, qty, mode) { return shSellFor(inv, qty, mode); }
+function slabF() { var st = S.L.hold.settings.shares; return (st.slabPct != null ? st.slabPct : 30) / 100 * (1 + st.cessPct / 100); }
+/* 📅 when was it last at this price (daily closes since `since`) */
+function lastAt(key, target, since) {
+  var a = series(key).filter(function (p) { return !since || p[0] >= since; }); if (!a.length || !target) return '';
+  var hit = a.filter(function (p) { return p[1] >= target; }), hi = a.reduce(function (x, p) { return p[1] > x[1] ? p : x; });
+  if (!hit.length) return '<div class="when" style="background:var(--surface2);border-radius:8px;padding:7px 10px;margin:6px 0;font-size:13px">🆕 Never this high' + (since ? ' since you bought' : '') + ' - highest ' + inr(hi[1], 2) + ' on ' + esc(fmtD(hi[0])) + '</div>';
+  var l = hit[hit.length - 1], ago = days(l[0], todayIso());
+  return '<div class="when" style="background:var(--surface2);border-radius:8px;padding:7px 10px;margin:6px 0;font-size:13px">📅 Last at this price: <b>' + esc(fmtD(l[0])) + '</b> · <span class="mut">' + (ago === 0 ? 'today' : ago === 1 ? 'yesterday' : ago.toLocaleString('en-IN') + ' days ago') + '</span><br><span class="hint">At this price or more on ' + hit.length.toLocaleString('en-IN') + ' of the ' + a.length.toLocaleString('en-IN') + ' market days' + (since ? ' since you bought (' + esc(fmtD(since)) + ')' : '') + '. Highest: ' + inr(hi[1], 2) + ' on ' + esc(fmtD(hi[0])) + '.</span></div>';
+}
+var SUMN = 0;
+/* 💵 the full sum behind a sell price, opened with a button */
+function sumBox(qty, px, mode, paid, taxF0, taxLab, unit) {
+  var v = qty * px, c = chFn(mode)(v, 'sell'), bank = v - c.total, g = bank - paid, tax = Math.max(0, g) * taxF0, id = 'sum' + (++SUMN), st = S.L.hold.settings.shares;
+  var r = function (a, b, cl) { return '<div class="row' + (cl || '') + '" style="padding:4px 0;font-size:13px' + (cl ? ';padding-left:10px;color:var(--muted)' : '') + '"><span>' + a + '</span><span class="r">' + b + '</span></div>'; };
+  return '<button class="btn" style="width:100%;margin-top:4px" onclick="var d=$(\'' + id + '\'),o=d.hidden;d.hidden=!o;this.textContent=\'💵 \'+(o?\'Hide\':\'Show\')+\' the total sum \'+(o?\'▲\':\'▼\')">💵 Show the total sum ▼</button><div id="' + id + '" hidden style="margin-top:4px">' +
+    r(qty + ' ' + (unit || 'shares') + ' × ' + inr(px, 2), inr(v, 2)) + r('− Brokerage ' + (mode === 'intra' ? (st.intradayPct != null ? st.intradayPct : 0.05) + '%' : (+st.brokerageFlat > 0 ? '₹' + st.brokerageFlat : st.brokeragePct + '%')), inr(c.brok, 2), ' sub') + r('− Exchange + SEBI', inr(c.exch, 2), ' sub') + r('− GST 18%', inr(c.gst, 2), ' sub') +
+    (c.stt ? r('− STT ' + (mode === 'intra' ? (st.intraSttPct != null ? st.intraSttPct : 0.025) : st.sttPct) + '%', inr(c.stt, 2), ' sub') : '') + (c.dp ? r('− DP charge', inr(c.dp, 2), ' sub') : '') +
+    r('Selling charges', '<span class="dn">−' + inr(c.total, 2) + '</span>') + r('<b>Money in hand</b>', '<b>' + inr(bank, 2) + '</b>') + r('You paid', inr(paid, 2)) +
+    (g > 0.5 ? r('Profit before tax', '<span class="up">' + sgn(g, 2) + '</span>') + r('− ' + taxLab, inr(tax, 2), ' sub') + r('<b>Profit in your pocket</b>', '<b class="up">' + sgn(g - tax, 2) + '</b>') : r('<b>Profit · tax</b>', '<b>' + (Math.abs(g) < 1 ? '₹0 · ₹0' : sgn(g, 2) + ' · ₹0') + '</b>')) + '</div>';
+}
+/* ⚖️ + 🎯 cards for a holding (real or practice share) */
+function sellCards(o) {
+  var st = S.L.hold.settings.shares, intra = o.mode === 'intra', lt = !intra && o.lt, tF = intra ? slabF() : (lt ? st.ltcgPct : st.stcgPct) / 100 * (1 + st.cessPct / 100);
+  var tLab = intra ? 'Tax ' + (st.slabPct != null ? st.slabPct : 30) + '% + cess (intraday = business income)' : lt ? 'Tax 12.5% + 4% cess (long-term)' : 'Tax 20% + 4% cess (short-term)';
+  var be = shSellFor(o.paid, o.qty, o.mode), want = o.paid * 0.1, tg = shSellFor(o.paid + want / (1 - tF), o.qty, o.mode), now = o.p;
+  var need = function (x) { return now ? (now >= x ? '<span class="up">now ' + ((now / x - 1) * 100).toFixed(1) + '% above ✅</span>' : '<span class="dn">needs ' + ((x / now - 1) * 100).toFixed(1) + '% more</span>') : ''; };
+  return '<div class="card" style="border:2px solid var(--accent);margin-top:8px"><h2>⚖️ SELL PRICE · NO PROFIT, NO LOSS</h2><div class="row"><span>Sell at least at<br><span class="hint">gets back the ' + inr(o.paid, 2) + ' you paid, after ' + (intra ? 'intraday charges (no DP)' : 'brokerage + GST, STT and ₹' + st.dpPerSell + ' DP') + '</span></span><span class="r"><b style="font-size:17px">' + inr(be, 2) + '</b><br>' + need(be) + '</span></div>' +
+    (o.key ? lastAt(o.key, be, o.since) : '') + sumBox(o.qty, be, o.mode, o.paid, tF, tLab) + '</div>' +
+    '<div class="card" style="border:2px solid var(--ok);margin-top:8px"><h2>🎯 FOR 10% PROFIT IN HAND</h2><div class="row"><span>Sell at<br><span class="hint">' + inr(want, 0) + ' profit in your pocket, after charges and ' + (intra ? 'slab' : lt ? 'long-term' : 'short-term') + ' tax</span></span><span class="r"><b style="font-size:17px">' + inr(tg, 2) + '</b><br>' + need(tg) + '</span></div>' +
+    (o.key ? lastAt(o.key, tg, o.since) : '') + sumBox(o.qty, tg, o.mode, o.paid, tF, tLab) + '</div>';
+}
 /* sell price for a profit of `want` rupees AFTER tax (short-term 20% or long-term 12.5%, + cess) */
 function shTarget(inv, qty, want, longTerm) { var st = S.L.hold.settings.shares, t = (longTerm ? st.ltcgPct : st.stcgPct) / 100 * (1 + st.cessPct / 100); return shSellFor(inv + want / (1 - t), qty); }
-function chRows(c) {
-  return '<div class="row"><span>Brokerage' + (+S.L.hold.settings.shares.brokerageFlat > 0 ? ' (flat)' : ' (' + S.L.hold.settings.shares.brokeragePct + '%)') + '</span><span class="r">' + inr(c.brok, 2) + '</span></div><div class="row"><span>Exchange + SEBI</span><span class="r">' + inr(c.exch, 2) + '</span></div><div class="row"><span>GST 18%</span><span class="r">' + inr(c.gst, 2) + '</span></div><div class="row"><span>STT 0.1%</span><span class="r">' + inr(c.stt, 2) + '</span></div>' +
+function chRows(c, md) {
+  var st = S.L.hold.settings.shares;
+  return '<div class="row"><span>Brokerage' + (+st.brokerageFlat > 0 ? ' (flat)' : ' (' + (md === 'intra' ? (st.intradayPct != null ? st.intradayPct : 0.05) : st.brokeragePct) + '%)') + '</span><span class="r">' + inr(c.brok, 2) + '</span></div><div class="row"><span>Exchange + SEBI</span><span class="r">' + inr(c.exch, 2) + '</span></div><div class="row"><span>GST 18%</span><span class="r">' + inr(c.gst, 2) + '</span></div>' + (c.stt ? '<div class="row"><span>STT ' + (md === 'intra' ? (st.intraSttPct != null ? st.intraSttPct : 0.025) + '% (on the sell)' : st.sttPct + '%') + '</span><span class="r">' + inr(c.stt, 2) + '</span></div>' : (md === 'intra' ? '<div class="row"><span>STT</span><span class="r mut">only on the sell</span></div>' : '')) +
     (c.stamp ? '<div class="row"><span>Stamp duty</span><span class="r">' + inr(c.stamp, 2) + '</span></div>' : '') + (c.dp ? '<div class="row"><span>DP charge (per sell)</span><span class="r">' + inr(c.dp, 2) + '</span></div>' : '') +
     '<div class="row"><span><b>All charges</b></span><span class="r"><b>' + inr(c.total, 2) + '</b></span></div>';
 }
 /* ---------- 🧮 share calculator + 🧪 practice shares (user, 07-Dec-2026) ---------- */
 function shSyms() { var a = S.L.hold.shares.map(function (x) { return x.sym; }).concat(S.L.hold.watch || []); spr().forEach(function (b) { a.push(b.sym); }); return a.filter(function (x, i) { return x && a.indexOf(x) === i; }); }
 function calcCard() {
-  var k = S.calc || (S.calc = { sym: '', qty: 10, price: '', want: 10 }), sym = (k.sym || '').toUpperCase(), known = sym ? price(sym) : null, p = +k.price || known || 0;
-  var h = '<div class="card" id="calc"><h2>🧮 SHARE CALCULATOR · BEFORE YOU BUY</h2><label>Share (NSE symbol, e.g. TCS)</label><input list="shl" value="' + esc(sym) + '" placeholder="TCS" autocapitalize="characters" onchange="S.calc.sym=this.value.trim().toUpperCase();S.calc.price=\'\';render()"><datalist id="shl">' + shSyms().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
+  var k = S.calc || (S.calc = { sym: '', qty: 10, price: '', want: 10, mode: 'del' }), sym = (k.sym || '').toUpperCase(), known = sym ? price(sym) : null, p = +k.price || known || 0;
+  var md = k.mode || 'del', CH = chFn(md);
+  var h = '<div class="card" id="calc"><h2>🧮 SHARE CALCULATOR · BEFORE YOU BUY</h2><div class="sw" style="margin-bottom:6px">' + [['del', '📦 Delivery (long term)'], ['intra', '⚡ Intraday (same day)']].map(function (m) { return '<button aria-pressed="' + (md === m[0]) + '" onclick="S.calc.mode=\'' + m[0] + '\';render()">' + m[1] + '</button>'; }).join('') + '</div><label>Share (NSE symbol, e.g. TCS)</label><input list="shl" value="' + esc(sym) + '" placeholder="TCS" autocapitalize="characters" onchange="S.calc.sym=this.value.trim().toUpperCase();S.calc.price=\'\';render()"><datalist id="shl">' + shSyms().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
     '<div style="display:flex;gap:8px"><div style="flex:1"><label>How many</label><input type="number" inputmode="numeric" value="' + k.qty + '" onchange="S.calc.qty=Math.max(1,Math.round(+this.value)||1);render()"></div><div style="flex:1"><label>Price ₹ per share</label><input type="number" inputmode="decimal" step="any" value="' + (k.price || (known ? known : '')) + '" placeholder="' + (known ? '' : 'type it') + '" onchange="S.calc.price=this.value;render()"></div></div>';
   if (sym && !known) h += '<p class="hint" style="margin:4px 0">' + ((S.L.hold.watch || []).indexOf(sym) >= 0 || S.watchSent === sym ? '📡 ' + esc(sym) + '\'s price comes with the next price update (within an hour on market days). Type it meanwhile.' : 'No price for ' + esc(sym) + ' yet. <button class="btn" style="padding:2px 8px" onclick="shWatch(\'' + esc(sym) + '\')">📡 Get its price</button> or type it.') + '</p>';
-  else if (known && !k.price) h += '<p class="hint" style="margin:4px 0">Price from ' + esc(tm(((S.L.live[sym] || {}).t || 0) * 1000)) + ' - change it to the price you will really pay.</p>';
+  else if (known && !k.price) h += '<p class="hint" style="margin:4px 0">Price ' + ((S.L.live[sym] || {}).t ? 'from ' + esc(tm(S.L.live[sym].t * 1000)) : 'from the last update') + ' - change it to the price you will really pay.</p>';
   if (!sym || !p) return h + '<p class="hint">Type a share, how many and the price.</p></div>';
-  var q = k.qty, v = q * p, b = shCh(v, 'buy'), pay = v + b.total, be = shBreakeven(pay, q), wantR = pay * k.want / 100, tg = shTarget(pay, q, wantR, false), tgL = shTarget(pay, q, wantR, true);
-  h += '<div class="row"><span>' + q + ' × ' + inr(p, 2) + '</span><span class="r">' + inr(v, 2) + '</span></div>' + chRows(b) +
+  var q = k.qty, v = q * p, b = CH(v, 'buy'), pay = v + b.total, be = shBreakeven(pay, q, md), wantR = pay * k.want / 100, tg = md === 'intra' ? shSellFor(pay + wantR / (1 - slabF()), q, 'intra') : shTarget(pay, q, wantR, false), tgL = shTarget(pay, q, wantR, true);
+  h += '<div class="row"><span>' + q + ' × ' + inr(p, 2) + '</span><span class="r">' + inr(v, 2) + '</span></div>' + chRows(b, md) +
     '<div class="row" style="font-size:15px"><span><b>You pay</b></span><span class="r"><b>' + inr(pay, 2) + '</b></span></div><div class="row"><span><b>Real cost per share</b></span><span class="r"><b>' + inr(pay / q, 2) + '</b></span></div>' +
-    '<div class="card" style="margin:8px 0 0;border:2px solid var(--accent)"><div class="row"><span>⚖️ <b>No profit, no loss</b><br><span class="hint">sell at this price or more (after selling charges + ₹' + S.L.hold.settings.shares.dpPerSell + ' DP)</span></span><span class="r"><b>' + inr(be, 2) + '</b><br><span class="hint">+' + ((be / p - 1) * 100).toFixed(2) + '% from ' + inr(p, 2) + '</span></span></div>' +
+    '<div class="card" style="margin:8px 0 0;border:2px solid var(--accent)"><div class="row"><span>⚖️ <b>No profit, no loss</b><br><span class="hint">sell at this price or more (after selling charges' + (md === 'intra' ? ', same day' : ' + ₹' + S.L.hold.settings.shares.dpPerSell + ' DP') + ')</span></span><span class="r"><b>' + inr(be, 2) + '</b><br><span class="hint">+' + ((be / p - 1) * 100).toFixed(2) + '% from ' + inr(p, 2) + '</span></span></div>' +
     '<label>Profit I want (% of what I pay, after tax)</label><input type="number" inputmode="decimal" value="' + k.want + '" onchange="S.calc.want=+this.value||0;render()">' +
-    '<div class="row"><span>🎯 ' + inr(wantR, 0) + ' profit in hand<br><span class="hint">sold within 1 year (20% tax)</span></span><span class="r"><b>' + inr(tg, 2) + '</b></span></div><div class="row"><span>🎯 same, after 1 year<br><span class="hint">12.5% tax (0 if under the ₹1.25 lakh free limit)</span></span><span class="r"><b>' + inr(tgL, 2) + '</b></span></div></div>' +
-    '<button class="btn" style="width:100%;margin-top:10px" onclick="sprBuy(this)">🧪 Practice buy ' + q + ' ' + esc(sym) + ' for ' + inr(pay, 0) + '</button></div>';
+    (md === 'intra' ? '<div class="row"><span>🎯 ' + inr(wantR, 0) + ' profit in hand<br><span class="hint">same day, tax at your slab ' + (S.L.hold.settings.shares.slabPct || 30) + '% + cess</span></span><span class="r"><b>' + inr(tg, 2) + '</b></span></div><p class="hint" style="margin:4px 0 0">⚡ Not sold by 3:15 PM = auto-sold at the 3:15 PM price + ₹' + (S.L.hold.settings.shares.sqOffFee || 100) + ' + GST square-off fee (IIFL).</p></div>' :
+    '<div class="row"><span>🎯 ' + inr(wantR, 0) + ' profit in hand<br><span class="hint">sold within 1 year (20% tax)</span></span><span class="r"><b>' + inr(tg, 2) + '</b></span></div><div class="row"><span>🎯 same, after 1 year<br><span class="hint">12.5% tax (0 if under the ₹1.25 lakh free limit)</span></span><span class="r"><b>' + inr(tgL, 2) + '</b></span></div></div>') +
+    '<button class="btn" style="width:100%;margin-top:10px" onclick="sprBuy(this)">🧪 Practice buy ' + q + ' ' + esc(sym) + (md === 'intra' ? ' ⚡ intraday' : '') + ' for ' + inr(pay, 0) + '</button></div>';
   return h;
 }
 async function shWatch(sym) { try { await send({ t: 'watch', sym: sym }); S.watchSent = sym; toast('📡 Asked - the price comes with the next update'); render(); } catch (e) { toast('⚠️ ' + (e.message || e), 4000); } }
@@ -738,20 +780,27 @@ function spr() {
 }
 function sprStart() { return (S.L.hold.sprac || {}).start || 100000; }
 function sprCash() { return spr().reduce(function (c, b) { return c - b.amount + (b.sold ? b.sold.got : 0); }, sprStart()); }
-function sprCalc(b) { var p = price(b.sym) || b.price, v = b.qty * p, ch = shCh(v, 'sell').total, bank = v - ch, gain = bank - b.amount, st = S.L.hold.settings.shares, tax = Math.max(0, gain) * st.stcgPct / 100 * (1 + st.cessPct / 100); return { p: p, val: v, bank: bank, keep: bank - tax, pl: bank - tax - b.amount, be: shBreakeven(b.amount, b.qty), live: !!price(b.sym) }; }
+function sprTaxF(b) { var st = S.L.hold.settings.shares; return b.mode === 'intra' ? slabF() : (days(b.date, (b.sold && b.sold.date) || todayIso()) > 365 ? st.ltcgPct : st.stcgPct) / 100 * (1 + st.cessPct / 100); }
+function sprCalc(b) { var p = price(b.sym) || b.price, v = b.qty * p, ch = chFn(b.mode)(v, 'sell').total, bank = b.sold ? b.sold.got : v - ch, gain = bank - b.amount, tax = Math.max(0, gain) * sprTaxF(b); return { p: p, val: v, bank: bank, tax: tax, keep: bank - tax, pl: bank - tax - b.amount, be: shBreakeven(b.amount, b.qty, b.mode), live: !!price(b.sym) }; }
+function istNow() { return new Date(Date.now() + (330 + new Date().getTimezoneOffset()) * 60000); }
+function intraReminders() {
+  try { if (!(window.GROCAPP && GROCAPP.setReminders)) return; var t = todayIso(), at = new Date(t + 'T15:45:00+05:30').getTime();
+    GROCAPP.setReminders(JSON.stringify(spr().filter(function (b) { return b.mode === 'intra' && !b.sold && b.date === t; }).map(function (b) { return { id: 'intra-' + b.id, at: at, title: '⚡ Practice intraday: ' + b.sym + ' × ' + b.qty, text: 'Auto-sold at 3:15 PM - tap to see your profit or loss' }; }))); } catch (e) {}
+}
 async function sprBuy(btn) {
-  var k = S.calc, sym = (k.sym || '').toUpperCase(), p = +k.price || price(sym), q = k.qty; if (!sym || !p) return;
-  var v = q * p, ch = shCh(v, 'buy').total, pay = v + ch;
+  var k = S.calc, sym = (k.sym || '').toUpperCase(), p = +k.price || price(sym), q = k.qty, md = k.mode || 'del'; if (!sym || !p) return;
+  if (md === 'intra') { var n = istNow(), mins = n.getHours() * 60 + n.getMinutes(); if (n.getDay() === 0 || n.getDay() === 6 || mins < 9 * 60 + 15 || mins >= 15 * 60 + 15) { toast('⚡ Intraday works only 9:15 AM - 3:15 PM on market days'); return; } }
+  var v = q * p, ch = chFn(md)(v, 'buy').total, pay = v + ch;
   if (pay > sprCash() + 0.5) { toast('🧪 Not enough pretend money: ' + inr(sprCash(), 0) + ' left'); return; }
-  if (!confirm('🧪 Practice buy (no real money): ' + q + ' ' + sym + ' @ ' + inr(p, 2) + ' = ' + inr(pay, 2) + ' with charges?')) return;
-  var m = { t: 'sbuy', id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: todayIso(), sym: sym, name: sym, qty: q, price: p, charges: Math.round(ch * 100) / 100, amount: Math.round(pay * 100) / 100, by: localStorage.getItem('mm_who') || '' };
+  if (!confirm('🧪 Practice ' + (md === 'intra' ? '⚡ INTRADAY' : '📦 delivery') + ' buy (no real money): ' + q + ' ' + sym + ' @ ' + inr(p, 2) + ' = ' + inr(pay, 2) + ' with charges?' + (md === 'intra' ? ' Not sold by 3:15 PM = sold by itself.' : ''))) return;
+  var m = { t: 'sbuy', id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: todayIso(), sym: sym, name: sym, qty: q, price: p, charges: Math.round(ch * 100) / 100, amount: Math.round(pay * 100) / 100, by: localStorage.getItem('mm_who') || '', mode: md };
   btn.disabled = true;
-  try { await send(m); sprPend(m); if (!price(sym)) send({ t: 'watch', sym: sym }).catch(function () {}); toast('🧪 Practice buy done'); render(); } catch (e) { toast('⚠️ ' + (e.message || e), 4000); btn.disabled = false; }
+  try { await send(m); sprPend(m); if (!price(sym)) send({ t: 'watch', sym: sym }).catch(function () {}); intraReminders(); toast('🧪 Practice buy done - see the 🧪 Practice tab'); render(); } catch (e) { toast('⚠️ ' + (e.message || e), 4000); btn.disabled = false; }
 }
 async function sprSell(id) {
   var b = spr().filter(function (x) { return x.id === id; })[0]; if (!b) return; var c = sprCalc(b);
   var pp = prompt('🧪 Sell ' + b.qty + ' ' + b.sym + ' (practice) at ₹ per share:', c.p ? c.p.toFixed(2) : ''); if (!pp) return; pp = +pp; if (!pp) return;
-  var v = b.qty * pp, got = v - shCh(v, 'sell').total, m = { t: 'ssell', id: id, date: todayIso(), price: pp, got: Math.round(got * 100) / 100 };
+  var v = b.qty * pp, got = v - chFn(b.mode)(v, 'sell').total, m = { t: 'ssell', id: id, date: todayIso(), price: pp, got: Math.round(got * 100) / 100 };
   try { await send(m); sprPend(m); toast('🧪 Sold (practice): ' + inr(got, 0) + ' back'); render(); } catch (e) { toast('⚠️ ' + (e.message || e), 4000); }
 }
 async function sprReal(id) {
@@ -761,14 +810,114 @@ async function sprReal(id) {
 function sprCard() {
   var a = spr(), cash = sprCash(), worth = 0; a.filter(function (b) { return !b.sold; }).forEach(function (b) { worth += sprCalc(b).bank; });
   var pl = cash + worth - sprStart();
-  var h = '<div class="card" style="border:1px dashed var(--muted)"><h2>🧪 PRACTICE SHARES · PRETEND MONEY</h2><div class="grid2"><div><span>Started with</span><b>' + inr(sprStart(), 0) + '</b></div><div><span>Cash left</span><b>' + inr(cash, 0) + '</b></div><div><span>Shares worth (if sold)</span><b>' + inr(worth, 0) + '</b></div><div><span>Profit / loss</span><b class="' + cls(pl) + '">' + sgn(pl, 0) + ' (' + pct(pl / sprStart() * 100) + ')</b></div></div>';
-  if (a.length) h += a.slice().reverse().map(function (b) {
-    var c = sprCalc(b), d = b.sold;
-    return '<div class="row"><span>🧪 ' + esc(fmtD(b.date)) + ' · <b>' + esc(b.sym) + '</b> × ' + b.qty + (b.pend ? ' <span class="tag wn">sending</span>' : '') + (b.real ? ' <span class="tag ok">bought for real</span>' : '') + '<br><span class="hint">@ ' + inr(b.price, 2) + ' · paid ' + inr(b.amount, 0) + ' (charges ' + inr(b.charges, 0) + ')' + (d ? ' · sold ' + esc(fmtD(d.date)) + ' @ ' + inr(d.price, 2) : ' · now ' + (c.live ? inr(c.p, 2) : 'price coming') + ' · no-loss ' + inr(c.be, 2)) + '</span></span><span class="r">' +
-      (d ? '<span class="' + cls(d.got - b.amount) + '">' + sgn(d.got - b.amount, 0) + '</span>' : '<span class="' + cls(c.pl) + '">' + sgn(c.pl, 0) + '</span><br><button class="btn" style="padding:2px 6px;font-size:11px" onclick="sprSell(\'' + b.id + '\')">Sell 🧪</button>' + (b.real ? '' : ' <button class="btn y" style="padding:2px 6px;font-size:11px" onclick="sprReal(\'' + b.id + '\')">✅ Make real</button>')) + '</span></div>';
-  }).join('');
-  else h += '<p class="hint">No practice shares yet - use 🧪 Practice buy in the calculator. Not real money, never added to your savings.</p>';
-  return h + '<p class="hint" style="margin:6px 0 0">Same IIFL charges as real. P/L = after selling charges and short-term tax (20%).</p></div>';
+  var h = '<div class="card" style="border:1px dashed var(--muted)"><h2>🧪 PRACTICE SHARES · ₹1,00,000 WALLET</h2><div class="grid2"><div><span>Started with</span><b>' + inr(sprStart(), 0) + '</b></div><div><span>Cash left</span><b>' + inr(cash, 0) + '</b></div><div><span>Shares worth (if sold)</span><b>' + inr(worth, 0) + '</b></div><div><span>Profit / loss</span><b class="' + cls(pl) + '">' + sgn(pl, 0) + ' (' + pct(pl / sprStart() * 100) + ')</b></div></div></div>';
+  var intra = a.filter(function (b) { return b.mode === 'intra' && b.sold; });
+  if (intra.length) {
+    var mon = todayIso().slice(0, 7), mt = 0;
+    h += '<div class="card"><h2>⚡ INTRADAY RESULTS</h2>' + intra.slice().reverse().map(function (b) { var c = sprCalc(b), d = b.sold; if (b.date.slice(0, 7) === mon) mt += c.pl;
+      return '<div class="row"><span>' + esc(fmtD(b.date)) + ' · <b>' + esc(b.sym) + '</b> × ' + b.qty + '<br><span class="hint">buy ' + inr(b.price, 2) + ' → ' + (d.auto ? 'auto-sold ' + esc(d.auto) + ' ' : 'sold ') + inr(d.price, 2) + ' · charges ' + inr(b.charges + (b.qty * d.price - d.got), 0) + (d.fee ? ' (incl. ₹' + d.fee + ' square-off)' : '') + ' · tax ' + inr(c.tax, 0) + '</span></span><span class="r ' + cls(c.pl) + '">' + sgn(c.pl, 0) + '</span></div>'; }).join('') +
+      '<div class="row"><span><b>This month</b></span><span class="r ' + cls(mt) + '"><b>' + sgn(mt, 0) + '</b></span></div><p class="hint" style="margin:4px 0 0">Profit in hand after charges and slab tax. Intraday losses only set off against intraday profits.</p></div>';
+  }
+  var open = a.filter(function (b) { return !(b.mode === 'intra' && b.sold); });
+  if (!open.length && !intra.length) return h + '<p class="hint">No practice shares yet - use the 🧮 calculator above.</p>';
+  open.slice().reverse().forEach(function (b) {
+    var c = sprCalc(b), d = b.sold, ex = S.spOpen === b.id;
+    h += '<div class="card"><div class="row" style="border:0"><span>🧪 ' + (b.mode === 'intra' ? '⚡ ' : '📦 ') + esc(fmtD(b.date)) + ' · <b>' + esc(b.sym) + '</b> × ' + b.qty + (b.pend ? ' <span class="tag wn">sending</span>' : '') + (b.real ? ' <span class="tag ok">bought for real</span>' : '') +
+      '<br><span class="hint">@ ' + inr(b.price, 2) + ' · paid ' + inr(b.amount, 0) + ' (charges ' + inr(b.charges, 0) + ')' + (d ? ' · sold ' + esc(fmtD(d.date)) + ' @ ' + inr(d.price, 2) : ' · now ' + (c.live ? inr(c.p, 2) : 'price coming') + (b.mode === 'intra' ? ' · auto-sells 3:15 PM' : '')) + '</span></span><span class="r"><span class="' + cls(c.pl) + '">' + sgn(c.pl, 0) + '</span>' +
+      (d ? '' : '<br><button class="btn" style="padding:2px 6px;font-size:11px" onclick="sprSell(\'' + b.id + '\')">Sell 🧪</button>' + (b.real ? '' : ' <button class="btn y" style="padding:2px 6px;font-size:11px" onclick="sprReal(\'' + b.id + '\')">✅ Make real</button>')) + '</span></div>' +
+      (d ? '' : '<button class="btn" style="width:100%;margin-top:4px" onclick="S.spOpen=S.spOpen===\'' + b.id + '\'?null:\'' + b.id + '\';render()">⚖️ No-loss ' + inr(c.be, 2) + ' · ' + (ex ? 'hide ▲' : 'details ▼') + '</button>' + (ex ? sellCards({ paid: b.amount, qty: b.qty, p: c.live ? c.p : null, mode: b.mode, lt: days(b.date, todayIso()) > 365, key: c.live ? b.sym : null, since: null }) : '')) + '</div>';
+  });
+  return h + '<p class="hint">Same IIFL charges as real (📦 delivery 0.5% + ₹' + S.L.hold.settings.shares.dpPerSell + ' DP · ⚡ intraday ' + (S.L.hold.settings.shares.intradayPct || 0.05) + '%, no DP). P/L = after selling charges and tax.</p>';
+}
+
+/* ---------- 🥇🥈 gold / silver practice: same IBJA rate as Davan Rates (DB3 widgetConfig/news), bought by ₹ amount ---------- */
+var DB3N = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/widgetConfig/news.json';
+function ratesLive() {
+  if (S.n3At && Date.now() - S.n3At < 120000) return; S.n3At = Date.now();
+  fetch(DB3N + '?_=' + Date.now()).then(function (r) { return r.json(); }).then(function (n) { if (n && n.gold24Rate) { S.n3 = n; if (S.tab === 'prac' && !document.activeElement.matches('input,select')) render(); } }).catch(function () {});
+}
+function mRate(kind, form) {
+  var n = S.n3 || {}, num = function (x) { return +String(x || 0).replace(/,/g, ''); };
+  if (kind === 'silver') return num(n.silverRateKg) / 1000 || (S.L.live.SILVER || {}).p;
+  if (form === 'jewel') return num(n.gold22Rate) / 10 || (S.L.live.GOLD24 || {}).g22;
+  return num(n.gold24Rate) / 10 || (S.L.live.GOLD24 || {}).p;
+}
+function mAsOf() { var n = S.n3; return n && n.ratesAsOfText ? n.ratesAsOfText : 'IBJA rate (' + tm(((S.L.live.GOLD24 || {}).t || 0) * 1000) + ')'; }
+function xPends() { try { return JSON.parse(localStorage.getItem('mm_xp') || '[]'); } catch (e) { return []; } }
+function xPend(m) { var a = xPends(); a.push(m); localStorage.setItem('mm_xp', JSON.stringify(a.slice(-100))); }
+function xprac(kind) {
+  var pr = ((S.L.hold.xprac || {})[kind]) || {}, b = JSON.parse(JSON.stringify(pr.buys || [])), ids = {}; b.forEach(function (x) { ids[x.id] = x; });
+  var keep = xPends().filter(function (m) {
+    if (m.kind !== kind) return true; var x = ids[m.id];
+    if (m.t === 'xbuy') { if (x) return false; var n = Object.assign({ pend: true }, m); b.push(n); ids[m.id] = n; return true; }
+    if (!x) return true;
+    if (m.t === 'xsell') { if (x.sold && !x.pend) return false; x.sold = { date: m.date, rate: m.rate, got: m.got }; return true; }
+    if (m.t === 'xreal') { if (x.real && !x.pend) return false; x.real = true; return true; }
+    return true;
+  });
+  try { localStorage.setItem('mm_xp', JSON.stringify(keep)); } catch (e) {}
+  return b.sort(function (a, c) { return a.date < c.date ? -1 : 1; });
+}
+function xStart(kind) { return (((S.L.hold.xprac || {})[kind]) || {}).start || 100000; }
+function xCash(kind) { return xprac(kind).reduce(function (c, b) { return c - b.amount + (b.sold ? b.sold.got : 0); }, xStart(kind)); }
+function xCut(b) { return b.form === 'jewel' ? 0.05 : 0.02; }
+function xCalc(kind, b) {
+  var r = b.sold ? b.sold.rate : mRate(kind, b.form), get = b.sold ? b.sold.got : b.grams * r * (1 - xCut(b)), g = get - b.amount, lt = days(b.date, (b.sold && b.sold.date) || todayIso()) >= 730;
+  var tF = lt ? 0.125 * 1.04 : slabF(), tax = Math.max(0, g) * tF, be = b.amount / (b.grams * (1 - xCut(b)));
+  return { r: r, get: get, tax: tax, pl: get - tax - b.amount, be: be, lt: lt, tF: tF };
+}
+function metalCard(kind) {
+  ratesLive();
+  var nm = kind === 'gold' ? '🥇 GOLD' : '🥈 SILVER', k = S.xf || (S.xf = { amt: 10000, form: 'coin', mk: '' }), form = k.form, r = mRate(kind, form), mk = k.mk !== '' ? +k.mk : (form === 'jewel' ? (kind === 'gold' ? 12 : 8) : 0);
+  var per = r * (1 + mk / 100) * 1.03, grams = r ? k.amt / per : 0, n = S.n3 || {}, lr = n.liveRate;
+  var h = '<div class="card"><h2>' + nm + ' · TODAY\'S RATE</h2><div class="row"><span>' + (kind === 'gold' ? (form === 'jewel' ? '22K (jewellery)' : '24K (coin / bar)') : 'Silver 999') + ' per gram<br><span class="hint">' + esc(mAsOf()) + ' · same as Davan Rates · before 3% GST</span></span><span class="r"><b>' + inr(r, 2) + '</b></span></div>' +
+    (lr && lr.at && Date.now() - lr.at < 12 * 3600e3 ? '<div class="row"><span>⚡ Live indicative (about)<br><span class="hint">' + esc(new Date(lr.at).toLocaleString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })) + ' IST · ' + esc(lr.src || '') + '</span></span><span class="r">' + inr(kind === 'silver' ? lr.skg / 1000 : (form === 'jewel' ? lr.g22 : lr.g24) / 10, 2) + '</span></div>' : '') + '</div>';
+  h += '<div class="card"><h2>🧪 PRACTICE BUY · BY MONEY</h2><div class="sw" style="margin-bottom:6px">' + [['coin', kind === 'gold' ? '🪙 Coin / bar (24K)' : '🪙 Coin / bar'], ['jewel', kind === 'gold' ? '💍 Jewellery (22K)' : '💍 Jewellery / articles']].map(function (f) { return '<button aria-pressed="' + (form === f[0]) + '" onclick="S.xf.form=\'' + f[0] + '\';S.xf.mk=\'\';render()">' + f[1] + '</button>'; }).join('') + '</div>' +
+    '<div style="display:flex;gap:8px"><div style="flex:2"><label>How much ₹</label><input type="number" inputmode="decimal" value="' + k.amt + '" onchange="S.xf.amt=Math.max(0,+this.value||0);render()"></div><div style="flex:1"><label>Making %</label><input type="number" inputmode="decimal" value="' + mk + '" onchange="S.xf.mk=this.value;render()"></div></div>' +
+    '<div class="row"><span>You get</span><span class="r"><b>' + grams.toFixed(3) + ' g</b></span></div><div class="row"><span class="hint">' + inr(r, 2) + ' + making ' + mk + '% + GST 3% = ' + inr(per, 2) + ' a gram</span></div>' +
+    '<div class="row"><span>⚖️ No-loss ' + (kind === 'gold' ? (form === 'jewel' ? '22K' : '24K') : 'silver') + ' rate<br><span class="hint">the shop pays about ' + (form === 'jewel' ? '5' : '2') + '% below the rate; making and GST are not paid back</span></span><span class="r"><b>' + inr(per / (1 - (form === 'jewel' ? 0.05 : 0.02)), 2) + '</b><br><span class="dn">needs ' + ((1 / (1 - (form === 'jewel' ? 0.05 : 0.02)) * (1 + mk / 100) * 1.03 - 1) * 100).toFixed(1) + '% more</span></span></div>' +
+    '<button class="btn y" style="width:100%;margin-top:8px" onclick="xBuy(\'' + kind + '\',this)">🧪 Practice buy ' + inr(k.amt, 0) + ' of ' + (kind === 'gold' ? 'gold' : 'silver') + '</button></div>';
+  var a = xprac(kind), cash = xCash(kind), worth = 0; a.filter(function (b) { return !b.sold; }).forEach(function (b) { worth += xCalc(kind, b).get; });
+  var pl = cash + worth - xStart(kind);
+  h += '<div class="card" style="border:1px dashed var(--muted)"><h2>🧪 ' + nm + ' WALLET · ₹1,00,000</h2><div class="grid2"><div><span>Cash left</span><b>' + inr(cash, 0) + '</b></div><div><span>Worth if sold</span><b>' + inr(worth, 0) + '</b></div><div><span>Profit / loss</span><b class="' + cls(pl) + '">' + sgn(pl, 0) + '</b></div><div><span>Started with</span><b>' + inr(xStart(kind), 0) + '</b></div></div>';
+  h += a.slice().reverse().map(function (b) { var c = xCalc(kind, b), d = b.sold, key = kind === 'gold' ? 'GOLD24' : 'SILVER', ex = S.spOpen === b.id, be24 = kind === 'gold' && b.form === 'jewel' && r ? c.be * mRate('gold', 'coin') / r : c.be;
+    return '<div class="row"><span>🧪 ' + esc(fmtD(b.date)) + ' · <b>' + b.grams.toFixed(3) + ' g</b> ' + (b.form === 'jewel' ? '💍' : '🪙') + (b.pend ? ' <span class="tag wn">sending</span>' : '') + (b.real ? ' <span class="tag ok">bought for real</span>' : '') + '<br><span class="hint">paid ' + inr(b.amount, 0) + ' @ ' + inr(b.rate, 2) + '/g' + (d ? ' · sold ' + esc(fmtD(d.date)) + ' for ' + inr(d.got, 0) : ' · now ' + inr(c.r, 2) + '/g · no-loss ' + inr(c.be, 2)) + '</span></span><span class="r"><span class="' + cls(c.pl) + '">' + sgn(c.pl, 0) + '</span>' +
+      (d ? '' : '<br><button class="btn" style="padding:2px 6px;font-size:11px" onclick="xSell(\'' + kind + '\',\'' + b.id + '\')">Sell 🧪</button>' + (b.real ? '' : ' <button class="btn y" style="padding:2px 6px;font-size:11px" onclick="xReal(\'' + kind + '\',\'' + b.id + '\')">✅ Make real</button>') + '<br><button class="btn" style="padding:2px 6px;font-size:11px;margin-top:3px" onclick="S.spOpen=S.spOpen===\'' + b.id + '\'?null:\'' + b.id + '\';render()">' + (ex ? 'hide ▲' : 'details ▼') + '</button>') + '</span></div>' +
+      (ex && !d ? '<div style="padding:0 0 8px">' + lastAt(key, be24, null) + '<div class="hint">Sell now: ' + b.grams.toFixed(3) + ' g × ' + inr(c.r, 2) + ' − ' + (xCut(b) * 100) + '% shop cut = ' + inr(c.get, 2) + ' · you paid ' + inr(b.amount, 2) + ' · ' + (c.get > b.amount ? 'profit ' + sgn(c.get - b.amount, 2) + ' − tax ' + inr(c.tax, 2) + ' (' + (c.lt ? '12.5% + cess after 2 years' : 'slab + cess, under 2 years') + ') = ' + sgn(c.pl, 2) : 'loss ' + sgn(c.get - b.amount, 2) + ', no tax') + '</div></div>' : '');
+  }).join('') || '<p class="hint">No practice ' + kind + ' yet.</p>';
+  return h + '<p class="hint" style="margin:6px 0 0">Rate = IBJA, the same number Davan Rates shows. Tax: under 2 years at your slab, after 2 years 12.5% + cess.</p></div>';
+}
+async function xBuy(kind, btn) {
+  var k = S.xf, form = k.form, r = mRate(kind, form), mk = k.mk !== '' ? +k.mk : (form === 'jewel' ? (kind === 'gold' ? 12 : 8) : 0), per = r * (1 + mk / 100) * 1.03;
+  if (!r || !k.amt) { toast('No rate yet - try again in a minute'); return; } if (k.amt > xCash(kind) + 0.5) { toast('🧪 Not enough pretend money: ' + inr(xCash(kind), 0) + ' left'); return; }
+  if (!confirm('🧪 Practice buy (no real money): ' + inr(k.amt, 0) + ' of ' + kind + ' = ' + (k.amt / per).toFixed(3) + ' g?')) return;
+  var m = { t: 'xbuy', kind: kind, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: todayIso(), form: form, grams: +(k.amt / per).toFixed(4), rate: r, making: mk, gst: 3, amount: k.amt, by: localStorage.getItem('mm_who') || '' };
+  btn.disabled = true; try { await send(m); xPend(m); toast('🧪 Practice buy done'); render(); } catch (e) { toast('⚠️ ' + (e.message || e), 4000); btn.disabled = false; }
+}
+async function xSell(kind, id) {
+  var b = xprac(kind).filter(function (x) { return x.id === id; })[0]; if (!b) return; var c = xCalc(kind, b);
+  if (!confirm('🧪 Sell ' + b.grams.toFixed(3) + ' g (practice) for about ' + inr(c.get, 0) + '?')) return;
+  var m = { t: 'xsell', kind: kind, id: id, date: todayIso(), rate: c.r, got: Math.round(c.get * 100) / 100 };
+  try { await send(m); xPend(m); toast('🧪 Sold (practice)'); render(); } catch (e) { toast('⚠️ ' + (e.message || e), 4000); }
+}
+async function xReal(kind, id) { if (!confirm('✅ You bought it for real? Add the real one in 🪙 Others → ➕ Add (with the bill) - this only marks the practice buy.')) return; var m = { t: 'xreal', kind: kind, id: id }; try { await send(m); xPend(m); toast('✅ Marked'); render(); } catch (e) { toast('⚠️ ' + (e.message || e), 4000); } }
+/* ---------- 🧪 Practice tab: every kind of pretend money in one place (a new kind = one more entry in PK) ---------- */
+var PK = [['shares', '📈 Shares'], ['crypto', '₿ Crypto'], ['gold', '🥇 Gold'], ['silver', '🥈 Silver']];
+function pkSum(k) {
+  if (k === 'shares') { var w = 0; spr().forEach(function (b) { if (!b.sold) w += sprCalc(b).bank; }); return [sprStart(), sprCash() + w]; }
+  if (k === 'crypto') { var w2 = 0; prac().forEach(function (b) { if (!b.sold) w2 += pracCalc(b).bank; }); return [pracStart(), pracCash() + w2]; }
+  var w3 = 0; xprac(k).forEach(function (b) { if (!b.sold) w3 += xCalc(k, b).get; }); return [xStart(k), xCash(k) + w3];
+}
+function practiceTab() {
+  ratesLive(); dcxLive();
+  var pk = S.pk || 'shares', T0 = 0, T1 = 0;
+  var h = '<div class="card" style="border:1px dashed var(--muted)"><h2>🧪 PRACTICE · PRETEND MONEY</h2>' + PK.map(function (p) { var v = pkSum(p[0]); T0 += v[0]; T1 += v[1]; return '<div class="row"><span>' + p[1] + '</span><span class="r">' + inr(v[1], 0) + ' <span class="' + cls(v[1] - v[0]) + '">' + sgn(v[1] - v[0], 0) + '</span></span></div>'; }).join('') +
+    '<div class="row"><span><b>All practice</b></span><span class="r"><b>' + inr(T1, 0) + '</b> <span class="' + cls(T1 - T0) + '">' + sgn(T1 - T0, 0) + ' (' + pct((T1 - T0) / T0 * 100) + ')</span></span></div><p class="hint" style="margin:4px 0 0">Real prices, real charges, real tax - never added to your real savings. Each kind has its own ₹1,00,000.</p></div>';
+  h += '<div class="sw" style="margin:0 0 8px">' + PK.map(function (p) { return '<button aria-pressed="' + (pk === p[0]) + '" onclick="S.pk=\'' + p[0] + '\';S.spOpen=null;render()">' + p[1] + '</button>'; }).join('') + '</div>';
+  if (pk === 'shares') h += calcCard() + sprCard();
+  else if (pk === 'crypto') h += practiceCard() + '<button class="btn y" style="width:100%" onclick="go(\'crypto\')">💰 Practice-buy coins: ₿ Crypto → Invest now → 🧪 Practice it</button>';
+  else h += metalCard(pk);
+  return h;
 }
 function sharesTab() {
   var t = totals(), st = S.L.hold.settings.shares;
@@ -781,7 +930,7 @@ function sharesTab() {
       '<span class="mut">Held ' + c.held.toLocaleString('en-IN') + ' days · ' + esc(dur(c.held)) + '</span><span class="num">' + inr(c.val, 2) + '</span></div>' +
       '<div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap">' + (c.ltSoon == null ? '<span class="tag ok">Long-term</span>' : '<span class="tag wn">Short-term · long-term in ' + c.ltSoon + ' days</span>') + (c.cagr != null ? '<span class="tag ' + (c.cagr >= 0 ? 'ok' : 'dn') + '">' + pct(c.cagr) + ' a year</span>' : '') + (lv.stale ? '<span class="tag wn">old price</span>' : '') + (c.be ? '<span class="tag">⚖️ no-loss ' + inr(c.be, 2) + '</span>' : '') + '</div></div>';
   });
-  h += calcCard() + sprCard();
+  h += calcCard();
   var cl = (S.L.hold.closed || []).filter(mine);
   if (cl.length) h += '<div class="card"><h2>SOLD BEFORE</h2>' + cl.map(function (x) { var g = x.sellValue - x.buyValue; return '<div class="row"><span>' + esc(x.name) + ' · ' + x.qty + ' · ' + esc(fmtD(x.buy)) + ' → ' + esc(fmtD(x.sell)) + '</span><span class="r ' + cls(g) + '">' + sgn(g, 2) + '</span></div>'; }).join('') + '</div>';
   return h;
@@ -797,10 +946,7 @@ function detail(sym) {
     '<div class="grid2" style="margin-top:8px"><div><span>Shares</span><b>' + c.qty + '</b></div><div><span>Worth now</span><b>' + inr(c.val, 2) + '</b></div><div><span>Invested</span><b>' + inr(c.inv, 2) + '</b></div><div><span>Profit / loss</span><b class="' + cls(c.pl) + '">' + sgn(c.pl, 2) + '</b><span class="hint" style="display:block">after selling ' + sgn(c.bank - c.inv, 2) + '</span></div>' +
     '<div><span>Held since ' + esc(fmtD(c.first)) + '</span><b>' + c.held.toLocaleString('en-IN') + ' days</b></div><div><span>Growth</span><b class="' + cls(c.plp) + '">' + (c.val / c.inv).toFixed(2) + '× · ' + (c.cagr != null ? pct(c.cagr) + '/yr' : '—') + '</b></div></div>' +
     '<p class="hint" style="margin:8px 0 0">' + esc(inr(c.inv, 0)) + ' became <b>' + esc(inr(c.val, 0)) + '</b> in ' + esc(dur(c.held)) + '. An FD at 7% would be about ' + esc(inr(c.inv * Math.pow(1.07, c.held / 365.25), 0)) + '.</p></div>';
-  if (c.be) { var lt0 = c.ltSoon == null, tg = shTarget(c.inv, c.qty, c.inv * 0.1, lt0);
-    h += '<div class="card" style="border:2px solid var(--accent)"><h2>⚖️ SELL PRICE · NO PROFIT, NO LOSS</h2><div class="row"><span>Sell at least at<br><span class="hint">gets back the ' + inr(c.inv, 2) + ' you paid, after brokerage ' + (+st.brokerageFlat > 0 ? '₹' + st.brokerageFlat : st.brokeragePct + '%') + ' + GST, STT 0.1% and ₹' + st.dpPerSell + ' DP</span></span><span class="r"><b style="font-size:17px">' + inr(c.be, 2) + '</b><br><span class="' + (c.p >= c.be ? 'up' : 'dn') + '">' + (c.p >= c.be ? 'now ' + pct((c.p / c.be - 1) * 100, 1) + ' above ✅' : 'needs ' + ((c.be / c.p - 1) * 100).toFixed(1) + '% more') + '</span></span></div>' +
-      '<div class="row"><span>🎯 For 10% profit in hand (' + inr(c.inv * 0.1, 0) + ', after ' + (lt0 ? 'long-term' : 'short-term') + ' tax)</span><span class="r"><b>' + inr(tg, 2) + '</b></span></div>' +
-      '<p class="hint" style="margin:6px 0 0">Selling charges at that price: ' + inr(shCh(c.be * c.qty, 'sell').total, 2) + ' (' + (c.qty < 5 ? 'the ₹' + st.dpPerSell + ' DP is heavy on only ' + c.qty + ' share' + (c.qty === 1 ? '' : 's') : 'brokerage the biggest part') + '). No tax at the no-loss price.</p></div>'; }
+  if (c.p) h += sellCards({ paid: c.inv, qty: c.qty, p: c.p, mode: 'del', lt: c.ltSoon == null, key: s.sym, since: c.first });
   h += '<div class="card"><h2>PRICE LINE</h2>' + rngBtns('render()') + lineChart(cut(series(sym), S.rng), { marks: s.lots.filter(function (l) { return !l.bonus; }).map(function (l) { return l.date; }) }) + '<p class="hint">● = your buy days. Prices are adjusted for bonus shares, so old prices look lower.</p></div>';
   h += moveCheck(sym, s.name);
   h += '<div class="card"><h2>IF YOU SELL ALL TODAY</h2><div class="row"><span>Sale value</span><span class="r">' + inr(c.val, 2) + '</span></div><div class="row"><span>Charges (brokerage, STT, GST, DP…)</span><span class="r dn">−\u2060' + inr(c.charges, 2) + '</span></div><div class="row"><span><b>Reaches your bank</b></span><span class="r"><b>' + inr(c.bank, 2) + '</b></span></div>' +
@@ -967,7 +1113,7 @@ function cryptoTab() {
       h += '<div class="card" style="border:2px solid var(--ok)"><h2>🎯 2× REACHED: TAKE YOUR MONEY BACK</h2><p style="margin:0">Sell about <b>' + inr(X, 0) + '</b> in total (' + (X / val * 100).toFixed(0) + '% of each coin):</p><ul>' + coins.map(function (co) { var cv = 0; buys.forEach(function (b, i) { if (b.coin === co.sym) cv += cs[i].val; }); return cv ? '<li>' + esc(co.name) + ': sell ' + inr(cv * X / val, 0) + '</li>' : ''; }).join('') + '</ul><p style="margin:4px 0 0">You get back about <b>' + inr(inv, 0) + '</b>. Keep <b>' + inr(Math.max(0, tx - tdsX), 0) + '</b> aside for tax at ITR (only ' + inr(tdsX, 0) + ' is cut as TDS). The rest stays invested.</p></div>';
     }
   }
-  h += investCard(buys) + practiceCard() + topCard();
+  h += investCard(buys) + topCard();
   h += '<div class="card"><h2>➕ ADD A BUY</h2><label>Date</label><input type="date" id="bd" value="' + todayIso() + '" max="' + todayIso() + '"><label>Coin</label><select id="bc">' + coins.map(function (co) { return '<option value="' + co.sym + '">' + esc(co.name) + ' (' + co.sym + ')</option>'; }).join('') + '</select>' +
     '<label>Amount paid ₹ (incl. fee)</label><input type="number" id="ba" inputmode="decimal" placeholder="500"><label>Coins received (from the CoinDCX receipt, optional)</label><input type="number" id="bq" inputmode="decimal" step="any" placeholder="0.0001"><label>Price per coin ₹ (optional)</label><input type="number" id="bp" inputmode="decimal" step="any">' +
     '<button class="btn y" style="width:100%;margin-top:10px" onclick="addBuy(this)">Save buy</button><p class="hint" style="margin:6px 0 0">Saved on this phone at once; it reaches the other phone after the next price update (within an hour on market days, up to 6 hours otherwise).</p></div>';
@@ -1054,7 +1200,7 @@ async function invDo(btn, practice) {
       await send(b);
       if (practice) pracPend(b); else { var pd = pending(); pd.push(b); setPending(pd); }
     }
-    toast(practice ? '🧪 Practice buy done' : '✅ Buys saved'); render();
+    toast(practice ? '🧪 Practice buy done - see the 🧪 Practice tab' : '✅ Buys saved'); render();
   } catch (e) { toast('⚠️ ' + (e.message || e), 4000); btn.disabled = false; }
 }
 /* ---------- 🧪 practice wallet (₹1,00,000 pretend money) ---------- */
@@ -1154,7 +1300,7 @@ function infoCards() {
     h += '<div class="card"><h2>🔐 ' + esc(p.name.toUpperCase()) + ' · ACCOUNTS + CODES</h2>' + p.rows.map(function (r) { return '<div class="row"><span>' + esc(r[0]) + '</span><span class="r" style="max-width:62%;word-break:break-word' + (/NOT REGISTERED/.test(r[1]) ? ';color:var(--danger);font-weight:700' : '') + '">' + esc(r[1]) + cp(r[1]) + '</span></div>'; }).join('') +
       '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="flex:1" onclick="copyText(this.dataset.v,this)" data-v="' + esc(pt) + '">📋 Copy all</button><button class="btn y" style="flex:1" onclick="sendText(this.dataset.v,this)" data-v="' + esc(pt) + '">📤 Send</button></div></div>';
   });
-  if (I.mails) h += '<div class="card"><h2>📧 MAILS THE APP NEEDS</h2>' + I.mails.map(function (m) { return '<div class="row"><span>' + esc(m[0]) + '<br><span class="hint">' + esc(m[2]) + '</span></span><span class="r" style="max-width:55%;word-break:break-all;font-size:12px">' + esc(m[1]) + cp(m[1]) + '</span></div>'; }).join('') +
+  if (I.mails) h += '<div class="card"><h2>📧 MAILS THE APP NEEDS</h2>' + I.mails.map(function (m) { return '<div class="row"><span>' + esc(m[0]) + '<br><span class="hint">' + esc(m[2]) + (m[3] ? ' · why: ' + esc(m[3]) : '') + '</span></span><span class="r" style="max-width:55%;word-break:break-all;font-size:12px">' + esc(m[1]) + cp(m[1]) + '</span></div>'; }).join('') +
     (I.filter ? '<p class="hint" style="margin:8px 0 4px">Gmail filter for Vijayalakshmi (paste in "From", then Forward it to harshgujjar@gmail.com):</p><pre style="max-height:none">' + esc(I.filter) + '</pre><button class="btn" onclick="copyText(this.dataset.v,this)" data-v="' + esc(I.filter) + '">📋 Copy filter</button>' : '') + '</div>';
   if (I.auto) h += '<div class="card"><h2>⏱ WHAT RUNS BY ITSELF</h2>' + I.auto.map(function (a) { return '<div class="row"><span><b>' + esc(a[0]) + '</b><br><span class="hint">' + esc(a[1]) + '</span></span></div>'; }).join('') + '</div>';
   var all = (I.people || []).map(function (p) { return p.name + '\n' + p.rows.map(function (r) { return '  ' + r[0] + ': ' + r[1]; }).join('\n'); }).join('\n\n') + '\n\nMails:\n' + (I.mails || []).map(function (m) { return '  ' + m[0] + ': ' + m[1] + ' (' + m[2] + ')'; }).join('\n');
@@ -1165,7 +1311,7 @@ function setTab() {
   var c = cryptoSet(), sh = S.L.hold.settings.shares, who = localStorage.getItem('mm_who') || '';
   function f(g, k, lab) { var v = S.L.hold.settings[g][k]; return '<label>' + lab + '</label><input type="number" step="any" data-g="' + g + '" data-k="' + k + '" value="' + v + '">'; }
   var h = '<div class="card"><h2>⚙️ CRYPTO RATES (CoinDCX)</h2>' + f('crypto', 'feePct', 'Trading fee % (check on the buy screen)') + f('crypto', 'gstPct', 'GST % on the fee') + f('crypto', 'tdsPct', 'TDS % of sale value') + f('crypto', 'taxPct', 'Income tax %') + f('crypto', 'cessPct', 'Cess %') + '</div>';
-  h += '<div class="card"><h2>⚙️ SHARE RATES (IIFL)</h2>' + f('shares', 'brokeragePct', 'Brokerage % per side (IIFL contract notes: 0.5%)') + (S.L.hold.settings.shares.brokerageFlat != null ? f('shares', 'brokerageFlat', 'Flat brokerage ₹ per order (0 = use the %; e.g. 20 if IIFL moves you to a ₹20 plan)') : '') + f('shares', 'sttPct', 'STT %') + f('shares', 'dpPerSell', 'DP charge ₹ per sell') + f('shares', 'ltcgPct', 'Long-term tax %') + f('shares', 'stcgPct', 'Short-term tax %') + f('shares', 'ltcgExempt', 'Long-term tax-free ₹ per year') + (S.L.hold.settings.funds && S.L.hold.settings.funds.fdPct != null ? f('funds', 'fdPct', 'FD rate % a year (for the liquid fund compare)') : '') + '<button class="btn y" style="width:100%;margin-top:10px" onclick="saveSet(this)">Save rates</button><p class="hint" style="margin:6px 0 0">Saved for both phones after the next price update.</p></div>';
+  h += '<div class="card"><h2>⚙️ SHARE RATES (IIFL)</h2>' + f('shares', 'brokeragePct', 'Delivery brokerage % per side (IIFL contract notes: 0.5%)') + (S.L.hold.settings.shares.intradayPct != null ? f('shares', 'intradayPct', 'Intraday brokerage % per side') + f('shares', 'intraSttPct', 'Intraday STT % (sell only)') + f('shares', 'intraStampPct', 'Intraday stamp duty % (buy only)') + f('shares', 'sqOffFee', 'Auto square-off fee ₹ (+ GST)') + f('shares', 'slabPct', 'Your income tax slab % (intraday, gold / silver under 2 years)') : '') + (S.L.hold.settings.shares.brokerageFlat != null ? f('shares', 'brokerageFlat', 'Flat brokerage ₹ per order (0 = use the %; e.g. 20 if IIFL moves you to a ₹20 plan)') : '') + f('shares', 'sttPct', 'STT %') + f('shares', 'dpPerSell', 'DP charge ₹ per sell') + f('shares', 'ltcgPct', 'Long-term tax %') + f('shares', 'stcgPct', 'Short-term tax %') + f('shares', 'ltcgExempt', 'Long-term tax-free ₹ per year') + (S.L.hold.settings.funds && S.L.hold.settings.funds.fdPct != null ? f('funds', 'fdPct', 'FD rate % a year (for the liquid fund compare)') : '') + '<button class="btn y" style="width:100%;margin-top:10px" onclick="saveSet(this)">Save rates</button><p class="hint" style="margin:6px 0 0">Saved for both phones after the next price update.</p></div>';
   h += '<div class="card"><h2>🔒 APP LOCK</h2><div class="row"><span>PIN</span><span class="r">' + (pinHash() ? 'On · asks every time the app is opened fresh, not after minimising' + (S.L && S.L.hold && S.L.hold.settings && S.L.hold.settings.lock && S.L.hold.settings.lock.changedAt ? '<br>Changed ' + esc(new Date(S.L.hold.settings.lock.changedAt).toLocaleDateString('en-IN', {day: '2-digit', month: 'short', year: 'numeric'})) + (S.L.hold.settings.lock.changedBy ? ' by ' + esc(S.L.hold.settings.lock.changedBy) : '') : '') : 'Off') + '</span></div><div class="row"><span>Fingerprint</span><span class="r">' + (bioApp() ? '✅ On (Android app)' : bioWeb() ? '✅ On (this browser)' : IN_APP ? 'Needs app m2 (updates itself) and a fingerprint set in the phone' : 'Off') + '</span></div>' +
     (!IN_APP && window.PublicKeyCredential && !bioWeb() ? '<button class="btn y" style="width:100%;margin-top:6px" onclick="bioSetup(this)">👆 Turn on fingerprint for this phone</button>' : '') + '<div style="margin-top:8px"><b>🔑 Change PIN</b> <span class="hint">(same PIN on both phones)</span>' +
     '<input type="password" inputmode="numeric" maxlength="4" autocomplete="off" style="width:100%;margin-top:6px" id="pcO" placeholder="Current PIN"><input type="password" inputmode="numeric" maxlength="4" autocomplete="off" style="width:100%;margin-top:6px" id="pcN" placeholder="New PIN (4 digits)"><input type="password" inputmode="numeric" maxlength="4" autocomplete="off" style="width:100%;margin-top:6px" id="pcR" placeholder="New PIN again">' +
