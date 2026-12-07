@@ -1,6 +1,8 @@
 // davan-price - live prices for My Money (money.html), on demand, 0 GitHub minutes (user, 07-Dec-2026: "fetch present data without waiting").
 // GET /?s=WIPRO,TCS&h=WIPRO&c=SOLINR,BTCINR  ->  { t, sh: { WIPRO: { p, prev, t, src } }, hist: { WIPRO: { 'yyyy-mm-dd': close } }, cx: { SOLINR: { l, a, b, chg } } }
 // h = up to 5 symbols that also get 2 years of daily closes (for 'last at this price').
+// US shares (v2, money.html v1.46): u=AAPL,NVDA (prices in $), uh=AAPL (2 years of closes), fx=1 (USD -> INR rate)
+//   -> us: { AAPL: { p, prev, t, src } }, uhist: { AAPL: {...} }, fx: { p, prev, t }, fxhist (when fx=2)
 // Shares: Yahoo chart (NSE, .NS) -> Google Finance page fallback. Crypto: CoinDCX public ticker (last / ask = buy / bid = sell).
 // Sees only symbol names, never amounts. Each answer is cached 60 s so taps never hammer the sources.
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36', 'Accept': '*/*' };
@@ -8,16 +10,16 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 const ok = (s) => /^[A-Z0-9&\-_.]{1,20}$/.test(s);
 const list = (u, k) => [...new Set((u.searchParams.get(k) || '').toUpperCase().split(',').map((x) => x.trim()).filter(ok))].slice(0, 40);
 
-const istDay = (t) => new Date(t * 1000 + 19800000).toISOString().slice(0, 10);
-async function yahoo(sym, hist) {
+async function yahoo(sym, hist, sfx) {
   for (const host of ['query1', 'query2']) {
     try {
-      const r = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}.NS?range=${hist ? '2y' : '5d'}&interval=1d`, { headers: UA, cf: { cacheTtl: 60 } });
+      const r = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${sym.replace(/[^A-Za-z0-9.=\-&^]/g, '')}${sfx === undefined ? '.NS' : sfx}?range=${hist ? '2y' : '5d'}&interval=1d`, { headers: UA, cf: { cacheTtl: 60 } });
       if (!r.ok) continue;
-      const x = (await r.json()).chart.result[0], m = x.meta, today = istDay(Math.floor(Date.now() / 1000)), h = {};
-      (x.timestamp || []).forEach((t, i) => { const c = ((x.indicators.quote[0] || {}).close || [])[i]; if (c != null && istDay(t) < today) h[istDay(t)] = Math.round(c * 100) / 100; });
+      const x = (await r.json()).chart.result[0], m = x.meta, off = m.gmtoffset != null ? m.gmtoffset : 19800, day = (t) => new Date((t + off) * 1000).toISOString().slice(0, 10), h = {};
+      const pt = m.regularMarketTime || Math.floor(Date.now() / 1000), pday = day(pt), dp = sym.includes('=') ? 4 : 2;   /* dates in the exchange's own time zone; prev = last close BEFORE the price's day */
+      (x.timestamp || []).forEach((t, i) => { const c = ((x.indicators.quote[0] || {}).close || [])[i]; if (c != null && day(t) < pday) h[day(t)] = Math.round(c * 10 ** dp) / 10 ** dp; });
       const ks = Object.keys(h).sort();
-      if (m.regularMarketPrice) return { v: { p: m.regularMarketPrice, prev: ks.length ? h[ks[ks.length - 1]] : (m.chartPreviousClose || null), t: m.regularMarketTime || Math.floor(Date.now() / 1000), src: 'yahoo' }, h: hist ? h : null };
+      if (m.regularMarketPrice) return { v: { p: m.regularMarketPrice, prev: ks.length ? h[ks[ks.length - 1]] : (m.chartPreviousClose || null), t: pt, src: 'yahoo' }, h: hist ? h : null };
     } catch (e) { /* next */ }
   }
   return null;
@@ -46,7 +48,10 @@ export default {
     const hit = await cache.match(key); if (hit) return hit;
     const hs = list(u, 'h').slice(0, 5), s = [...new Set(list(u, 's').concat(hs))].slice(0, 40), c = list(u, 'c'), sh = {}, hist = {};
     await Promise.all(s.map(async (x) => { const y = await yahoo(x, hs.includes(x)); if (y) { sh[x] = y.v; if (y.h) hist[x] = y.h; } else { const g = await google(x); if (g) sh[x] = g; } }));
-    const res = new Response(JSON.stringify({ t: Math.floor(Date.now() / 1000), sh, hist, cx: await coins(c) }), { headers: CORS });
+    const uh = list(u, 'uh').slice(0, 5), us = [...new Set(list(u, 'u').concat(uh))].slice(0, 30), usd = {}, uhist = {}, fq = u.searchParams.get('fx'), out = {};
+    await Promise.all(us.map(async (x) => { const y = await yahoo(x, uh.includes(x), ''); if (y) { usd[x] = y.v; if (y.h) uhist[x] = y.h; } }));
+    if (fq) { const y = await yahoo('USDINR=X', fq === '2', ''); if (y) { out.fx = y.v; if (y.h) out.fxhist = y.h; } }
+    const res = new Response(JSON.stringify(Object.assign({ t: Math.floor(Date.now() / 1000), sh, hist, cx: await coins(c), us: usd, uhist }, out)), { headers: CORS });
     ctx.waitUntil(cache.put(key, res.clone()));
     return res;
   },
