@@ -6,5 +6,6 @@ Rules that touch PUC (from CLAUDE.md): the PUC app's Subject Map counts as "a su
 - (none recorded yet)
 
 ## History
+- 07-Dec-2026: puc.html v5.249 + puc_scrape.py p3: Scraper schedule = 2 slots (1:00 pm, 5:34 pm; 3 / 4 hidden); the old 4-slot DB puc_sp_config/schedule is moved once by whichever runs first (app or cloud job); a time edit in the app now always keeps the cloud on (enabled true).
 - 07-Dec-2026: cloud PUC scrape now starts only at 1:00 pm and 5:34 pm IST (Cloudflare worker v35, PUC_TIMES); the 1:30 / 6:04 backups start only when the main run failed. The PUC app's 10:34 / 3:18 schedule slots are no longer started (the 1:00 run catches up the morning). Saves Actions minutes.
 - 05-Dec-2026: file created when the notes were split per topic.
