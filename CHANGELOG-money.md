@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v1.39 (07-Dec-2026): share calculator - '⭐ Real cost per share' shown highlighted (accent box, bigger number, 'price + all buying charges'), user asked. Main function: share calculator render (calcCard).
 - v1.38 (07-Dec-2026): share calculator (practice) - '⚖️ Sell price · no profit, no loss' and '🎯 For 10% profit in hand' show 'now ₹x a share' under the sell price, like v1.37's When to sell. Main function: sellCards.
 - v1.37 (07-Dec-2026): 🎯 When to sell (shares, funds, gold, crypto) shows 'now ₹x' under each target price, so the present price is beside the no-loss / 10% price (user asked, gold card). Main function: tgBox.
 - v1.36 (07-Dec-2026): 🏠 Overview total savings, its shares / funds / gold / crypto rows, 'Last day' and the last-15-days card use words: 'Profit ₹x · y%' / '😟 Loss', '▲ Up' / '😟 ▼ Down'. Crypto TDS 1% counted as a selling charge (settings.crypto.tdsCharge, default on, green ⚙️ switch): selling charges, total charges, yours in the end, P/L, practice and the no-loss / 10% prices include it. Bug fix: ⚙️ Save rates failed since v1.30 (per-person slab fields had no group in saveSet). Main functions: upDn, udS, savingsCard, last15All, tdsLost, tdsF, cMath, cRows, buyCalc, pracCalc, pcTg, saveSet.
