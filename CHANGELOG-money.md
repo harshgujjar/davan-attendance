@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v1.50 (07-Dec-2026): 🖥 desktop view (user: "restricted to mobile view, make it desktop view all pages"): from 1000 px wide the page is up to 1240 px (1680 px from 1600 px) and every run of cards is laid into 2 / 3 columns, each card into the shortest column; tabs, buttons and notes stay full width; re-laid when the window crosses a size step. Phones unchanged. Main functions: deskLay, render (+ CSS .dcols).
 - v1.49 (07-Dec-2026): bug fix - live prices skipped practice share buys not yet saved by the hourly job (pending in the phone), so their sell cards had no 'now ₹x' / 'needs x%'. pxSyms now uses spr() (saved + pending). Main function: pxSyms.
 - v1.48 (07-Dec-2026): the big '⭐ Real cost per coin' box (crypto buy → now → sell, practice and real) shows '· now ₹x' today's sell price, and the share calculator's '⭐ Real cost per share' box the live price. Main functions: cRows, calcCard.
 - v1.47 (07-Dec-2026): '· now ₹x' (live price, green when at or above the real cost, red below) beside every '⭐ Real cost' line - share sell cards, When to sell (shares, funds, gold), US shares, crypto. Main functions: nowTag, sellCards, tgBox, usTgRows, cRows.
