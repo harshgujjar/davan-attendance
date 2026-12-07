@@ -32,6 +32,18 @@ async function google(sym) {
   } catch (e) { /* none */ }
   return null;
 }
+// nh=1 (v3, money.html v1.51): NSE trading holidays -> nsehol: { 'yyyy-mm-dd': name } (NSE refuses GitHub's servers).
+async function nseHol() {
+  try {
+    const hd = Object.assign({}, UA, { 'Accept': 'application/json, text/plain, */*', 'Accept-Language': 'en-US,en;q=0.9', 'Referer': 'https://www.nseindia.com/resources/exchange-communication-holidays' });
+    const home = await fetch('https://www.nseindia.com/', { headers: hd }), ck = (home.headers.getSetCookie ? home.headers.getSetCookie() : [home.headers.get('set-cookie') || '']).map((c) => c.split(';')[0]).filter(Boolean).join('; ');
+    const r = await fetch('https://www.nseindia.com/api/holiday-master?type=trading', { headers: Object.assign(hd, ck ? { Cookie: ck } : {}) });
+    if (!r.ok) return { _err: 'http ' + r.status };
+    const mo = { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06', Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' }, o = {};
+    for (const x of (await r.json()).CM || []) { const m = String(x.tradingDate).match(/(\d+)-(\w{3})-(\d{4})/); if (m && mo[m[2]]) o[`${m[3]}-${mo[m[2]]}-${m[1].padStart(2, '0')}`] = String(x.description || 'holiday').trim(); }
+    return o;
+  } catch (e) { return { _err: String(e).slice(0, 80) }; }
+}
 async function coins(want) {
   if (!want.length) return {};
   try {
@@ -50,6 +62,7 @@ export default {
     await Promise.all(s.map(async (x) => { const y = await yahoo(x, hs.includes(x)); if (y) { sh[x] = y.v; if (y.h) hist[x] = y.h; } else { const g = await google(x); if (g) sh[x] = g; } }));
     const uh = list(u, 'uh').slice(0, 5), us = [...new Set(list(u, 'u').concat(uh))].slice(0, 30), usd = {}, uhist = {}, fq = u.searchParams.get('fx'), out = {};
     await Promise.all(us.map(async (x) => { const y = await yahoo(x, uh.includes(x), ''); if (y) { usd[x] = y.v; if (y.h) uhist[x] = y.h; } }));
+    if (u.searchParams.get('nh')) out.nsehol = await nseHol();
     if (fq) { const y = await yahoo('USDINR=X', fq === '2', ''); if (y) { out.fx = y.v; if (y.h) out.fxhist = y.h; } }
     const res = new Response(JSON.stringify(Object.assign({ t: Math.floor(Date.now() / 1000), sh, hist, cx: await coins(c), us: usd, uhist }, out)), { headers: CORS });
     ctx.waitUntil(cache.put(key, res.clone()));
