@@ -71,7 +71,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
 <script>
-var MM_VER = '1.43', MM_DATE = '07 Dec 2026, 10:31 AM';
+var MM_VER = '1.44', MM_DATE = '07 Dec 2026, 11:30 AM';
 var FB = { apiKey: 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w', authDomain: 'davan-student-portal.firebaseapp.com',
   databaseURL: 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app', projectId: 'davan-student-portal' };
 var S = { acct: (function () { try { return localStorage.getItem('mm_acct') || 'all'; } catch (e) { return 'all'; } })(), tab: 'home', key: null, L: null, H: null, sel: null, rng: 90, at: 0, checked: 0, err: '' };
@@ -82,6 +82,8 @@ function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function inr(n, d) { if (n == null || isNaN(n)) return '—'; d = d == null ? (Math.abs(n) < 100 ? 2 : 0) : d; if (Math.abs(n) < Math.pow(10, -d) / 2) n = 0; return (n < 0 ? '−\u2060₹' : '₹') + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d }); }
 function sgn(n, d) { if (n != null && Math.abs(n) < (d ? Math.pow(10, -d) / 2 : 0.5)) n = 0; return (n > 0 ? '+\u2060' : '') + inr(n, d); }
+function mKey(t) { return t === 'silver' ? 'SILVER' : 'GOLD24'; }
+function mKx(t, r) { var lv = S.L.live[mKey(t)] || {}; return lv.p && r ? lv.p / r : 1; } /* 22K / jewel rate -> the 24K history */
 function upDn(v, d) { return (v < -0.5 ? '😟 ▼ Down ' : '▲ Up ') + inr(Math.abs(v), d == null ? 0 : d); }
 function udS(v) { return (Math.abs(v) < 0.5 ? '' : v < 0 ? '▼ ' : '▲ ') + inr(Math.abs(v), 0); }
 function plL(v, base) { return v < -0.005 ? '😟 ' + base.replace('profit', 'loss').replace('Profit', 'Loss') : base; }
@@ -213,6 +215,34 @@ function dcxLive() {
     S.dcx = m; S.dcxT = Date.now(); if (S.tab === 'crypto' && !S.sel && !document.activeElement.matches('input,select')) render();
   }).catch(function () { S.dcxFail = 1; });
 }
+/* ---------- 📡 live prices now (v1.44, user 07-Dec-2026: "fetch present data without waiting"): Cloudflare Worker davan-price
+   (tools/cloudflare-price-worker.js) - Yahoo / Google NSE price + 2 years of closes for symbols with no history; 0 GitHub minutes.
+   Only symbol names go out. Shown until the next hourly update replaces them; if the worker fails, the hourly job still brings them. */
+var PX_URL = 'https://davan-price.harshgujjar.workers.dev/';
+function pxSyms() {
+  var a = S.L.hold.shares.map(function (x) { return x.sym; }).concat(S.L.hold.watch || [], ((S.L.hold.sprac || {}).buys || []).filter(function (b) { return !b.sold; }).map(function (b) { return b.sym; }));
+  if (S.calc && S.calc.sym) a.push(String(S.calc.sym).toUpperCase());
+  return a.filter(function (x, i) { return x && /^[A-Z0-9&\-_.]{1,20}$/.test(x) && a.indexOf(x) === i; });
+}
+async function liveNow(extra, quiet) {
+  if (!S.L || S.pxBusy) return; S.pxBusy = 1; var b = $('pxbtn'); if (b) { b.disabled = true; b.textContent = '⏳ Getting live prices…'; }
+  var sy = pxSyms().concat(extra || []).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 40), hy = sy.filter(function (x) { return series(x).length < 30; }).slice(0, 5);
+  var cx = (S.L.hold.crypto.coins || []).map(function (c) { return c.dcx; }).filter(Boolean);
+  try {
+    var ac = window.AbortController ? new AbortController() : null, to = setTimeout(function () { if (ac) ac.abort(); }, 12000);
+    var r = await fetch(PX_URL + '?s=' + encodeURIComponent(sy.join(',')) + '&h=' + encodeURIComponent(hy.join(',')) + '&c=' + encodeURIComponent(cx.join(',')), ac ? { signal: ac.signal } : {});
+    clearTimeout(to); var j = await r.json(), n = 0;
+    Object.keys(j.sh || {}).forEach(function (k) { var v = j.sh[k], o = S.L.live[k] || {}; if (!(v.p > 0)) return; S.L.live[k] = Object.assign({}, o, { p: v.p, prev: o.prev || v.prev, t: v.t, src: 'live' }); n++; });
+    Object.keys(j.hist || {}).forEach(function (k) { S.H = S.H || {}; S.H.hist = S.H.hist || {}; var hh = S.H.hist[k] = S.H.hist[k] || {}, nh = j.hist[k]; Object.keys(nh).forEach(function (d) { if (!(d in hh)) hh[d] = nh[d]; }); });
+    (S.L.hold.crypto.coins || []).forEach(function (c) { var v = (j.cx || {})[String(c.dcx).toUpperCase()]; if (v && v.l > 0) S.L.live[c.sym] = Object.assign({}, S.L.live[c.sym] || {}, { p: v.l, chg24: v.chg, t: Math.floor(Date.now() / 1000), src: 'live' }); });
+    S.pxT = Date.now(); S.pxN = n;
+    if (!quiet) toast(n ? '📡 Live prices now · ' + n + ' share' + (n === 1 ? '' : 's') + (cx.length ? ' + coins' : '') : '⚠️ No live price came back - try again or type it', 3000);
+  } catch (e) { if (!quiet) toast('⚠️ Live prices not reachable now - the hourly update still comes', 4000); }
+  S.pxBusy = 0; if (!document.activeElement || !document.activeElement.matches('input,select')) render();
+}
+function pxBar() { return '<div style="display:flex;gap:8px;align-items:center;margin:0 0 10px"><button class="btn" id="pxbtn" style="flex:1" onclick="liveNow()">🔄 Live prices now</button><span class="hint" style="flex:1">' + (S.pxT ? '📡 live at ' + esc(tm(S.pxT)) : 'shares + coins at this minute (funds / gold change once a day)') + '</span></div>'; }
+function pxAuto() { if (S.L && (!S.pxT || Date.now() - S.pxT > 180000) && !S.pxBusy) setTimeout(function () { liveNow(null, true); }, 300); }
+async function shWatch(sym) { await liveNow([sym]); if (price(sym) && (S.L.hold.watch || []).indexOf(sym) < 0 && S.watchSent !== sym) { S.watchSent = sym; send({ t: 'watch', sym: sym }).catch(function () {}); } } /* the hourly job keeps a found symbol's price + history */
 function prevClose(sym) { var lv = S.L.live[sym]; return lv && lv.prev; }
 function closeOn(sym, d) { var a = series(sym), v = null; for (var i = 0; i < a.length; i++) { if (a[i][0] <= d) v = a[i][1]; else break; } return v; }
 function shareCalc(s) { return shareCalcAt(s); } /* one argument only: safe in .map() */
@@ -718,7 +748,7 @@ function totals() {
 }
 function homeTab() {
   var t = totals(), inv = t.sInv + t.cInv + t.fInv + t.oInv, val = t.sVal + t.cVal + t.fVal + t.oVal, pl = val - inv;
-  var h = acctBar() + savingsCard(t) + last15All() + takeOutCard();
+  pxAuto(); var h = acctBar() + pxBar() + savingsCard(t) + last15All() + takeOutCard();
   h += '<div class="card"><h2>WHERE YOUR MONEY IS</h2>' + donut(myShares().map(function (s) { return { n: s.name, v: shareCalc(s).val || 0 }; }).concat(t.fVal ? [{ n: 'Mutual funds', v: t.fVal }] : [], myOthers().map(function (o) { return { n: OTYPE[o.type].slice(3) + ' · ' + o.name, v: otherCalc(o).val }; }), t.cVal ? [{ n: 'Crypto', v: t.cVal }] : [])) + '</div>';
   var hist = worthHistory();
   if (hist.v.length > 2) h += '<div class="card"><h2>PUT IN vs WORTH · SHARES</h2>' + rngBtns('render()') + lineChart(cut(hist.v, S.rng), { line2: cut(hist.i, S.rng) }) + '<p class="hint">Solid = worth that day, dashed = money put in.</p></div>';
@@ -764,7 +794,7 @@ function shBreakeven(inv, qty, mode) { return shSellFor(inv, qty, mode); }
 function slabF() { var st = S.L.hold.settings.shares; return (st.slabPct != null ? st.slabPct : 30) / 100 * (1 + st.cessPct / 100); }
 /* 📅 when was it last at this price (daily closes since `since`) */
 function lastAt(key, target, since) {
-  var a = series(key).filter(function (p) { return !since || p[0] >= since; }); if (!a.length || !target) return '';
+  var a = series(key).filter(function (p) { return !since || p[0] >= since; }); if (since && a.length < 5) { since = null; a = series(key); } /* bought days ago: look at the whole history */ if (!a.length || !target) return ''; if (a[a.length - 1][1] >= target) return ''; /* already there today - the ✅ says it */
   var hit = a.filter(function (p) { return p[1] >= target; }), hi = a.reduce(function (x, p) { return p[1] > x[1] ? p : x; });
   if (!hit.length) return '<div class="when" style="background:var(--surface2);border-radius:8px;padding:7px 10px;margin:6px 0;font-size:13px">🆕 Never this high' + (since ? ' since you bought' : '') + ' - highest ' + inr(hi[1], 2) + ' on ' + esc(fmtD(hi[0])) + '</div>';
   var l = hit[hit.length - 1], ago = days(l[0], todayIso());
@@ -807,20 +837,21 @@ function calcCard() {
   var md = k.mode || 'del', CH = chFn(md);
   var h = '<div class="card" id="calc"><h2>🧮 SHARE CALCULATOR · BEFORE YOU BUY</h2><div class="sw" style="margin-bottom:6px">' + [['del', '📦 Delivery (long term)'], ['intra', '⚡ Intraday (same day)']].map(function (m) { return '<button aria-pressed="' + (md === m[0]) + '" onclick="S.calc.mode=\'' + m[0] + '\';render()">' + m[1] + '</button>'; }).join('') + '</div><label>Share (NSE symbol, e.g. TCS)</label><input list="shl" value="' + esc(sym) + '" placeholder="TCS" autocapitalize="characters" onchange="S.calc.sym=this.value.trim().toUpperCase();S.calc.price=\'\';render()"><datalist id="shl">' + shSyms().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
     '<div style="display:flex;gap:8px"><div style="flex:1"><label>How many</label><input type="number" inputmode="numeric" value="' + k.qty + '" onchange="S.calc.qty=Math.max(1,Math.round(+this.value)||1);render()"></div><div style="flex:1"><label>Price ₹ per share</label><input type="number" inputmode="decimal" step="any" value="' + (k.price || (known ? known : '')) + '" placeholder="' + (known ? '' : 'type it') + '" onchange="S.calc.price=this.value;render()"></div></div>';
-  if (sym && !known) h += '<p class="hint" style="margin:4px 0">' + ((S.L.hold.watch || []).indexOf(sym) >= 0 || S.watchSent === sym ? '📡 ' + esc(sym) + '\'s price comes with the next price update (within an hour on market days). Type it meanwhile.' : 'No price for ' + esc(sym) + ' yet. <button class="btn" style="padding:2px 8px" onclick="shWatch(\'' + esc(sym) + '\')">📡 Get its price</button> or type it.') + '</p>';
+  if (sym && !known && !(S.pxTry = S.pxTry || {})[sym]) { S.pxTry[sym] = 1; setTimeout(function () { shWatch(sym); }, 50); } /* typed a new share: fetch it at once */
+  if (sym && !known) h += '<p class="hint" style="margin:4px 0">' + ((S.pxTry || {})[sym] ? (S.pxBusy ? '⏳ Getting ' + esc(sym) + '\'s live price…' : '⚠️ No live price for ' + esc(sym) + ' - check the NSE symbol, or type the price. <button class="btn" style="padding:2px 8px" onclick="shWatch(\'' + esc(sym) + '\')">📡 Try again</button>') : 'No price for ' + esc(sym) + ' yet. <button class="btn" style="padding:2px 8px" onclick="shWatch(\'' + esc(sym) + '\')">📡 Get its price now</button> or type it.') + '</p>';
   else if (known && !k.price) h += '<p class="hint" style="margin:4px 0">Price ' + ((S.L.live[sym] || {}).t ? 'from ' + esc(tm(S.L.live[sym].t * 1000)) : 'from the last update') + ' - change it to the price you will really pay.</p>';
   if (!sym || !p) return h + '<p class="hint">Type a share, how many and the price.</p></div>';
   var q = k.qty, v = q * p, b = CH(v, 'buy'), pay = v + b.total, be = shBreakeven(pay, q, md), wantR = pay * k.want / 100, tg = md === 'intra' ? shSellFor(pay + wantR / (1 - slabF()), q, 'intra') : shTarget(pay, q, wantR, false), tgL = shTarget(pay, q, wantR, true);
   h += '<div class="row"><span>' + q + ' × ' + inr(p, 2) + '</span><span class="r">' + inr(v, 2) + '</span></div>' + chRows(b, md) +
     '<div class="row" style="font-size:15px"><span><b>You pay</b></span><span class="r"><b>' + inr(pay, 2) + '</b></span></div><div class="row" style="border:2px solid var(--accent);border-radius:10px;padding:8px 10px;margin:6px 0"><span><b style="color:var(--accent)">⭐ Real cost per share</b><br><span class="hint">price + all buying charges</span></span><span class="r"><b style="font-size:19px;color:var(--accent)">' + inr(pay / q, 2) + '</b></span></div>' +
-    '<div class="card" style="margin:8px 0 0;border:2px solid var(--accent)"><div class="row"><span>⚖️ <b>No profit, no loss</b><br><span class="hint">sell at this price or more (after selling charges' + (md === 'intra' ? ', same day' : ' + ₹' + S.L.hold.settings.shares.dpPerSell + ' DP') + ')</span></span><span class="r"><b>' + inr(be, 2) + '</b><br><span class="hint">+' + ((be / p - 1) * 100).toFixed(2) + '% from ' + inr(p, 2) + '</span></span></div>' +
+    '<div class="card" style="margin:8px 0 0;border:2px solid var(--accent)"><div class="row"><span>⚖️ <b>No profit, no loss</b><br><span class="hint">sell at this price or more (after selling charges' + (md === 'intra' ? ', same day' : ' + ₹' + S.L.hold.settings.shares.dpPerSell + ' DP') + ')</span></span><span class="r"><b>' + inr(be, 2) + '</b><br><span class="hint">+' + ((be / p - 1) * 100).toFixed(2) + '% from ' + inr(p, 2) + '</span></span></div>' + (series(sym).length ? lastAt(sym, be, null) : '') +
     '<label>Profit I want (% of what I pay, after tax)</label><input type="number" inputmode="decimal" value="' + k.want + '" onchange="S.calc.want=+this.value||0;render()">' +
     (md === 'intra' ? '<div class="row"><span>🎯 ' + inr(wantR, 0) + ' profit in hand<br><span class="hint">same day, tax at your slab ' + (S.L.hold.settings.shares.slabPct || 30) + '% + cess</span></span><span class="r"><b>' + inr(tg, 2) + '</b></span></div><p class="hint" style="margin:4px 0 0">⚡ Not sold by 3:15 PM = auto-sold at the 3:15 PM price + ₹' + (S.L.hold.settings.shares.sqOffFee || 100) + ' + GST square-off fee (IIFL).</p></div>' :
-    '<div class="row"><span>🎯 ' + inr(wantR, 0) + ' profit in hand<br><span class="hint">sold within 1 year (20% tax)</span></span><span class="r"><b>' + inr(tg, 2) + '</b></span></div><div class="row"><span>🎯 same, after 1 year<br><span class="hint">12.5% tax (0 if under the ₹1.25 lakh free limit)</span></span><span class="r"><b>' + inr(tgL, 2) + '</b></span></div></div>') +
+    '<div class="row"><span>🎯 ' + inr(wantR, 0) + ' profit in hand<br><span class="hint">sold within 1 year (20% tax)</span></span><span class="r"><b>' + inr(tg, 2) + '</b></span></div>' + (series(sym).length ? lastAt(sym, tg, null) : '') + '<div class="row"><span>🎯 same, after 1 year<br><span class="hint">12.5% tax (0 if under the ₹1.25 lakh free limit)</span></span><span class="r"><b>' + inr(tgL, 2) + '</b></span></div></div>') +
     '<button class="btn" style="width:100%;margin-top:10px" onclick="sprBuy(this)">🧪 Practice buy ' + q + ' ' + esc(sym) + (md === 'intra' ? ' ⚡ intraday' : '') + ' for ' + inr(pay, 0) + '</button></div>';
   return h;
 }
-async function shWatch(sym) { try { await send({ t: 'watch', sym: sym }); S.watchSent = sym; toast('📡 Asked - the price comes with the next update'); render(); } catch (e) { toast('⚠️ ' + (e.message || e), 4000); } }
+
 function sprPends() { try { return JSON.parse(localStorage.getItem('mm_spp') || '[]'); } catch (e) { return []; } }
 function sprPend(m) { var a = sprPends(); a.push(m); localStorage.setItem('mm_spp', JSON.stringify(a.slice(-100))); }
 function spr() {
@@ -894,7 +925,7 @@ function xStory(kind, b, r) {
   var mk = +b.making || 0, base = b.grams * b.rate, mkg = base * mk / 100, gst = b.amount - base - mkg, v = b.grams * r, cut = v * xCut(b), lt = days(b.date, todayIso()) >= 730, tF = lt ? 0.125 * 1.04 : slabF(), get = v - cut;
   return gRows({ buy: [[b.grams.toFixed(3) + ' g × ' + inr(b.rate, 2) + ' <span class="hint">' + (kind === 'silver' ? 'silver' : b.form === 'jewel' ? '22K' : '24K') + ' rate</span>', base], ['Making ' + mk + '%', mkg], ['GST 3%', gst]], paid: b.amount, got: b.grams.toFixed(3) + ' g ' + (kind === 'silver' ? 'silver' : b.form === 'jewel' ? '22K jewellery' : '24K coin / bar'),
     now: [b.grams.toFixed(3) + ' g × ' + inr(r, 2) + ' <span class="hint">rate today</span>', v], sell: [['Shop pays ' + (xCut(b) * 100) + '% below the rate' + (b.form === 'jewel' ? ' (jewellery)' : ' (coin / bar)'), cut]], bank: get, tax: Math.max(0, get - b.amount) * tF,
-    taxLab: lt ? 'Long-term tax 12.5% + cess (held 2+ years)' : 'Tax at your slab + cess (held under 2 years)', tg: tgBox([['⚖️ No profit, no loss', b.amount / (b.grams * (1 - xCut(b))), r, 'rate per gram that gets back the ' + inr(b.amount, 0) + ' you paid, after the shop cut', 0], ['🎯 10% profit in your pocket', b.amount * (1.1 - tF) / (1 - tF) / (b.grams * (1 - xCut(b))), r, '+' + inr(b.amount * 0.1, 0) + ' after the shop cut and tax', 0]], null, null, '/g', b.grams, 'g'),
+    taxLab: lt ? 'Long-term tax 12.5% + cess (held 2+ years)' : 'Tax at your slab + cess (held under 2 years)', tg: tgBox([['⚖️ No profit, no loss', b.amount / (b.grams * (1 - xCut(b))), r, 'rate per gram that gets back the ' + inr(b.amount, 0) + ' you paid, after the shop cut', 1], ['🎯 10% profit in your pocket', b.amount * (1.1 - tF) / (1 - tF) / (b.grams * (1 - xCut(b))), r, '+' + inr(b.amount * 0.1, 0) + ' after the shop cut and tax', 1]], mKey(kind), null, '/g', b.grams, 'g', b.amount / b.grams, mKx(kind, r)),
     note: 'Making charge and GST are never paid back when you sell - only the metal is.' });
 }
 function sumAll(title, L) {
@@ -1001,7 +1032,7 @@ function fRealBox(f) {
   var c = fundCalc(f); if (!c.p) return ''; var R = fAt(f, c.p); if (!R.paid) return '<div class="card"><h2>💵 SELL NOW</h2><p class="hint" style="margin:0">🔒 All units are still in the 3-year tax-saver lock - nothing can be sold yet.</p></div>';
   var sh = S.L.hold.settings.shares, fs = S.L.hold.settings.funds || { slabPct: 30 }, realAt = function (n) { return fAt(f, n).real; }, hi = c.p * 20 + 100;
   var be = bisect(realAt, 0, 0.0001, hi), t10 = bisect(realAt, R.paid * 0.1, 0.0001, hi), stamp = R.paid * 0.00005 / 1.00005;
-  var tg = tgBox([['⚖️ No profit, no loss', be, c.p, 'NAV that gets back the ' + inr(R.paid, 0) + ' you put in, after exit load and tax', 0], ['🎯 10% profit in your pocket', t10, c.p, '+' + inr(R.paid * 0.1, 0) + ' after exit load and tax', 0]], null, null, '', R.units, 'unit', R.paid / R.units);
+  var tg = tgBox([['⚖️ No profit, no loss', be, c.p, 'NAV that gets back the ' + inr(R.paid, 0) + ' you put in, after exit load and tax', 1], ['🎯 10% profit in your pocket', t10, c.p, '+' + inr(R.paid * 0.1, 0) + ' after exit load and tax', 1]], fundKey(f), null, '', R.units, 'unit', R.paid / R.units);
   var inner = gRows({ buy: [['Money that bought units', R.paid - stamp], ['Stamp duty 0.005% (no buying fee on direct / regular funds)', stamp]], paid: R.paid, got: R.units.toFixed(3) + ' units (buy dates worked out from the SIP / statement):',
     now: [R.units.toFixed(3) + ' × NAV ' + inr(c.p, 2), R.val], sell: [['Exit load 1% on units under 1 year', R.load]], bank: R.bank, tax: R.tax,
     taxLab: c.eq ? 'Tax: long-term ' + sh.ltcgPct + '% + cess (first ' + inr(sh.ltcgExempt, 0) + ' a year free - this fund alone), short-term ' + sh.stcgPct + '% + cess' : 'Tax at the slab ' + slabOf(f.acct) + '% + cess (debt / liquid fund)',
@@ -1018,7 +1049,7 @@ function fundsAllBox() {
 function gRealBox(o) {
   var c = otherCalc(o); if (!c.p) return ''; var base = o.value || o.grams * o.rate, gst = o.gst || 0, mk = Math.max(0, o.cost - base - gst), cut = c.cutPct / 100, tF = c.taxPct / 100;
   var be = c.inv / (o.grams * (1 - cut)), t10 = c.inv * (1.1 - tF) / (1 - tF) / (o.grams * (1 - cut));
-  var tg = tgBox([['⚖️ No profit, no loss', be, c.p, 'rate per gram that gets back the ' + inr(c.inv, 0) + ' you paid, after the shop cut', 0], ['🎯 10% profit in your pocket', t10, c.p, '+' + inr(c.inv * 0.1, 0) + ' after the shop cut and tax', 0]], null, null, '/g', o.grams, 'g', c.inv / o.grams);
+  var tg = tgBox([['⚖️ No profit, no loss', be, c.p, 'rate per gram that gets back the ' + inr(c.inv, 0) + ' you paid, after the shop cut', 1], ['🎯 10% profit in your pocket', t10, c.p, '+' + inr(c.inv * 0.1, 0) + ' after the shop cut and tax', 1]], mKey(o.type), null, '/g', o.grams, 'g', c.inv / o.grams, mKx(o.type, c.p));
   var inner = gRows({ buy: [[o.grams + ' g × ' + inr(o.rate, 2) + ' <span class="hint">rate on your bill</span>', base], ['Making / other', mk > 1 ? mk : 0], ['GST 3%', gst]], paid: c.inv, got: o.grams + ' g ' + esc(o.purity || ''),
     now: [o.grams + ' g × ' + inr(c.p, 2) + ' <span class="hint">IBJA rate today</span>', c.val], sell: [['Shop pays ' + c.cutPct + '% below the rate', c.cut]], bank: c.get, tax: c.tax,
     taxLab: c.lt ? 'Long-term tax 12.5% + cess (held 2+ years)' : 'Tax at your slab + cess (held under 2 years; long-term in ' + c.ltIn + ' days)', tg: tg, note: 'GST and making are not paid back when you sell - only the metal is.' });
@@ -1047,7 +1078,7 @@ function sprCard() {
       (d || !c.live ? '' : tgLine(b.amount / b.qty, shBreakeven(b.amount, b.qty, b.mode), shSellFor(b.amount + b.amount * 0.1 / (1 - sprTaxF(b)), b.qty, b.mode), c.p, 'share', 2)) +
       (d || !c.live ? '' : cBox('s' + b.id, '💵 Buy → now → sell: every rupee', sStory(b, c.p))) +
       actRow([d ? null : ['Sell 🧪', "sprSell('" + b.id + "')"], d || b.real ? null : ['✅ Make real', "sprReal('" + b.id + "')", 'y'], ['🗑 Remove', "pDel('shares','" + b.id + "')"]]) +
-      (d ? '' : '<button class="btn" style="width:100%;margin-top:4px" onclick="S.spOpen=S.spOpen===\'' + b.id + '\'?null:\'' + b.id + '\';render()">⚖️ No-loss ' + inr(c.be, 2) + ' · ' + (ex ? 'hide ▲' : 'details ▼') + '</button>' + (ex ? sellCards({ paid: b.amount, qty: b.qty, p: c.live ? c.p : null, mode: b.mode, lt: days(b.date, todayIso()) > 365, key: c.live ? b.sym : null, since: null }) : '')) + '</div>';
+      (d ? '' : '<button class="btn" style="width:100%;margin-top:4px" onclick="S.spOpen=S.spOpen===\'' + b.id + '\'?null:\'' + b.id + '\';render()">⚖️ No-loss ' + inr(c.be, 2) + ' · ' + (ex ? 'hide ▲' : 'details ▼') + '</button>' + (ex ? sellCards({ paid: b.amount, qty: b.qty, p: c.live ? c.p : null, mode: b.mode, lt: days(b.date, todayIso()) > 365, key: series(b.sym).length ? b.sym : null, since: null }) : '')) + '</div>';
   });
   return h + '<p class="hint">Same IIFL charges as real (📦 delivery 0.5% + ₹' + S.L.hold.settings.shares.dpPerSell + ' DP · ⚡ intraday ' + (S.L.hold.settings.shares.intradayPct || 0.05) + '%, no DP). P/L = after selling charges and tax.</p>';
 }
@@ -1144,9 +1175,9 @@ function pkSum(k) {
   var w3 = 0; xprac(k).forEach(function (b) { if (!b.sold) w3 += xCalc(k, b).get; }); return [xStart(k), xCash(k) + w3];
 }
 function practiceTab() {
-  ratesLive(); dcxLive();
+  ratesLive(); dcxLive(); pxAuto();
   var pk = S.pk || 'shares', T0 = 0, T1 = 0;
-  var h = '<div class="card" style="border:1px dashed var(--muted)"><h2>🧪 PRACTICE · PRETEND MONEY</h2>' + PK.map(function (p) { var v = pkSum(p[0]); T0 += v[0]; T1 += v[1]; return '<div class="row"><span>' + p[1] + '</span><span class="r">' + inr(v[1], 0) + ' <span class="' + cls(v[1] - v[0]) + '">' + sgn(v[1] - v[0], 0) + '</span></span></div>'; }).join('') +
+  var h = pxBar() + '<div class="card" style="border:1px dashed var(--muted)"><h2>🧪 PRACTICE · PRETEND MONEY</h2>' + PK.map(function (p) { var v = pkSum(p[0]); T0 += v[0]; T1 += v[1]; return '<div class="row"><span>' + p[1] + '</span><span class="r">' + inr(v[1], 0) + ' <span class="' + cls(v[1] - v[0]) + '">' + sgn(v[1] - v[0], 0) + '</span></span></div>'; }).join('') +
     '<div class="row"><span><b>All practice</b></span><span class="r"><b>' + inr(T1, 0) + '</b> <span class="' + cls(T1 - T0) + '">' + sgn(T1 - T0, 0) + ' (' + pct((T1 - T0) / T0 * 100) + ')</span></span></div><p class="hint" style="margin:4px 0 0">Real prices, real charges, real tax - never added to your real savings. Each kind has its own ₹1,00,000.</p></div>';
   h += '<div class="sw" style="margin:0 0 8px">' + PK.map(function (p) { return '<button aria-pressed="' + (pk === p[0]) + '" onclick="S.pk=\'' + p[0] + '\';S.spOpen=null;render()">' + p[1] + '</button>'; }).join('') + '</div>';
   if (pk === 'shares') h += calcCard() + sprCard();
@@ -1461,14 +1492,14 @@ function cMath(amt, coins, sellPx) {
   var val = coins * sellPx, sFee = val * fp, sGst = sFee * gp, after = val - sFee - sGst, tds = val * c.tdsPct / 100, gain = val - amt, tax = Math.max(0, gain) * taxF();
   return { amt: amt, bFee: bFee, bGst: bGst, inCoins: amt - bFee - bGst, coins: coins, val: val, sFee: sFee, sGst: sGst, after: after, tds: tds, bank: after - tds, gain: gain, tax: tax, keep: after - tax - (tdsLost() ? tds : 0), pl: after - tax - (tdsLost() ? tds : 0) - amt };
 }
-function tgBox(rows, key, since, unit, qty, un, rc) {
+function tgBox(rows, key, since, unit, qty, un, rc, kx) {
   var H = '<div style="font:400 15px var(--head);letter-spacing:1px;margin:10px 0 2px;color:var(--accent)">🎯 WHEN TO SELL</div>', dg = function (p) { return p < 100 ? (p < 1 ? 6 : 2) : p >= 10000 ? 0 : 2; };
   return H + rows.map(function (x) { var p = x[1], now = x[2], d = now ? (p - now) / now * 100 : null, up = now ? p - now : null;
     return '<div class="row" style="padding:5px 0;font-size:13px"><span>' + x[0] + '<br><span class="hint">' + x[3] + '</span>' + (rc > 0 ? '<br><span style="color:var(--accent);font-weight:700">⭐ Real cost ' + inr(rc, dg(rc)) + (unit || (un ? ' a ' + un : '')) + '</span><br><span class="hint">must rise <b>' + (p >= rc ? '+' : '−') + inr(Math.abs(p - rc), dg(rc)) + (unit || (un ? ' a ' + un : '')) + '</b> above your real cost</span>' : '') + '</span><span class="r"><b style="font-size:15px">' + inr(p, dg(p)) + (unit || (un ? ' a ' + un : '')) + '</b>' +
       (now ? '<br><span class="mut" style="font-size:12px">now ' + inr(now, dg(now)) + (unit || (un ? ' a ' + un : '')) + '</span>' : '') +
       (d != null ? '<br><span class="' + (d <= 0 ? 'up' : 'dn') + '">' + (d <= 0 ? '✅ already above' : 'needs ' + pct(d) + ' · +' + inr(up, dg(up)) + (un ? ' a ' + un : '')) + '</span>' : '') + '</span></div>' +
       (qty && now && p > now ? '<div class="hint" style="margin:-2px 0 4px;text-align:right">your ' + (+qty).toLocaleString('en-IN', { maximumFractionDigits: 6 }) + ' ' + (un || '') + (qty != 1 && (un === 'share' || un === 'unit') ? 's' : '') + ' then sell for <b>' + inr(qty * p, 0) + '</b> (today ' + inr(qty * now, 0) + ', ' + sgn(qty * (p - now), 0) + ')</div>' : '') +
-      (key && x[4] ? lastAt(key, p, since) : '');
+      (key && x[4] ? lastAt(key, p * (kx || 1), since) : '');
   }).join('');
 }
 function tgPct(rows) { return '<div style="font:400 15px var(--head);letter-spacing:1px;margin:10px 0 2px;color:var(--accent)">🎯 WHEN TO SELL</div>' + rows.map(function (x) { var up = x[3] != null ? x[3] - x[4] : null; return '<div class="row" style="padding:5px 0;font-size:13px"><span>' + x[0] + '<br><span class="hint">' + x[2] + '</span></span><span class="r ' + (x[1] <= 0 ? 'up' : 'dn') + '"><b>' + (x[1] <= 0 ? '✅ already there' : 'each coin up ' + pct(x[1])) + '</b>' + (up != null ? '<br><span class="mut">sell all for <b>' + inr(x[3], 0) + '</b><br>today ' + inr(x[4], 0) + ' · ' + sgn(up, 0) + '</span>' : '') + '</span></div>'; }).join(''); }
