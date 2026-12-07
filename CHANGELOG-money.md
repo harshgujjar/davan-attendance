@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v1.42 (07-Dec-2026): under '⭐ Real cost per share / coin' the no-loss and 10% cards say 'must rise +₹x a share (coin) above your real cost' (target − real cost), user asked. Main functions: sellCards, cRows.
 - v1.41 (07-Dec-2026): crypto buy → now → sell (practice and real) - highlighted '⭐ Real cost per <coin>' (paid ÷ coins) after 'You get', and the same line under the ⚖️ no-loss and 🎯 10% targets, like the shares calculator (v1.39 / v1.40). Main function: cRows.
 - v1.40 (07-Dec-2026): share calculator - '⭐ Real cost per share' (paid ÷ qty) shown in the '⚖️ Sell price · no profit, no loss' and '🎯 For 10% profit in hand' cards, beside the sell price. Main function: sellCards.
 - v1.39 (07-Dec-2026): share calculator - '⭐ Real cost per share' shown highlighted (accent box, bigger number, 'price + all buying charges'), user asked. Main function: share calculator render (calcCard).
