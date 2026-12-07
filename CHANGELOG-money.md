@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v1.44 (07-Dec-2026): price job (davan-scraper money.yml) runs less to save free Actions minutes: weekdays 9:37, 11:37 am, 1:37, 3:37 pm + 6:47 pm IST, weekends once at 11:47 am (~115 runs a month, was ~270). Settings text updated. No new data.
 - v1.43 (07-Dec-2026): 🎯 When to sell boxes (real shares, share practice buys, funds NAV, gold per gram) show '⭐ Real cost' (paid ÷ qty) and 'must rise +₹x above your real cost' under each target. Main function: tgBox (new rc argument), shRealBox / fRealBox / gRealBox callers.
 - v1.42 (07-Dec-2026): under '⭐ Real cost per share / coin' the no-loss and 10% cards say 'must rise +₹x a share (coin) above your real cost' (target − real cost), user asked. Main functions: sellCards, cRows.
 - v1.41 (07-Dec-2026): crypto buy → now → sell (practice and real) - highlighted '⭐ Real cost per <coin>' (paid ÷ coins) after 'You get', and the same line under the ⚖️ no-loss and 🎯 10% targets, like the shares calculator (v1.39 / v1.40). Main function: cRows.

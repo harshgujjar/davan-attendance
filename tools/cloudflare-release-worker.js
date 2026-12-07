@@ -21,6 +21,7 @@
  *    davan_pub/sa_push (staff app -> ☁️ Cloud alerts -> "This laptop"). Cloud jobs must send {repo, run} = their own running GitHub run,
  *    which is checked with GH_TOKEN, so nobody else can post job alerts. 9:30 pm IST (cron 0,15 16 = 9:30 usage + 9:45 backup release):
  *    DB2 usage of the day as one alert; events older than 30 days are deleted. A timer that cannot start a job sends a red alert.
+ *  - v35 (07-Dec-2026): PUC scrape only 1:00 pm + 5:34 pm IST; college + PUC backup times start a run only when the main run failed (saves Actions minutes).
  *  - v34 (02-Dec-2026): GET /lab/wall (desktop logo through the worker), ?meshnames=1 + POST /lab/meshdel (remote-screen names sync / remove old duplicates).
  *  - v33 (02-Dec-2026): every PC Doctor alert names the PC (title) + a PC line (lab, IP, user, IST) + what it means / what to do (labAlertPc, LAB_ALERT_HELP, lab/cfg/alertHelp).
  *  - v32 (01-Dec-2026): POST /lab/diag - the PCDoctor-Check.bat report (text + screenshot) straight to DB5 lab/diag/<hwid> (B8 cannot reach GitHub).
@@ -45,7 +46,7 @@
  *    not by the text "MON-SAT" (the dashboard may store the days as 2-7). Paste this code AND add the two scraper timers (RELEASE-WORKER.md).
  *  - v5 (user, 11-Oct-2026: "puc html also runs a scraper - handle that in auto mode"): the PUC attendance scrape no longer needs
  *    an open puc.html tab. The worker starts davan-scraper .github/workflows/puc-scrape.yml (timed=yes) at the PUC slots
- *    10:34 am, 1:00, 3:18 and 5:34 pm IST and again 30 min later (backup), Monday-Saturday (own cron, PUC_CRON). puc_scrape.py
+ *    1:00 and 5:34 pm IST (v35; was also 10:34 / 3:18) and again 30 min later only if that run failed (backup), Monday-Saturday (own cron, PUC_CRON). puc_scrape.py
  *    decides the rest (PUC holiday / exam / Sunday = nothing, a slot that was already scraped is skipped).
  *
  * One-time setup (Cloudflare dashboard, works on the phone) - see RELEASE-WORKER.md in the repo for the steps with pictures-free detail:
@@ -62,8 +63,27 @@ const SCR_WORKFLOW = 'scrape.yml';
 const SCR_TIMES = ['07:30', '08:15', '12:00', '12:45'];   // UTC = 1:00 pm, 1:45 pm, 5:30 pm, 6:15 pm IST (the cron fires every 15 min 07-12 UTC)
 const SCR_CRON = '0,15,30,45 7,8,12 * * MON-SAT';
 // v5: PUC slots 10:34 / 13:00 / 15:18 / 17:34 IST + 30 min backups, in UTC
+// v35 (user, 07-Dec-2026: "PUC 2 times only, 1:00 and 5:34" - free Actions minutes): PUC runs at 1:00 pm and 5:34 pm IST only (the 1:00 run
+// catches up the morning). The cron text stays the same (no timer change in Cloudflare); the other minutes do nothing.
 const PUC_WORKFLOW = 'puc-scrape.yml';
-const PUC_TIMES = ['05:04', '05:34', '07:30', '08:00', '09:48', '10:18', '12:04', '12:34'];
+const PUC_TIMES = ['07:30', '08:00', '12:04', '12:34'];
+// v35: a backup time starts the job ONLY when the main run of that slot did not succeed (failed, cancelled or never started) - one free GitHub
+// read; before, every backup started a run that just said "already done" and still cost a billed minute. backup UTC -> main UTC
+const BACKUP_OF = { [SCR_WORKFLOW]: { '08:15': '07:30', '12:45': '12:00' }, [PUC_WORKFLOW]: { '08:00': '07:30', '12:34': '12:04' } };
+async function backupNeeded(env, wf, mainHm, d) {
+  try {
+    const since = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), +mainHm.slice(0, 2), +mainHm.slice(3)) - 120000).toISOString().slice(0, 19) + 'Z';
+    const r = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/' + wf + '/runs?per_page=10&created=%3E%3D' + since, { headers: GH_HDR(env) });
+    if (!r.ok) return true;   // cannot check -> start (safe side)
+    const runs = ((await r.json()).workflow_runs || []);
+    return !runs.some(x => x.status !== 'completed' || x.conclusion === 'success');
+  } catch (e) { return true; }
+}
+async function timedScrape(env, ctx, wf, hm, d, label) {
+  const main = (BACKUP_OF[wf] || {})[hm];
+  if (main && !(await backupNeeded(env, wf, main, d))) { console.log(label + ' backup ' + hm + ' skipped: the main run is fine'); return; }
+  await startOrAlert(startScrape(env, 'Cloudflare timer ' + hm + ' UTC' + (main ? ' (backup - main run failed)' : ''), wf), label);
+}
 const PUC_CRON = '0,4,18,30,34,48 5,7,8,9,10,12 * * MON-SAT';
 const GH_HDR = env => ({ 'Authorization': 'Bearer ' + env.GH_TOKEN, 'Accept': 'application/vnd.github+json', 'User-Agent': 'davan-release-worker',
   'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' });
@@ -1113,8 +1133,8 @@ export default {
       return; }   // v16: hourly Instagram, every day incl. Sunday
     if (d.getUTCDay() === 0) return;
     const puc = c.split(' ')[0].split(',').indexOf('4') >= 0;   // the PUC timer's minutes are 0,4,18,30,34,48; the college one's 0,15,30,45
-    if (puc) { if (PUC_TIMES.indexOf(hm) >= 0) ctx.waitUntil(startOrAlert(startScrape(env, 'Cloudflare timer ' + hm + ' UTC', PUC_WORKFLOW), 'The PUC scrape')); return; }
-    if (SCR_TIMES.indexOf(hm) >= 0) ctx.waitUntil(startOrAlert(startScrape(env, 'Cloudflare timer ' + hm + ' UTC'), 'The college scrape'));
+    if (puc) { if (PUC_TIMES.indexOf(hm) >= 0) ctx.waitUntil(timedScrape(env, ctx, PUC_WORKFLOW, hm, d, 'The PUC scrape')); return; }
+    if (SCR_TIMES.indexOf(hm) >= 0) ctx.waitUntil(timedScrape(env, ctx, SCR_WORKFLOW, hm, d, 'The college scrape'));
   },
   // GET /            -> health check (no release)
   // GET /?now=1      -> "Release now" from the staff app: the job releases only if the Super Admin pressed it

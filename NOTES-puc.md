@@ -6,4 +6,5 @@ Rules that touch PUC (from CLAUDE.md): the PUC app's Subject Map counts as "a su
 - (none recorded yet)
 
 ## History
+- 07-Dec-2026: cloud PUC scrape now starts only at 1:00 pm and 5:34 pm IST (Cloudflare worker v35, PUC_TIMES); the 1:30 / 6:04 backups start only when the main run failed. The PUC app's 10:34 / 3:18 schedule slots are no longer started (the 1:00 run catches up the morning). Saves Actions minutes.
 - 05-Dec-2026: file created when the notes were split per topic.
