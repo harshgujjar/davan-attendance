@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v1.41 (07-Dec-2026): crypto buy → now → sell (practice and real) - highlighted '⭐ Real cost per <coin>' (paid ÷ coins) after 'You get', and the same line under the ⚖️ no-loss and 🎯 10% targets, like the shares calculator (v1.39 / v1.40). Main function: cRows.
 - v1.40 (07-Dec-2026): share calculator - '⭐ Real cost per share' (paid ÷ qty) shown in the '⚖️ Sell price · no profit, no loss' and '🎯 For 10% profit in hand' cards, beside the sell price. Main function: sellCards.
 - v1.39 (07-Dec-2026): share calculator - '⭐ Real cost per share' shown highlighted (accent box, bigger number, 'price + all buying charges'), user asked. Main function: share calculator render (calcCard).
 - v1.38 (07-Dec-2026): share calculator (practice) - '⚖️ Sell price · no profit, no loss' and '🎯 For 10% profit in hand' show 'now ₹x a share' under the sell price, like v1.37's When to sell. Main function: sellCards.
