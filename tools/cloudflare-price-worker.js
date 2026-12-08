@@ -4,6 +4,8 @@
 // US shares (v2, money.html v1.46): u=AAPL,NVDA (prices in $), uh=AAPL (2 years of closes), fx=1 (USD -> INR rate)
 //   -> us: { AAPL: { p, prev, t, src } }, uhist: { AAPL: {...} }, fx: { p, prev, t }, fxhist (when fx=2)
 // Shares: Yahoo chart (NSE, .NS) -> Google Finance page fallback. Crypto: CoinDCX public ticker (last / ask = buy / bid = sell).
+// v8 (08-Dec-2026, money.html v1.65): f= adds bi (Screener 'Broad Industry') + mkt (its market code, e.g. IN0101) for the sector of shares
+//   outside the Nifty 200; ev=1 -> ev: { SYM: 'yyyy-mm-dd' } next board meeting for results (NSE event calendar, cookie like nh=), cached 6 h.
 // v7 (08-Dec-2026, money.html v1.59): n=SYM&nn=Company name -> news: {items:[{t,src,d,u,r}], ai, sum, m} = Google News (last 7 days, up to 8
 //   headlines); ✨ r = +1 good / 0 / -1 bad for someone who owns the share + a one-line summary, by Workers AI (binding AI, models tried
 //   in order, any failure = headlines without ratings). Cached 6 h, so one share costs at most 4 AI calls a day.
@@ -112,6 +114,7 @@ function scrParse(h) {
   if (res) o.reserves = last(res, 1)[0];
   if (bor && eq && res) { const b = last(bor, 1)[0], e = last(eq, 1)[0] + last(res, 1)[0]; if (e > 0) o.de = Math.round(b / e * 100) / 100; }
   const pr = last(row(shp, ['Promoters']), 8); if (pr.length) { o.prom = pr[pr.length - 1]; if (pr.length >= 5) o.promChg = Math.round((pr[pr.length - 1] - pr[pr.length - 5]) * 100) / 100; }
+  const bm = h.match(/href="\/market\/([A-Z0-9\/]+)"\s+target="_blank"\s+title="Broad Industry">([^<]*)</); if (bm) { o.mkt = bm[1].split('/').filter(Boolean).slice(0, 2).pop(); o.bi = txt(bm[2]); }
   o.ind = (h.match(/title="Industry">([^<]*)</) || [])[1]; o.sector = (h.match(/title="Broad Industry">([^<]*)</) || [])[1];
   if (o.ind) o.ind = txt(o.ind); if (o.sector) o.sector = txt(o.sector);
   o.name = txt((h.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1] || '');
@@ -144,6 +147,22 @@ async function company(sym) {
   } catch (e) { return { _err: String(e).slice(0, 80) }; }
 }
 
+async function evCal() {
+  try {
+    const hd = Object.assign({}, UA, { 'Accept': 'application/json, text/plain, */*', 'Accept-Language': 'en-US,en;q=0.9', 'Referer': 'https://www.nseindia.com/companies-listing/corporate-filings-event-calendar' });
+    const home = await fetch('https://www.nseindia.com/', { headers: hd }), ck = (home.headers.getSetCookie ? home.headers.getSetCookie() : [home.headers.get('set-cookie') || '']).map((c) => c.split(';')[0]).filter(Boolean).join('; ');
+    const r = await fetch('https://www.nseindia.com/api/event-calendar', { headers: Object.assign(hd, ck ? { Cookie: ck } : {}) });
+    if (!r.ok) return { _err: 'http ' + r.status };
+    const mo = { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06', Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' }, o = {}, td = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+    for (const x of await r.json()) {
+      if (!/result/i.test((x.purpose || '') + ' ' + (x.bm_desc || ''))) continue;
+      const m = String(x.date).match(/(\d+)-(\w{3})-(\d{4})/); if (!m || !mo[m[2]]) continue;
+      const d = `${m[3]}-${mo[m[2]]}-${m[1].padStart(2, '0')}`, k = String(x.symbol || '').toUpperCase(); if (!k || d < td) continue;
+      if (!o[k] || d < o[k]) o[k] = d;
+    }
+    return o;
+  } catch (e) { return { _err: String(e).slice(0, 80) }; }
+}
 const NEWS_MODELS = ['@cf/meta/llama-3.1-8b-instruct-fast', '@cf/zai-org/glm-4.7-flash', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
 const unx = (t) => String(t || '').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
 async function news(sym, name, env) {
@@ -193,9 +212,10 @@ export default {
     const fq2 = (u.searchParams.get('q') || '').slice(0, 60).trim(); if (fq2) out.find = await find(fq2);
     const fl = list(u, 'f').slice(0, 3); if (fl.length) { out.fund = {}; await Promise.all(fl.map(async (x) => { out.fund[x] = await company(x); })); }
     const ns = (u.searchParams.get('n') || '').toUpperCase().trim(); if (ok(ns)) out.news = await news(ns, (u.searchParams.get('nn') || '').slice(0, 80), env);
+    const ev = u.searchParams.get('ev'); if (ev) out.ev = await evCal();
     if (fq) { const y = await yahoo('USDINR=X', fq === '2', ''); if (y) { out.fx = y.v; if (y.h) out.fxhist = y.h; } }
-    const long = (xl.length || fl.length || fq2 || ns) && !s.length && !c.length && !us.length;   /* history / company numbers only: keep 30 min */
-    const res = new Response(JSON.stringify(Object.assign({ t: Math.floor(Date.now() / 1000), sh, hist, cx: await coins(c), us: usd, uhist }, out)), { headers: long ? Object.assign({}, CORS, { 'Cache-Control': 'public, max-age=' + (ns ? 21600 : 1800) }) : CORS });
+    const long = (xl.length || fl.length || fq2 || ns || ev) && !s.length && !c.length && !us.length;   /* history / company numbers only: keep 30 min */
+    const res = new Response(JSON.stringify(Object.assign({ t: Math.floor(Date.now() / 1000), sh, hist, cx: await coins(c), us: usd, uhist }, out)), { headers: long ? Object.assign({}, CORS, { 'Cache-Control': 'public, max-age=' + (ns || ev ? 21600 : 1800) }) : CORS });
     ctx.waitUntil(cache.put(key, res.clone()));
     return res;
   },
