@@ -4,6 +4,9 @@
 // US shares (v2, money.html v1.46): u=AAPL,NVDA (prices in $), uh=AAPL (2 years of closes), fx=1 (USD -> INR rate)
 //   -> us: { AAPL: { p, prev, t, src } }, uhist: { AAPL: {...} }, fx: { p, prev, t }, fxhist (when fx=2)
 // Shares: Yahoo chart (NSE, .NS) -> Google Finance page fallback. Crypto: CoinDCX public ticker (last / ask = buy / bid = sell).
+// v7 (08-Dec-2026, money.html v1.59): n=SYM&nn=Company name -> news: {items:[{t,src,d,u,r}], ai, sum, m} = Google News (last 7 days, up to 8
+//   headlines); ✨ r = +1 good / 0 / -1 bad for someone who owns the share + a one-line summary, by Workers AI (binding AI, models tried
+//   in order, any failure = headlines without ratings). Cached 6 h, so one share costs at most 4 AI calls a day.
 // v6 (08-Dec-2026): q= company name search (Screener.in); f= adds reserves, ttmProfit / ttmSales, qYoY.
 // v5 (08-Dec-2026): x= daily open/high/low/close/volume up to 10 years, f= company numbers (Screener.in) for the 🔍 Advisor.
 // Sees only symbol names, never amounts. Each answer is cached 60 s so taps never hammer the sources.
@@ -141,6 +144,39 @@ async function company(sym) {
   } catch (e) { return { _err: String(e).slice(0, 80) }; }
 }
 
+const NEWS_MODELS = ['@cf/meta/llama-3.1-8b-instruct-fast', '@cf/zai-org/glm-4.7-flash', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
+const unx = (t) => String(t || '').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+async function news(sym, name, env) {
+  const q = (name || sym).replace(/\b(ltd|limited|corporation|company)\b\.?/gi, '').trim();
+  let items = [];
+  try {
+    const r = await fetch('https://news.google.com/rss/search?q=' + encodeURIComponent('"' + q + '" share OR stock when:7d') + '&hl=en-IN&gl=IN&ceid=IN:en', { headers: UA, cf: { cacheTtl: 3600 } });
+    const x = r.ok ? await r.text() : '';
+    for (const m of x.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+      const g = (k) => unx((m[1].match(new RegExp('<' + k + '[^>]*>([\\s\\S]*?)</' + k + '>')) || [])[1]);
+      let t = g('title'); const src = g('source'); if (src && t.endsWith(' - ' + src)) t = t.slice(0, -src.length - 3);
+      const d = Date.parse(g('pubDate')); if (!t || (d && Date.now() - d > 8 * 864e5)) continue;
+      if (!items.some((y) => y.t.toLowerCase() === t.toLowerCase())) items.push({ t, src, d: d || 0, u: g('link') });
+    }
+  } catch (e) {}
+  items = items.sort((a, b) => b.d - a.d).slice(0, 8);
+  const out = { items, ai: false };
+  if (!items.length || !env.AI) return out;
+  const prompt = 'Share: ' + q + ' (NSE ' + sym + ').\nHeadlines from the last 7 days:\n' + items.map((y, i) => (i + 1) + '. ' + y.t).join('\n') +
+    '\n\nFor someone who OWNS this share, rate each headline: 1 = good news for the share, 0 = neutral or not about this company, -1 = bad news. ' +
+    'Then write ONE short plain-English sentence (max 25 words) on what the week\'s news means for the share. Answer ONLY JSON: {"r":[numbers in order],"sum":"..."}';
+  for (const model of NEWS_MODELS) {
+    try {
+      const a = await env.AI.run(model, { messages: [{ role: 'system', content: 'You rate stock-market news headlines. Reply with JSON only.' }, { role: 'user', content: prompt }], max_tokens: model.includes('glm') ? 1600 : 300 });
+      const txt = String((a && (a.response || (a.choices && a.choices[0] && a.choices[0].message && a.choices[0].message.content))) || ''), j = JSON.parse((txt.match(/\{[\s\S]*\}/) || ['{}'])[0]);
+      if (Array.isArray(j.r) && j.r.length >= items.length * 0.5) {
+        items.forEach((y, i) => { const v = +j.r[i]; y.r = v > 0 ? 1 : v < 0 ? -1 : 0; });
+        out.ai = true; out.sum = String(j.sum || '').slice(0, 220); out.m = model.split('/').pop(); return out;
+      }
+    } catch (e) {}
+  }
+  return out;
+}
 export default {
   async fetch(req, env, ctx) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
@@ -156,9 +192,10 @@ export default {
     if (xl.length) { out.ohlc = {}; await Promise.all(xl.map(async (x) => { const y = await ohlc(xraw ? x : x.toUpperCase(), xr, xraw); if (y) out.ohlc[x] = y; })); }
     const fq2 = (u.searchParams.get('q') || '').slice(0, 60).trim(); if (fq2) out.find = await find(fq2);
     const fl = list(u, 'f').slice(0, 3); if (fl.length) { out.fund = {}; await Promise.all(fl.map(async (x) => { out.fund[x] = await company(x); })); }
+    const ns = (u.searchParams.get('n') || '').toUpperCase().trim(); if (ok(ns)) out.news = await news(ns, (u.searchParams.get('nn') || '').slice(0, 80), env);
     if (fq) { const y = await yahoo('USDINR=X', fq === '2', ''); if (y) { out.fx = y.v; if (y.h) out.fxhist = y.h; } }
-    const long = (xl.length || fl.length || fq2) && !s.length && !c.length && !us.length;   /* history / company numbers only: keep 30 min */
-    const res = new Response(JSON.stringify(Object.assign({ t: Math.floor(Date.now() / 1000), sh, hist, cx: await coins(c), us: usd, uhist }, out)), { headers: long ? Object.assign({}, CORS, { 'Cache-Control': 'public, max-age=1800' }) : CORS });
+    const long = (xl.length || fl.length || fq2 || ns) && !s.length && !c.length && !us.length;   /* history / company numbers only: keep 30 min */
+    const res = new Response(JSON.stringify(Object.assign({ t: Math.floor(Date.now() / 1000), sh, hist, cx: await coins(c), us: usd, uhist }, out)), { headers: long ? Object.assign({}, CORS, { 'Cache-Control': 'public, max-age=' + (ns ? 21600 : 1800) }) : CORS });
     ctx.waitUntil(cache.put(key, res.clone()));
     return res;
   },
