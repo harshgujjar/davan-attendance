@@ -4,6 +4,8 @@
 // US shares (v2, money.html v1.46): u=AAPL,NVDA (prices in $), uh=AAPL (2 years of closes), fx=1 (USD -> INR rate)
 //   -> us: { AAPL: { p, prev, t, src } }, uhist: { AAPL: {...} }, fx: { p, prev, t }, fxhist (when fx=2)
 // Shares: Yahoo chart (NSE, .NS) -> Google Finance page fallback. Crypto: CoinDCX public ticker (last / ask = buy / bid = sell).
+// v9 (08-Dec-2026, money.html v1.66): ai=tip&n=SYM&nn=name&c=<facts, max 900 chars> -> tipai: { t, m } = ✨ one plain line on what a tip
+//   means now (facts from the app + this week's headlines), Workers AI, same model list; cached 6 h per question; no AI = no line.
 // v8 (08-Dec-2026, money.html v1.65): f= adds bi (Screener 'Broad Industry') + mkt (its market code, e.g. IN0101) for the sector of shares
 //   outside the Nifty 200; ev=1 -> ev: { SYM: 'yyyy-mm-dd' } next board meeting for results (NSE event calendar, cookie like nh=), cached 6 h.
 // v7 (08-Dec-2026, money.html v1.59): n=SYM&nn=Company name -> news: {items:[{t,src,d,u,r}], ai, sum, m} = Google News (last 7 days, up to 8
@@ -196,6 +198,21 @@ async function news(sym, name, env) {
   }
   return out;
 }
+async function tipAi(sym, name, facts, env) {
+  if (!env.AI || !facts) return null;
+  const nw = await news(sym, name, {}), hl = (nw.items || []).slice(0, 6).map((y) => '- ' + y.t).join('\n');
+  const prompt = 'Share: ' + (name || sym) + ' (NSE ' + sym + ').\nFacts from the investor\'s app (trust these numbers, do not invent others):\n' + facts +
+    (hl ? '\nNews headlines this week:\n' + hl : '\nNo news this week.') +
+    '\n\nIn 2 short plain-English sentences (max 45 words in all) tell the investor what this tip means NOW and what to wait for. Simple words, no jargon, no new numbers, no advice to borrow. Answer with the sentences only.';
+  for (const model of NEWS_MODELS) {
+    try {
+      const a = await env.AI.run(model, { messages: [{ role: 'system', content: 'You explain stock tips to a careful Indian retail investor in very simple English.' }, { role: 'user', content: prompt }], max_tokens: model.includes('glm') ? 1500 : 160 });
+      let t = String((a && (a.response || (a.choices && a.choices[0] && a.choices[0].message && a.choices[0].message.content))) || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\s+/g, ' ').trim();
+      if (t.length > 20) return { t: t.slice(0, 400), m: model.split('/').pop() };
+    } catch (e) {}
+  }
+  return null;
+}
 export default {
   async fetch(req, env, ctx) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
@@ -211,11 +228,12 @@ export default {
     if (xl.length) { out.ohlc = {}; await Promise.all(xl.map(async (x) => { const y = await ohlc(xraw ? x : x.toUpperCase(), xr, xraw); if (y) out.ohlc[x] = y; })); }
     const fq2 = (u.searchParams.get('q') || '').slice(0, 60).trim(); if (fq2) out.find = await find(fq2);
     const fl = list(u, 'f').slice(0, 3); if (fl.length) { out.fund = {}; await Promise.all(fl.map(async (x) => { out.fund[x] = await company(x); })); }
-    const ns = (u.searchParams.get('n') || '').toUpperCase().trim(); if (ok(ns)) out.news = await news(ns, (u.searchParams.get('nn') || '').slice(0, 80), env);
+    const ns = (u.searchParams.get('n') || '').toUpperCase().trim(); if (ok(ns) && u.searchParams.get('ai') !== 'tip') out.news = await news(ns, (u.searchParams.get('nn') || '').slice(0, 80), env);
     const ev = u.searchParams.get('ev'); if (ev) out.ev = await evCal();
+    const ai = u.searchParams.get('ai') === 'tip' && ok(ns) ? 1 : 0; if (ai) { delete out.news; out.tipai = await tipAi(ns, (u.searchParams.get('nn') || '').slice(0, 80), (u.searchParams.get('c') || '').slice(0, 900), env); }
     if (fq) { const y = await yahoo('USDINR=X', fq === '2', ''); if (y) { out.fx = y.v; if (y.h) out.fxhist = y.h; } }
-    const long = (xl.length || fl.length || fq2 || ns || ev) && !s.length && !c.length && !us.length;   /* history / company numbers only: keep 30 min */
-    const res = new Response(JSON.stringify(Object.assign({ t: Math.floor(Date.now() / 1000), sh, hist, cx: await coins(c), us: usd, uhist }, out)), { headers: long ? Object.assign({}, CORS, { 'Cache-Control': 'public, max-age=' + (ns || ev ? 21600 : 1800) }) : CORS });
+    const long = (xl.length || fl.length || fq2 || ns || ev || ai) && !s.length && !c.length && !us.length;   /* history / company numbers only: keep 30 min */
+    const res = new Response(JSON.stringify(Object.assign({ t: Math.floor(Date.now() / 1000), sh, hist, cx: await coins(c), us: usd, uhist }, out)), { headers: long ? Object.assign({}, CORS, { 'Cache-Control': 'public, max-age=' + (ai && !out.tipai ? 60 : ns || ev ? 21600 : 1800) }) : CORS });
     ctx.waitUntil(cache.put(key, res.clone()));
     return res;
   },
