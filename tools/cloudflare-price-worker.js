@@ -4,6 +4,9 @@
 // US shares (v2, money.html v1.46): u=AAPL,NVDA (prices in $), uh=AAPL (2 years of closes), fx=1 (USD -> INR rate)
 //   -> us: { AAPL: { p, prev, t, src } }, uhist: { AAPL: {...} }, fx: { p, prev, t }, fxhist (when fx=2)
 // Shares: Yahoo chart (NSE, .NS) -> Google Finance page fallback. Crypto: CoinDCX public ticker (last / ask = buy / bid = sell).
+// v10 (08-Dec-2026, money.html v1.70): NSE SME shares (e.g. ICELCO = IC Electricals): Yahoo knows them only as SYM-SM.NS, with little or no
+//   history -> s= / h= try SYM-SM.NS after SYM.NS; x= falls back to Screener's daily price chart (close + volume, o = h = l = close) when Yahoo has
+//   under 60 days; the result says src: 'screener'.
 // v9 (08-Dec-2026, money.html v1.66): ai=tip&n=SYM&nn=name&c=<facts, max 900 chars> -> tipai: { t, m } = ✨ one plain line on what a tip
 //   means now (facts from the app + this week's headlines), Workers AI, same model list; cached 6 h per question; no AI = no line.
 // v8 (08-Dec-2026, money.html v1.65): f= adds bi (Screener 'Broad Industry') + mkt (its market code, e.g. IN0101) for the sector of shares
@@ -20,6 +23,10 @@ const ok = (s) => /^[A-Z0-9&\-_.]{1,20}$/.test(s);
 const list = (u, k) => [...new Set((u.searchParams.get(k) || '').toUpperCase().split(',').map((x) => x.trim()).filter(ok))].slice(0, 40);
 
 async function yahoo(sym, hist, sfx) {
+  const y = await yahoo1(sym, hist, sfx); if (y || sfx !== undefined) return y;
+  return yahoo1(sym, hist, '-SM.NS');   /* NSE SME board */
+}
+async function yahoo1(sym, hist, sfx) {
   for (const host of ['query1', 'query2']) {
     try {
       const r = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${sym.replace(/[^A-Za-z0-9.=\-&^]/g, '')}${sfx === undefined ? '.NS' : sfx}?range=${hist ? '2y' : '5d'}&interval=1d`, { headers: UA, cf: { cacheTtl: 60 } });
@@ -67,6 +74,37 @@ async function coins(want) {
 //   NSE symbols get .NS; xs=1 sends them as typed (indexes ^NSEI ^INDIAVIX ^GSPC, US tickers, BTC-USD).
 // f=SYM (up to 3, NSE): company numbers from Screener.in -> fund: { SYM: { pe, medPE, roe, roce, de, salesG, profitG, qProfit, prom, ind, pros, cons ... } }
 async function ohlc(sym, rng, raw) {
+  let o = await ohlc1(sym, rng, raw);
+  if (raw || (o && o.c.length >= 60)) return o;
+  const sm = await ohlc1(sym + '-SM', rng, false); if (sm && (!o || sm.c.length > o.c.length)) o = sm;   /* NSE SME board: SYM-SM.NS */
+  if (o && o.c.length >= 60) return o;
+  const sc = await scrPx(sym, { '1y': 365, '2y': 730, '5y': 1825, '10y': 3650 }[rng] || 730);
+  if (sc && sc.c.length > (o ? o.c.length : 0)) {
+    if (o && o.d.length && o.d[o.d.length - 1] > sc.d[sc.d.length - 1]) { const k = o.d.length - 1; ['d', 'o', 'h', 'l', 'c', 'v'].forEach((f) => sc[f].push(o[f][k])); }   /* today's bar from Yahoo */
+    return sc;
+  }
+  return o;
+}
+/* Screener.in daily price chart (close + volume) - for shares Yahoo has little history of */
+async function scrPx(sym, dd) {
+  try {
+    let cid = null, cons = false;
+    for (const path of ['/consolidated/', '/']) {
+      const r = await fetch('https://www.screener.in/company/' + encodeURIComponent(sym) + path, { headers: UA, cf: { cacheTtl: 21600 } });
+      if (!r.ok) continue; const h = await r.text(); cid = (h.match(/data-company-id="(\d+)"/) || [])[1]; cons = /data-consolidated="true"/.test(h); if (cid) break;
+    }
+    if (!cid) return null;
+    const r = await fetch(`https://www.screener.in/api/company/${cid}/chart/?q=Price-Volume&days=${dd}${cons ? '&consolidated=true' : ''}`, { headers: UA, cf: { cacheTtl: 3600 } });
+    if (!r.ok) return null;
+    const ds = (await r.json()).datasets || [], P = ds.find((x) => x.metric === 'Price'), V = ds.find((x) => x.metric === 'Volume'), vol = {};
+    if (!P || !P.values || P.values.length < 2) return null;
+    (V && V.values || []).forEach((x) => { vol[x[0]] = +x[1] || 0; });
+    const o = { d: [], o: [], h: [], l: [], c: [], v: [], cur: 'INR', src: 'screener' };
+    P.values.forEach((x) => { const c = Math.round(+x[1] * 100) / 100; if (!(c > 0)) return; o.d.push(String(x[0]).slice(0, 10)); o.o.push(c); o.h.push(c); o.l.push(c); o.c.push(c); o.v.push(vol[x[0]] || 0); });
+    return o.c.length ? o : null;
+  } catch (e) { return null; }
+}
+async function ohlc1(sym, rng, raw) {
   for (const host of ['query1', 'query2']) {
     try {
       const r = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}${raw ? '' : '.NS'}?range=${rng}&interval=1d`, { headers: UA, cf: { cacheTtl: 1800 } });
