@@ -4,6 +4,7 @@
 // US shares (v2, money.html v1.46): u=AAPL,NVDA (prices in $), uh=AAPL (2 years of closes), fx=1 (USD -> INR rate)
 //   -> us: { AAPL: { p, prev, t, src } }, uhist: { AAPL: {...} }, fx: { p, prev, t }, fxhist (when fx=2)
 // Shares: Yahoo chart (NSE, .NS) -> Google Finance page fallback. Crypto: CoinDCX public ticker (last / ask = buy / bid = sell).
+// v6 (08-Dec-2026): q= company name search (Screener.in); f= adds reserves, ttmProfit / ttmSales, qYoY.
 // v5 (08-Dec-2026): x= daily open/high/low/close/volume up to 10 years, f= company numbers (Screener.in) for the 🔍 Advisor.
 // Sees only symbol names, never amounts. Each answer is cached 60 s so taps never hammer the sources.
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36', 'Accept': '*/*' };
@@ -99,10 +100,13 @@ function scrParse(h) {
   const q = sec('quarters'), pl = sec('profit-loss'), bs = sec('balance-sheet'), shp = sec('shareholding');
   const last = (a, n) => (a || []).filter((x) => x != null).slice(-n);
   o.qProfit = last(row(q, ['Net Profit']), 8); o.qSales = last(row(q, ['Sales', 'Revenue']), 8); o.opm = last(row(q, ['OPM %', 'Financing Margin %']), 4);
+  const yoy = (a) => a.length >= 5 && a[a.length - 5] > 0 ? Math.round((a[a.length - 1] / a[a.length - 5] - 1) * 100) : null;
+  o.qYoY = { sales: yoy(o.qSales), profit: yoy(o.qProfit) }; if (o.qProfit.length >= 4) o.ttmProfit = o.qProfit.slice(-4).reduce((a, b) => a + b, 0); if (o.qSales.length >= 4) o.ttmSales = o.qSales.slice(-4).reduce((a, b) => a + b, 0);
   o.yProfit = last(row(pl, ['Net Profit']), 6); o.ySales = last(row(pl, ['Sales', 'Revenue']), 6);
   const qh = q.match(/<thead>[\s\S]*?<\/thead>/); if (qh) o.qEnd = txt([...qh[0].matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].slice(-1)[0][1]);
   const dep = row(bs, ['Deposits']), bor = row(bs, ['Borrowings', 'Borrowing']), eq = row(bs, ['Equity Capital']), res = row(bs, ['Reserves']);
   o.fin = !!dep;
+  if (res) o.reserves = last(res, 1)[0];
   if (bor && eq && res) { const b = last(bor, 1)[0], e = last(eq, 1)[0] + last(res, 1)[0]; if (e > 0) o.de = Math.round(b / e * 100) / 100; }
   const pr = last(row(shp, ['Promoters']), 8); if (pr.length) { o.prom = pr[pr.length - 1]; if (pr.length >= 5) o.promChg = Math.round((pr[pr.length - 1] - pr[pr.length - 5]) * 100) / 100; }
   o.ind = (h.match(/title="Industry">([^<]*)</) || [])[1]; o.sector = (h.match(/title="Broad Industry">([^<]*)</) || [])[1];
@@ -112,6 +116,14 @@ function scrParse(h) {
   o.pros = li('pros'); o.cons = li('cons');
   o.cid = (h.match(/data-company-id="(\d+)"/) || [])[1]; o.cons_ = /data-consolidated="true"/.test(h);
   return o;
+}
+// q=company name (v6, money.html v1.58 friend's tips): Screener.in search -> find: [{ name, sym, bse }] (bse = BSE code only, no NSE symbol)
+async function find(q) {
+  try {
+    const r = await fetch('https://www.screener.in/api/company/search/?q=' + encodeURIComponent(q) + '&v=3', { headers: UA, cf: { cacheTtl: 86400 } });
+    if (!r.ok) return [];
+    return (await r.json()).filter((x) => x.id && x.url).map((x) => { const m = x.url.match(/\/company\/([^/]+)\//); return m ? { name: x.name, sym: m[1], bse: /^\d+$/.test(m[1]) } : null; }).filter(Boolean).slice(0, 5);
+  } catch (e) { return []; }
 }
 async function company(sym) {
   const get = async (path) => { const r = await fetch('https://www.screener.in/company/' + encodeURIComponent(sym) + path, { headers: UA, cf: { cacheTtl: 21600 } }); return r.ok ? scrParse(await r.text()) : null; };
@@ -142,9 +154,10 @@ export default {
     const ch = list(u, 'ch').slice(0, 3); if (ch.length) { out.chist = {}; await Promise.all(ch.map(async (x) => { const y = await yahoo(x + '-INR', true, ''); if (y && y.h) out.chist[x] = y.h; })); }
     const xl = (u.searchParams.get('x') || '').split(',').map((x) => x.trim()).filter((x) => /^[A-Za-z0-9&\-_.^=]{1,20}$/.test(x)).slice(0, 10), xr = ['1y', '2y', '5y', '10y'].includes(u.searchParams.get('xr')) ? u.searchParams.get('xr') : '2y', xraw = !!u.searchParams.get('xs');
     if (xl.length) { out.ohlc = {}; await Promise.all(xl.map(async (x) => { const y = await ohlc(xraw ? x : x.toUpperCase(), xr, xraw); if (y) out.ohlc[x] = y; })); }
+    const fq2 = (u.searchParams.get('q') || '').slice(0, 60).trim(); if (fq2) out.find = await find(fq2);
     const fl = list(u, 'f').slice(0, 3); if (fl.length) { out.fund = {}; await Promise.all(fl.map(async (x) => { out.fund[x] = await company(x); })); }
     if (fq) { const y = await yahoo('USDINR=X', fq === '2', ''); if (y) { out.fx = y.v; if (y.h) out.fxhist = y.h; } }
-    const long = (xl.length || fl.length) && !s.length && !c.length && !us.length;   /* history / company numbers only: keep 30 min */
+    const long = (xl.length || fl.length || fq2) && !s.length && !c.length && !us.length;   /* history / company numbers only: keep 30 min */
     const res = new Response(JSON.stringify(Object.assign({ t: Math.floor(Date.now() / 1000), sh, hist, cx: await coins(c), us: usd, uhist }, out)), { headers: long ? Object.assign({}, CORS, { 'Cache-Control': 'public, max-age=1800' }) : CORS });
     ctx.waitUntil(cache.put(key, res.clone()));
     return res;

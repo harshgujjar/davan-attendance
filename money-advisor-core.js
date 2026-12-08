@@ -77,7 +77,7 @@
     var cf = ADV.cfg, sd = Math.min(Math.max(cf.atrStop * atr, c * cf.stopMin / 100), c * cf.stopMax / 100), stop = c - sd, tgt = c + cf.rr * sd;
     var trend = c > s200 && s50 > s200 ? 'up' : c < s200 && s50 < s200 ? 'down' : 'side';
     return { score: sc, parts: P, i: i, d: S.d[i], c: c, s20: S.s20[i], s50: s50, s200: s200, rsi: rsi, atr: atr, atrPct: ap, h52: h52, l52: l52, off52: off, dd: dd, r3: r3, r6: r6, r12: r12, x3: x3, x6: x6, x12: x12,
-      stop: stop, stopPct: sd / c * 100, tgt: tgt, tgtPct: cf.rr * sd / c * 100, lo: c - 0.5 * atr, hi: c + 0.25 * atr, trend: trend };
+      stop: stop, stopPct: sd / c * 100, tgt: tgt, tgtPct: cf.rr * sd / c * 100, lo: c - 0.5 * atr, hi: c + 0.25 * atr, trend: trend, hi20: maxOf(S.h, i - 19, i), dip: Math.max(s50, c - 1.5 * atr) };
   };
 
   /* market mood from the index: 🟢 strong / 🟡 cautious / 🔴 weak (+ VIX when given) */
@@ -128,14 +128,114 @@
     if (s >= ADV.cfg.buy.g && s < thr) why.push('score is good, but the market is ' + (m === 'r' ? 'weak' : 'cautious') + ', so it needs ' + thr);
     if (v === 'buy') todo = (held ? 'Can add · b' : 'B') + 'uy ' + ADV.rs(T.lo) + ' – ' + ADV.rs(T.hi) + ' · stop ' + ADV.rs(T.stop) + ' (−' + T.stopPct.toFixed(0) + '%) · target ' + ADV.rs(T.tgt) + ' (+' + T.tgtPct.toFixed(0) + '%) in up to 6 months';
     else if (v === 'wait') {
-      var w = [];
-      if (T.c < T.s200) w.push('it closes above ' + ADV.rs(T.s200) + ' (200-day)'); else if (T.c < T.s50) w.push('it closes above ' + ADV.rs(T.s50) + ' (50-day)');
-      if (T.rsi > 75) w.push('a dip to about ' + ADV.rs(T.s20) + ' (it is too hot now)');
+      /* gap 1 (08-Dec-2026): always a price or an event to watch, never a bare score */
+      var w = [], trig;
+      if (T.c < T.s200) { trig = T.s200; w.push('it closes above ' + ADV.rs(T.s200) + ' (200-day, the long trend turning up)'); }
+      else if (T.c < T.s50) { trig = T.s50; w.push('it closes above ' + ADV.rs(T.s50) + ' (50-day)'); }
+      else if (T.rsi > 75) { trig = T.dip; w.push('a dip to about ' + ADV.rs(T.dip) + ' (it is too hot now)'); }
+      else if (T.c < T.hi20 * 0.99) { trig = T.hi20; w.push('it closes above its recent high ' + ADV.rs(T.hi20) + ' (buyers back), or buy a dip near ' + ADV.rs(T.dip) + ' (50-day / support)'); }
+      else { trig = T.dip; w.push('a dip to about ' + ADV.rs(T.dip) + ' (50-day / support) - it has run up without enough strength behind it'); }
       if (F && F.q[0].s < 0) w.push('the next results show profit growth');
-      if (!w.length) w.push('the score reaches ' + thr + ' (now ' + s + ')');
       todo = (held ? "Hold, don't add" : "Don't buy yet") + ' · wait till ' + w.join(' and ') + ' · stop ' + ADV.rs(T.stop);
-    } else todo = held ? "Don't add · weak now · protect it: sell if it closes below " + ADV.rs(T.stop) + (T.c < T.s200 ? ' · it turns healthy again above ' + ADV.rs(T.s200) + ' (200-day)' : '') : "Don't buy · weak now" + (T.c < T.s200 ? ' · look again when it closes above ' + ADV.rs(T.s200) + ' (200-day)' : '');
-    return { v: v, s: s, thr: thr, todo: todo, why: why };
+    } else {
+      trig = T.c < T.s200 ? T.s200 : T.c < T.s50 ? T.s50 : Math.max(T.hi20, T.c);
+      todo = held ? "Don't add · weak now · protect it: sell if it closes below " + ADV.rs(T.stop) + (T.c < T.s200 ? ' · it turns healthy again above ' + ADV.rs(T.s200) + ' (200-day)' : '') : "Don't buy · weak now" + (T.c < T.s200 ? ' · look again when it closes above ' + ADV.rs(T.s200) + ' (200-day)' : '');
+    }
+    /* gap 2: a target on 🟡 / 🔴 too, clearly "if" - same formula as 🟢 (trigger price + 2 × the stop distance), the 52-week high as the first step */
+    var tgtIf = null;
+    if (v !== 'buy' && trig) { var sd = T.c - T.stop, b2 = trig + ADV.cfg.rr * sd, a2 = T.h52 > trig * 1.02 ? Math.min(T.h52, b2) : b2, hi2 = Math.max(T.h52 > trig * 1.02 ? T.h52 : b2, b2), one = Math.abs(hi2 - a2) / a2 < 0.03, pc = function (x) { var q = (x / T.c - 1) * 100; return (q >= 0 ? '+' : '') + q.toFixed(0) + '%'; };
+      tgtIf = { at: trig, lo: a2, hi: hi2, t: 'If it recovers (' + (trig > T.c * 1.005 ? 'closes above ' + ADV.rs(trig) : trig < T.c * 0.995 ? 'after a dip to ' + ADV.rs(trig) : 'from here') + '): ' + (one ? ADV.rs(b2) : ADV.rs(a2) + ' – ' + ADV.rs(hi2)) + ' in about 6 months (' + (one ? pc(b2) : pc(a2) + ' to ' + pc(hi2)) + ' from now) - only if that happens' }; }
+    return { v: v, s: s, thr: thr, todo: todo, why: why, tgtIf: tgtIf };
+  };
+  /* ---------- 📩 friend's tips (Stocks1 "CASE STUDY", pasted / shared from WhatsApp) - v1.58 ---------- */
+  var TIPF = [['no', /^case\s*study\b/i], ['ipe', /^industry\s*p\s*\/?\s*e/i], ['ind', /^(industry|sector)\b/i], ['co', /^(company|stock|name|scrip)\b/i], ['mcap', /^(market|m)\s*cap/i],
+    ['px', /^(trading|cmp|current\s*(market\s*)?price|ltp)\b/i], ['life', /^(life\s*time|all\s*time)\s*high/i], ['yhl', /^(year|yearly|52\s*w(ee)?k|1\s*y(ea)?r)\s*(high|h\b)/i], ['de', /^(debt\s*(2|to|\/)?\s*equity|d\s*\/\s*e\b)/i],
+    ['bv', /^book\s*value/i], ['pledge', /^pledg(e|ed|ing)?\b/i], ['cf', /^cash\s*flow/i], ['dy', /^div(idend)?\.?\s*yield/i], ['ev', /^ev\s*\/?\s*ebitda/i], ['roce', /^roce/i], ['roe', /^roe/i], ['peg', /^peg/i],
+    ['pe', /^(stock\s*)?p\s*\/?\s*e\b(?!g)/i], ['sg', /^sales\s*growth|^revenue\s*growth/i], ['sales', /^(sales|revenue)\b/i], ['pg', /^profit\s*growth/i], ['profit', /^(net\s*)?profit\b/i], ['res', /^reserves/i],
+    ['cagr', /^cagr/i], ['cwip', /^cwip/i], ['why', /^reasons?\s*(to|for)\s*invest/i], ['risk', /^(key\s*)?risks?\b/i], ['peers', /^peers?\b/i], ['candle', /^candle/i], ['mkt', /^market\s*analysis/i],
+    ['strat', /^investment\s*strategy|^allocation/i], ['method', /^method/i], ['exit', /^(exit|target)/i], ['dur', /^(duration|time\s*frame|holding\s*period|period)/i], ['view', /^(general\s*view|view|verdict)/i]];
+  ADV.TIPL = { no: 'Case study', co: 'Company', ind: 'Industry', mcap: 'Market cap', px: 'Trading at', life: 'Lifetime high', yhl: 'Year high / low', de: 'Debt to equity', bv: 'Book value', pledge: 'Pledge',
+    cf: 'Cash flow', dy: 'Dividend yield', ev: 'EV / EBITDA', roce: 'ROCE', roe: 'ROE', ipe: 'Industry P/E', peg: 'PEG', pe: 'P/E', sg: 'Sales growth', sales: 'Sales', pg: 'Profit growth', profit: 'Profit',
+    res: 'Reserves', cagr: 'CAGR', cwip: 'CWIP', why: 'Reasons to invest', risk: 'Key risks', peers: 'Peers', candle: 'Candlestick pattern', mkt: 'Market analysis', strat: 'Investment strategy',
+    method: 'Method', exit: 'Exit (target)', dur: 'Duration', view: 'General view' };
+  var LONG = { why: 1, risk: 1, peers: 1, candle: 1, mkt: 1, strat: 1, method: 1, view: 1 };
+  ADV.num = function (v) { if (v == null) return null; var s = String(v).replace(/,/g, ''), m = s.match(/-?\d+(\.\d+)?/); if (!m) return null; var n = +m[0]; if (/\d\s*(l|lakh|lac)\s*(cr|crore)/i.test(s)) n *= 1e5; else if (/\d\s*(k)\s*(cr|crore)/i.test(s)) n *= 1e3; return n; };
+  ADV.fd = function (d) { var m = String(d).match(/(\d{4})-(\d\d)-(\d\d)/); return m ? (+m[3]) + ' ' + 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[+m[2] - 1] + ' ' + m[1] : String(d); };
+  ADV.nums = function (v) { return (String(v || '').replace(/,/g, '').match(/\d+(\.\d+)?/g) || []).map(Number); };
+  ADV.tipParse = function (raw) {
+    var f = {}, cur = null;
+    String(raw || '').replace(/\r/g, '').split('\n').forEach(function (line) {
+      var l = line.replace(/[*_~`]/g, '').replace(/^[\s•\-–—>•▪️◾️🔹🔸👉✅☑️✔️📌⭐️➡️‍️\d.)]*(?=[A-Za-z])/u, '').trim();
+      if (!l) return;
+      var hit = null, listed = /^[\s*_]*\d{1,2}[.)]\s/.test(line);
+      for (var i = 0; i < TIPF.length && !hit && !(listed && cur && LONG[cur]); i++) { var m = l.match(TIPF[i][1]); if (m) hit = [TIPF[i][0], m[0]]; }
+      if (hit && hit[0] === 'pe' && !/^(stock\s*)?p\s*\/?\s*e\s*(ratio)?\s*[:\-–=@]?\s*[-\d₹(]/i.test(l)) hit = null;   /* "PE" must be a field with a number, not a word in a sentence */
+      if (hit && cur && LONG[cur] && !/[:\-–=@]/.test(l.slice(hit[1].length, hit[1].length + 25)) && l.length > hit[1].length + 30) hit = null;   /* a sentence inside reasons / risks */
+      if (hit) {
+        var v = l.slice(hit[1].length).replace(/^[^:\-–=@\w₹(]*?(ratio|of portfolio|\(.*?\))?\s*/i, '').replace(/^[\s:\-–=@]+/, '').trim();
+        if (hit[0] === 'yhl') v = v.replace(/^\s*\/?\s*low\s*[:\-–=@]*\s*/i, '');
+        if (hit[0] === 'no') v = v.replace(/^(no\.?|number|#)\s*[:\-–=]*\s*/i, '');
+        (f[hit[0]] = f[hit[0]] || []).push(v); cur = hit[0];
+      } else if (cur && LONG[cur]) { var a = f[cur]; a[a.length - 1] = (a[a.length - 1] ? a[a.length - 1] + '\n' : '') + l; }
+      else if (cur) { var b = f[cur]; if (!b[b.length - 1]) b[b.length - 1] = l; }
+    });
+    var g = function (k) { return f[k] ? f[k][0] : ''; }, ex = ADV.nums(g('exit')), du = String(g('dur')), dn = ADV.nums(du), mo = dn.length ? Math.max.apply(null, dn) * (/year|yr/i.test(du) ? 12 : /week/i.test(du) ? 0.25 : /day/i.test(du) ? 1 / 30 : 1) : 12;
+    return { f: f, raw: String(raw || '').slice(0, 8000), no: (g('no').match(/\d+/) || [''])[0], co: g('co').replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s*(ltd\.?|limited)\s*$/i, '').trim(), px: ADV.num(g('px')), tgt: ex.length ? ex[0] : null, tgt2: ex.length > 1 ? ex[1] : null,
+      months: Math.max(1, Math.min(60, Math.round(mo) || 12)), view: g('view').split('\n')[0].trim(), n: Object.keys(f).length };
+  };
+  /* check every number the tip wrote against Screener.in + the price history. ctx = { S (ADV.series), f (company numbers), d (tip date) } */
+  ADV.tipCheck = function (T, ctx) {
+    var f = ctx.f || {}, S = ctx.S, rows = [], miss = [], F = T.f, g = function (k) { return F[k] ? F[k][0] : null; }, r = ADV.round;
+    var i = null; if (S) for (var k = 0; k < S.n; k++) if (S.d[k] <= ctx.d) i = k;
+    var pxD = i != null ? S.c[i] : null, pxNow = S ? S.c[S.n - 1] : f.p, kk = pxD && pxNow ? pxD / pxNow : 1;
+    var near = function (a, b, pct, abs) { return a != null && b != null && (Math.abs(a - b) <= (abs || 0) || Math.abs(a - b) <= Math.abs(b) * pct / 100); };
+    function row(key, real, ok, note) { if (g(key) == null) return; rows.push({ k: key, l: ADV.TIPL[key], tip: String(g(key)).split('\n')[0].slice(0, 60), real: real, s: ok == null ? 0 : ok ? 1 : -1, n: note || '' }); }
+    var tp = ADV.num(g('px'));
+    if (g('px') != null) { var lo = i != null ? S.l[i] : null, hi = i != null ? S.h[i] : null; row('px', pxD != null ? ADV.rs(pxD) + ' close on ' + ADV.fd(S.d[i]) : 'no price', pxD != null ? near(tp, pxD, 3) || (tp >= lo * 0.995 && tp <= hi * 1.005) : null, pxD != null && lo != null ? 'day range ' + ADV.rs(lo) + ' – ' + ADV.rs(hi) : ''); }
+    if (f.mcap) row('mcap', '₹' + Math.round(f.mcap * kk).toLocaleString('en-IN') + ' Cr', near(ADV.num(g('mcap')), f.mcap * kk, 10));
+    if (g('yhl') != null && i != null) { var yy = ADV.nums(g('yhl')), H = -Infinity, L = Infinity, Hc = -Infinity, Lc = Infinity; for (var q = Math.max(0, i - 251); q <= i; q++) { H = Math.max(H, S.h[q]); L = Math.min(L, S.l[q]); Hc = Math.max(Hc, S.c[q]); Lc = Math.min(Lc, S.c[q]); }
+      var okH = yy[0] != null && (near(yy[0], H, 3) || near(yy[0], Hc, 3)), okL = yy[1] == null || near(yy[1], L, 3) || near(yy[1], Lc, 3); row('yhl', ADV.rs(H) + ' / ' + ADV.rs(L) + ' (closing ' + ADV.rs(Hc) + ' / ' + ADV.rs(Lc) + ')' + (S.n < 250 ? ', listed less than a year' : ''), okH && okL); }
+    if (g('life') != null) row('life', 'not checked', null, 'needs more than 2 years of prices');
+    if (f.de != null && !f.fin) row('de', String(f.de), near(ADV.num(g('de')), f.de, 20, 0.1));
+    if (f.bv != null) { var bvp = /%/.test(g('bv') || ''); row('bv', ADV.rs(f.bv) + ' a share (price / book ' + (pxNow / f.bv).toFixed(1) + ')', bvp ? false : near(ADV.num(g('bv')), f.bv, 10), bvp ? 'written as %, but book value is ₹ per share' : ''); }
+    if (f.dy != null) row('dy', f.dy + '%', near(ADV.num(g('dy')), f.dy / kk, 25, 0.3));
+    if (f.roce != null) row('roce', f.roce + '%', near(ADV.num(g('roce')), f.roce, 15, 1.5));
+    if (f.roe != null) row('roe', f.roe + '%', near(ADV.num(g('roe')), f.roe, 15, 1.5));
+    if (f.pe != null) row('pe', String(r(f.pe * kk)) + (f.medPE ? ' (its usual ' + f.medPE + ')' : ''), near(ADV.num(g('pe')), f.pe * kk, 15));
+    var iv = []; String(T.raw || '').replace(/,/g, '').replace(/industry\s*p\s*\/?\s*e\W{0,6}?(\d+(\.\d+)?)/gi, function (m0, n1) { iv.push(+n1); return m0; });
+    if (!iv.length && F.ipe) iv = F.ipe.map(ADV.num).filter(function (x) { return x != null; });
+    if (F.ipe) { var two = iv.some(function (x) { return Math.abs(x - iv[0]) > 0.5; }); row('ipe', two ? 'written two ways: ' + iv.join(' and ') : 'not checked', two ? false : null, two ? 'the same field has two different numbers' : 'no free source for the industry P/E'); }
+    var gr = function (key, G, Y, Q) { var t = ADV.num(g(key)); if (t == null) return;
+      if (Y == null && Q && Q.length >= 5 && Q[Q.length - 5] <= 0) { row(key, 'cannot compare', null, 'the same quarter a year ago was a loss, so a % rise means little'); return; } var c = [[Y, 'last quarter vs a year before'], [G && G.ttm, 'last 12 months'], [G && G['3y'], '3 years a year'], [G && G['5y'], '5 years a year']].filter(function (x) { return x[0] != null; }), m = c.filter(function (x) { return Math.abs(x[0] - t) <= 3; })[0];
+      row(key, m ? m[0] + '% (' + m[1] + ')' : c.map(function (x) { return x[0] + '% ' + x[1]; }).slice(0, 2).join(', '), c.length ? !!m : null); };
+    gr('sg', f.salesG, f.qYoY && f.qYoY.sales, f.qSales); gr('pg', f.profitG, f.qYoY && f.qYoY.profit, f.qProfit);
+    var amt = function (key, Q, Y, TT) { var t = ADV.num(g(key)); if (t == null) return; var c = [[Q && Q[Q.length - 1], 'last quarter'], [TT, 'last 12 months'], [Y && Y[Y.length - 1], 'last year']].filter(function (x) { return x[0] != null; }), m = c.filter(function (x) { return near(t, x[0], 10, 1); })[0];
+      row(key, m ? '₹' + Math.round(m[0]).toLocaleString('en-IN') + ' Cr (' + m[1] + ')' : c.map(function (x) { return '₹' + Math.round(x[0]).toLocaleString('en-IN') + ' Cr ' + x[1]; }).slice(0, 2).join(', '), c.length ? !!m : null); };
+    amt('sales', f.qSales, f.ySales, f.ttmSales); amt('profit', f.qProfit, f.yProfit, f.ttmProfit);
+    if (f.reserves != null) row('res', '₹' + Math.round(f.reserves).toLocaleString('en-IN') + ' Cr', near(ADV.num(g('res')), f.reserves, 10));
+    ['pledge', 'cf', 'ev', 'peg', 'cagr', 'cwip'].forEach(function (key) { row(key, 'not checked', null, 'no free source'); });
+    /* what the tip missed or got wrong */
+    var why = String(g('why') || ''), risk = String(g('risk') || '') + ' ' + String(g('mkt') || '');
+    if (/below\s*(the\s*)?(50|200|dma|moving)/i.test(why)) miss.push([-1, '"Below the 50 / 200-day average" is listed as a reason to invest - it means the price trend is DOWN (a warning, not a reason)']);
+    var oi = (f.cons || []).filter(function (x) { return /other income/i.test(x); })[0];
+    if (oi && !/other income|one.?off|exceptional|non.?recurring/i.test(risk + why)) miss.push([-1, 'Profit includes one-off other income (Screener.in: ' + oi.replace(/\.$/, '') + ') - not in the tip\'s risks']);
+    var ls = (f.qProfit || []).filter(function (x) { return x < 0; }).length; if (ls && !/loss/i.test(risk)) miss.push([-1, ls + ' loss quarter' + (ls > 1 ? 's' : '') + ' in the last ' + (f.qProfit || []).length + ' - not in the risks']);
+    if (f.promChg != null && f.promChg <= -3 && f.prom > 0 && !/promoter/i.test(risk)) miss.push([0, 'Promoters cut their holding by ' + Math.abs(f.promChg) + '% in a year - not mentioned']);
+    if (f.pe != null && f.medPE && f.pe > f.medPE * 1.5 && !/(costly|expensive|high\s*p\/?e|valuation)/i.test(risk)) miss.push([0, 'P/E ' + r(f.pe) + ' is well above its usual ' + f.medPE + ' - valuation risk not mentioned']);
+    if (T.tgt && pxNow && f.mcap && f.ttmProfit != null) {
+      var up = (T.tgt / pxNow - 1) * 100, need = f.mcap * T.tgt / pxNow, pe = f.medPE && f.medPE < 60 ? f.medPE : (ADV.num(g('ipe')) || 15), np = need / pe, x = f.ttmProfit > 0 ? np / f.ttmProfit : null;
+      miss.push([x == null ? -1 : x > 3 ? -1 : x > 1.5 ? 0 : 1, 'Target ' + ADV.rs(T.tgt) + ' = ' + (up >= 0 ? '+' : '') + up.toFixed(0) + '% from now. At a P/E of ' + r(pe) + ' the company must earn about ₹' + Math.round(np).toLocaleString('en-IN') + ' Cr a year' + (x != null ? ' (last 12 months ₹' + Math.round(f.ttmProfit).toLocaleString('en-IN') + ' Cr, ' + x.toFixed(1) + '×)' + (x > 3 ? ' - very optimistic' : x > 1.5 ? ' - needs strong growth' : ' - reachable') : ' - it made a loss in the last 12 months')]);
+    }
+    var bad = rows.filter(function (x) { return x.s < 0; }).length, good = rows.filter(function (x) { return x.s > 0; }).length;
+    return { rows: rows, miss: miss, good: good, bad: bad, pxD: pxD, i: i };
+  };
+  /* how a saved tip did: from the tip-day price (TRADING @, else that day's close) to the target within its duration */
+  ADV.tipResult = function (T, S, d) {
+    if (!S) return null; var i = null; for (var k = 0; k < S.n; k++) if (S.d[k] <= d) i = k; if (i == null) return null;
+    var p0 = T.px || S.c[i], end = new Date(d + 'T12:00:00Z'); end.setUTCDate(end.getUTCDate() + Math.round(T.months * 30.44)); var e = end.toISOString().slice(0, 10), hit = null, mx = 0;
+    for (k = i + 1; k < S.n && S.d[k] <= e; k++) { if (S.h[k] > mx) mx = S.h[k]; if (!hit && T.tgt && S.h[k] >= T.tgt) hit = S.d[k]; }
+    var now = S.c[S.n - 1], done = e < S.d[S.n - 1];
+    return { p0: p0, now: now, chg: (now / p0 - 1) * 100, hit: hit, done: done, end: e, best: mx, res: hit ? 'hit' : done ? 'miss' : 'open', prog: T.tgt ? Math.max(0, Math.min(100, (now - p0) / (T.tgt - p0) * 100)) : null };
   };
   ADV.label = { buy: '🟢 GOOD TO BUY NOW', wait: '🟡 WAIT', avoid: '🔴 AVOID', na: '⚪ NOT ENOUGH DATA' };
   ADV.datePos = function (S) { var o = {}; for (var i = 0; i < S.n; i++) o[S.d[i]] = i; return o; };
