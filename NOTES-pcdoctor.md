@@ -2,6 +2,8 @@
 Read this for ANY PC Doctor work. Newest first. Session story: SESSION-2026-12-04-pcdoctor.md. History: CHANGELOG-lab.md. Plan: ROADMAP-pcdoctor.md.
 Tools to read PCs: davan-scraper Actions DB5 cmd / peek / book / remove PC (CLAUDE.md has the rules).
 
+## ✅ 09-Dec-2026: "?" in PC alert titles fixed (agent 1.129, PD-Json escapes non-ASCII). User asked why PC Doctor alerts kept coming after "stop all": that switch was Widget updates (davan_pub/release_ctl stopAll); PC alerts are stopped by Console ☁️ Alerts (lab/cfg alertsOn) or the 🔔 page lab_* rows - all were ON. Check the next PC alert shows ✅ / 🪟.
+
 ## ⏭️ 1DAVAN / GUJJAR (ASUS TUF A15, hwid 90e4cc49c04fec48) arrow keys dead (05-Dec-2026)
 - driver_info (agent 1.128, match Keyboard|kbd|i8042|ATK|ASUS System): built-in keyboard = Standard PS/2 Keyboard (keyboard.inf, ACPI\VEN_MSFT&DEV_0001), signed, no error; ASUS System Control Interface v3 3.1.73.0 (19-Oct-2026); rogkb.inf 1.0.47.0 in the store (not bound). Windows 11 build 26300 (Insider build). External USB mice (Lenovo, Dell) connected. => no driver fault. BIOS test (user, 05-Dec): arrows dead in BIOS too, sometimes work = HARDWARE (keyboard ribbon / connector or the keyboard itself). Advised: shop reseats ribbon first, else replace keyboard; meanwhile USB keyboard or PowerToys remap. Nothing for PC Doctor to fix.
 - 1st driver_info (c179644884655817, wide match incl. HID|Fn) stayed 'running' and the PC stopped reporting for ~30 min; the 2nd (narrow match) finished in ~1 min. Mesh pdlog could not find the device by meshId end. Check whether driver_info can hang the agent (Win32_PnPSignedDriver) before using wide matches.

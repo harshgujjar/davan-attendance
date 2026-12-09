@@ -71,7 +71,9 @@ function PD-Log([string]$m) {
 function PD-NowMs { [int64](([datetimeoffset]::UtcNow).ToUnixTimeMilliseconds()) }
 function PD-IST([int64]$ms) { ([datetimeoffset]::FromUnixTimeMilliseconds($ms)).ToOffset([timespan]::FromHours(5.5)).ToString('dd MMM yyyy, h:mm tt') + ' IST' }
 function PD-ISTDate([int64]$ms = 0) { if (!$ms) { $ms = PD-NowMs }; ([datetimeoffset]::FromUnixTimeMilliseconds($ms)).ToOffset([timespan]::FromHours(5.5)).ToString('yyyy-MM-dd') }
-function PD-Json($o, [int]$d = 12) { $o | ConvertTo-Json -Depth $d -Compress }
+# 1.129 (user, 09-Dec-2026: alert titles showed "?" for ✅ / 🪟): Windows PowerShell 5.1 sends a string -Body as ISO-8859-1, so every emoji
+# became "?". PD-Json now writes every non-ASCII character as \uXXXX (valid JSON, pure ASCII), so every upload keeps its emoji.
+function PD-Json($o, [int]$d = 12) { [regex]::Replace(($o | ConvertTo-Json -Depth $d -Compress), '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value }) }
 function PD-ReadJson([string]$f) { try { if (Test-Path $f) { return (Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json) } } catch {}; $null }
 function PD-WriteJson([string]$f, $o) { try { [IO.File]::WriteAllText($f, (PD-Json $o), (New-Object Text.UTF8Encoding($false))) } catch {} }
 function PD-Sha256File([string]$f) { (Get-FileHash -Algorithm SHA256 -Path $f).Hash.ToLower() }
