@@ -1,10 +1,11 @@
 /* My Money - Gmail auto-read (Google Apps Script). Copied from My Money -> Settings -> 📬 Gmail auto-read
    (the app fills in ACCT and KEY), pasted once at script.google.com in that person's own Google login.
-   Every 2 hours it looks for new money mails (SIP alerts, mutual-fund statements, contract notes, and the
-   business mails once they are switched on in the app), encrypts each one with the My Money key and puts it in
+   Every 2 hours it looks for new money mails (SIP alerts, mutual-fund statements, contract notes, income-tax mails,
+   Form 16, bank statements / interest certificates, and the business mails once they are switched on in the app)
+   and new PDFs in the Drive Income Tax folder (v2), encrypts each one with the My Money key and puts it in
    the My Money inbox. The money job reads it from there; nothing is readable without the key.
    Run setup() once (Allow the Gmail permission). Stop: Triggers (clock icon) -> delete. */
-var ACCT = '__ACCT__', KEY = '__KEY__', VER = 1;
+var ACCT = '__ACCT__', KEY = '__KEY__', TAXDIR = '__TAXDIR__', VER = 2;
 var DB = 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app';
 var API = 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w';
 /* g = kind the job reads; pdf = send PDF attachments; on = always on, else only when My Money switched it on (mm/mcfg) */
@@ -13,6 +14,9 @@ var GROUPS = [
   { g: 'mftx', on: 1, q: 'from:(camsonline.com OR kfintech.com) subject:(purchase OR redemption OR switch OR "transaction confirmation")' },
   { g: 'cas', on: 1, pdf: 1, q: 'from:(cdslstatement.com OR nsdl.co.in OR mfcentral.com OR camsonline.com OR kfintech.com) subject:("Consolidated Account Statement" OR CAS) has:attachment' },
   { g: 'note', on: 1, pdf: 1, q: 'from:(iiflcapital.com OR iiflsecurities.com OR iifl.com OR dhan.co) subject:("contract note") has:attachment' },
+  { g: 'tax', on: 1, pdf: 1, q: 'from:(cpc.incometax.gov.in OR incometax.gov.in OR info.incometax.gov.in OR incometaxindiaefiling.gov.in OR tin-nsdl.com OR protean-tinpan.com OR tdscpc.gov.in)' },
+  { g: 'f16', on: 1, pdf: 1, q: 'subject:("Form 16" OR "Form-16" OR Form16 OR "Form No. 16") has:attachment' },
+  { g: 'bank', on: 1, pdf: 1, q: 'from:(bankofbaroda.com OR bankofbaroda.co.in OR bobfinancial.com OR axisbank.com OR axis.bank.in OR hdfcbank.com OR hdfcbank.net OR vijayabank.co.in) subject:(statement OR "interest certificate" OR "tax deduction" OR TDS OR "interest cum") has:attachment' },
   { g: 'biz', flag: 'biz', pdf: 1, q: 'from:(meesho.com OR gst.gov.in OR gstn.org.in OR gstsystem.gov.in)' }
 ];
 
@@ -46,6 +50,25 @@ function run() {
       });
     } catch (e) { err = G.g + ': ' + e; }
   });
+  if (TAXDIR && TAXDIR.indexOf('__') !== 0) { /* 📁 new PDFs in the Drive Income Tax folder (and its sub-folders) */
+    try {
+      var since = +(P.getProperty('drv') || (Date.now() - days * 864e5)), top = since;
+      var walk = function (f, depth) {
+        var it = f.getFiles();
+        while (it.hasNext()) {
+          var x = it.next(), t = Math.max(x.getLastUpdated().getTime(), x.getDateCreated().getTime()), id = 'd' + x.getId() + '_' + t;
+          if (t <= since || seen[id]) continue;
+          var nm = x.getName() || 'file', ty = (x.getMimeType() || '').toLowerCase();
+          if (!(/\.pdf$/i.test(nm) || ty.indexOf('pdf') >= 0) || x.getSize() > 4e6) continue;
+          fb_('POST', 'mm/in', enc_({ t: 'mail', g: 'drive', acct: ACCT, mid: id, from: 'Google Drive', to: '', subj: f.getName() + ' / ' + nm, date: t, body: '', atts: [{ n: nm, b64: Utilities.base64Encode(x.getBlob().getBytes()) }], v: VER }), tok);
+          seen[id] = 1; done.push(id); n++; if (t > top) top = t;
+        }
+        if (depth < 3) { var fs = f.getFolders(); while (fs.hasNext()) walk(fs.next(), depth + 1); }
+      };
+      walk(DriveApp.getFolderById(TAXDIR), 0);
+      P.setProperty('drv', String(Math.max(top, Date.now() - 6e5)));
+    } catch (e) { err = 'drive: ' + e; }
+  }
   P.setProperty('done', JSON.stringify(done.slice(-1500)));
   P.setProperty('first', '1');
   try { fb_('PUT', 'mm/ms/' + ACCT, { at: Date.now(), n: n, err: err, ver: VER }, tok); } catch (e) {}
