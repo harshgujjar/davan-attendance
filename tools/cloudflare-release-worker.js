@@ -21,6 +21,7 @@
  *    davan_pub/sa_push (staff app -> ☁️ Cloud alerts -> "This laptop"). Cloud jobs must send {repo, run} = their own running GitHub run,
  *    which is checked with GH_TOKEN, so nobody else can post job alerts. 9:30 pm IST (cron 0,15 16 = 9:30 usage + 9:45 backup release):
  *    DB2 usage of the day as one alert; events older than 30 days are deleted. A timer that cannot start a job sends a red alert.
+ *  - v36 (10-Dec-2026): a scrape that GitHub answers with 5xx (e.g. 504 at 1:01 pm) is retried twice, 20 s apart, after checking the run was not created anyway.
  *  - v35 (07-Dec-2026): PUC scrape only 1:00 pm + 5:34 pm IST; college + PUC backup times start a run only when the main run failed (saves Actions minutes).
  *  - v34 (02-Dec-2026): GET /lab/wall (desktop logo through the worker), ?meshnames=1 + POST /lab/meshdel (remote-screen names sync / remove old duplicates).
  *  - v33 (02-Dec-2026): every PC Doctor alert names the PC (title) + a PC line (lab, IP, user, IST) + what it means / what to do (labAlertPc, LAB_ALERT_HELP, lab/cfg/alertHelp).
@@ -172,12 +173,33 @@ async function startLabDaily(env) {
   const r = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/lab-daily.yml/dispatches', { method: 'POST', headers: GH_HDR(env), body: JSON.stringify({ ref: 'main' }) });
   return { ok: r.status === 204, msg: r.status === 204 ? 'lab-daily.yml started' : 'GitHub said ' + r.status };
 }
+// v36 (10-Dec-2026: PUC scrape "did not start, GitHub said 504" at 1:01 pm): a GitHub 5xx / network error is GitHub's own hiccup, so wait,
+// check whether the run was created anyway (a 504 often still starts it) and try again - up to 3 tries; the red alert only if all fail.
 async function startScrape(env, why, wf) {
   if (!env.GH_TOKEN) return { ok: false, msg: 'GH_TOKEN secret is not set' };
-  const r = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/' + (wf || SCR_WORKFLOW) + '/dispatches', {
-    method: 'POST', headers: GH_HDR(env), body: JSON.stringify({ ref: 'main', inputs: { timed: 'yes' } }),
-  });
-  return { ok: r.status === 204, msg: r.status === 204 ? (wf || SCR_WORKFLOW) + ' started (' + why + ')' : 'GitHub said ' + r.status + (r.status === 404 ? ' (the key cannot see davan-scraper)' : '') };
+  const w = wf || SCR_WORKFLOW, t0 = new Date(Date.now() - 60000).toISOString().slice(0, 19) + 'Z', errs = [];
+  for (let i = 0; i < 3; i++) {
+    if (i) {
+      await new Promise(ok => setTimeout(ok, 20000));
+      try {
+        const c = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/' + w + '/runs?per_page=5&created=%3E%3D' + t0, { headers: GH_HDR(env) });
+        if (c.ok && ((await c.json()).workflow_runs || []).length) return { ok: true, msg: w + ' started (' + why + ', after GitHub said ' + errs.join(', ') + ')' };
+      } catch (e) {}
+    }
+    let st = 0;
+    try {
+      const r = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/' + w + '/dispatches', {
+        method: 'POST', headers: GH_HDR(env), body: JSON.stringify({ ref: 'main', inputs: { timed: 'yes' } }),
+      });
+      st = r.status;
+    } catch (e) { st = 'network error'; }
+    if (st === 204) return { ok: true, msg: w + ' started (' + why + (i ? ', try ' + (i + 1) : '') + ')' };
+    errs.push(st);
+    if (typeof st === 'number' && st < 500) break;   // 401 / 403 / 404 / 422: a real problem, trying again will not help
+  }
+  const last = errs[errs.length - 1];
+  return { ok: false, msg: 'GitHub said ' + errs.join(', ') + (errs.length > 1 ? ' (' + errs.length + ' tries)' : '') + (last === 404 ? ' (the key cannot see davan-scraper)' : '')
+    + (typeof last !== 'number' || last >= 500 ? ' - GitHub was down; the backup 30 min later starts it if it is back' : '') };
 }
 
 // v7 (user, 13-Oct-2026: "PUC marks: not daily - by hand when I want, from the app"): GET /?marks=IA%20-%201&cls=2PUC-COM-A,1PUC-COM-B
