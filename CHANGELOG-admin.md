@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2049 · 10-Dec-2026 IST
+User: "Kiran logged in during exams, what is he doing - no idea how to find it". The Microsoft Clarity recordings (already in the app) had no name, so one person's sessions could not be found. Now every session is tagged with the person (identify + custom tags user / role / build) and every page opened (tag page + event "page: <menu name>"): clarity.microsoft.com -> Recordings -> Filters -> Custom tags -> user. No Firebase reads or writes. New dvClarityUser (called after login / app reopen), dvClarityPage (called from switchPanel).
+
 ## v2048 · 01-Dec-2026 IST
 User: "explanation is still one line" - phones and browsers kept the question bank downloaded earlier that day. New tiny file learn/bank-v.txt (= bank.json "v", now 3): placement.js (v18) fetches the bank again when it is newer; widgets check it every ~2 h (GitHub only, no DB reads). Raise both numbers with every bank change. Pairs with portal v11.136, student test 1037, staff widget w377. placement.js `loadBank`, widgets Placement.sync.
 
