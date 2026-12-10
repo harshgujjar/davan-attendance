@@ -2696,7 +2696,7 @@ try{window.__dvStuIdb=new Promise(function(res){try{var r=indexedDB.open('davan_
       <div class="sidebar-item" data-panel="user-management" onclick="switchPanel('user-management')" id="nav-user-management" style="display:none;">
         <span class="icon">👥</span> User Management
       </div>
-      <div class="sidebar-item" data-panel="login-activity" onclick="switchPanel('login-activity');renderLoginActivity()" id="nav-login-activity" style="display:none;">
+      <div class="sidebar-item" data-panel="login-activity" onclick="switchPanel('login-activity');renderLoginActivity();laSetTab('timeline')" id="nav-login-activity" style="display:none;">
         <span class="icon">🔍</span> Login Activity
       </div>
       <div class="sidebar-item" data-panel="tt-audit" onclick="switchPanel('tt-audit');ttaRender()" id="nav-tt-audit" style="display:none;">
@@ -4244,6 +4244,21 @@ try{window.__dvStuIdb=new Promise(function(res){try{var r=indexedDB.open('davan_
         <button id="la-tab-login" onclick="laSetTab('login')" style="padding:7px 16px;background:var(--accent);color:#000;border:none;font-size:12px;font-weight:700;cursor:pointer;">🔑 Logins</button>
         <button id="la-tab-activity" onclick="laSetTab('activity')" style="padding:7px 16px;background:transparent;color:var(--text);border:none;border-left:1px solid var(--border);font-size:12px;cursor:pointer;">📊 Activity</button>
         <button id="la-tab-syslog" onclick="laSetTab('syslog')" style="padding:7px 16px;background:transparent;color:var(--text);border:none;border-left:1px solid var(--border);font-size:12px;cursor:pointer;">🛠 System Log</button>
+        <button id="la-tab-timeline" onclick="laSetTab('timeline')" style="padding:7px 16px;background:transparent;color:var(--text);border:none;border-left:1px solid var(--border);font-size:12px;cursor:pointer;">🕒 Timeline</button>
+      </div>
+
+      <!-- ── 🕒 TIMELINE TAB (v2050) ── -->
+      <div id="la-pane-timeline" style="display:none;">
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">What each person did in the staff app: pages opened, buttons tapped, saves, leaving and coming back. Tap a person to see their day.</div>
+        <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center;">
+          <button class="btn" style="padding:7px 12px;" onclick="atvShift(-1)">◀</button>
+          <input type="date" id="atv-day" onchange="atvRender(this.value)" style="background:#111;color:#ccc;border:1px solid #2a2a2a;border-radius:8px;padding:7px 10px;font-size:13px;" />
+          <button class="btn" style="padding:7px 12px;" onclick="atvShift(1)">▶</button>
+          <button class="btn" style="padding:7px 12px;" onclick="atvRender(_atDay())">Today</button>
+          <button class="btn" style="padding:7px 12px;" onclick="atvRender(_atvDay)">🔄</button>
+        </div>
+        <div id="atv-box"></div>
+        <div id="atv-old"></div>
       </div>
 
       <!-- ── LOGIN TAB ── -->
@@ -14255,6 +14270,7 @@ async function onLoginSuccess() {
   if (_loginNotifOk) { try { localStorage.setItem(_loginNotifKey, String(Date.now())); } catch (e) {} }
   dvClarityUser(p);   // v2049: name on the Clarity recording (typed password or app reopened)
   const _loginHow = window._dvLoginWasManual ? 'typed password' : 'app reopened';   // v1853: shown on the Super Admin alert
+  try { actTrailInit(); actTrail('open', 'opened the app (' + _loginHow + ') · ' + _atDevice()); } catch (e) {}   // v2050 timeline
   window._dvLoginWasManual = false;
   if (_loginNotifOk && ['fulltime','visiting','vp','principal','manager','warden','hostel_head'].includes(p.role)) {
     // Delay 2s so facAlertBootstrap() finishes loading faWorkerUrl from Firestore first
@@ -18795,7 +18811,7 @@ async function laClear() {
 //  LOGIN ACTIVITY — TAB SWITCHER
 // ══════════════════════════════════════════════════════════════
 function laSetTab(tab) {
-  ['login','activity','syslog'].forEach(t => {
+  ['login','activity','syslog','timeline'].forEach(t => {
     const pane = document.getElementById('la-pane-'+t);
     const btn  = document.getElementById('la-tab-'+t);
     if (pane) pane.style.display = t===tab ? '' : 'none';
@@ -18807,6 +18823,7 @@ function laSetTab(tab) {
   });
   if (tab==='activity') actLogRender();
   if (tab==='syslog')   sysLogRender();
+  if (tab==='timeline') atvRender(_atvDay || _atDay());   // v2050
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -19245,6 +19262,176 @@ function mobCloseSidebar() {
   document.getElementById('main-sidebar').classList.remove('mob-open');
   document.getElementById('mob-overlay').classList.remove('active');
 }
+/* v2050 (user, 10-Dec-2026: "yes build the timeline" - Clarity had nothing for a Principal login during exams; his phone blocks it):
+   🕒 Who did what. Every staff app session writes a short trail to Firestore act_trail/<IST day>_<uid> (one doc per person per day):
+   app opened (typed password / app reopened, phone), every page opened, buttons tapped, saves made within 6 s of a tap (background
+   saves are left out), left the app / came back. Events are buffered and written at most once every 15 s (and when the app goes to
+   the background), so a normal day is ~20-60 small writes per person. Read on Login & Activity Log -> 🕒 Timeline (Super Admin).
+   Days older than 60 are listed there with a 🧹 button - deleted only when the Super Admin taps it (never-delete-without-asking rule). */
+const ACT_TRAIL_COL = 'act_trail', ACT_TRAIL_KEEP_DAYS = 60, ACT_TRAIL_MAX = 2500;
+const _atQ = []; let _atTimer = null, _atCount = 0, _atLastTap = 0, _atLastKey = '', _atLastKeyAt = 0, _atWrapped = false;
+function _atDay(ms) { return new Date((ms || Date.now()) + 19800000).toISOString().slice(0, 10); }
+function _atDevice() {
+  const ua = navigator.userAgent || '';
+  const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iPhone' : /Windows/i.test(ua) ? 'Windows PC' : /Mac OS/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux PC' : 'Device';
+  const br = /; wv\)/.test(ua) ? 'Davan app' : /SamsungBrowser/i.test(ua) ? 'Samsung Internet' : /Edg\//.test(ua) ? 'Edge' : /Firefox/i.test(ua) ? 'Firefox' : /Chrome/i.test(ua) ? 'Chrome' : /Safari/i.test(ua) ? 'Safari' : 'browser';
+  return os + ' · ' + br;
+}
+function actTrail(a, d) {
+  try {
+    if (_atCount >= ACT_TRAIL_MAX) return;
+    const t = Date.now(), key = a + '|' + (d || '');
+    if (key === _atLastKey && t - _atLastKeyAt < 3000) return;   // same thing twice in 3 s = one
+    _atLastKey = key; _atLastKeyAt = t; _atCount++;
+    _atQ.push({ t: t, a: a, d: String(d || '').slice(0, 90) });
+    if (!_atTimer) _atTimer = setTimeout(actTrailFlush, 15000);
+  } catch (e) {}
+}
+function actTrailFlush() {
+  try {
+    clearTimeout(_atTimer); _atTimer = null;
+    if (!_atQ.length || typeof db === 'undefined' || !db || !window.firebase || !firebase.firestore) return;
+    const p = (typeof currentProfile !== 'undefined') ? currentProfile : null, u = (typeof currentUser !== 'undefined') ? currentUser : null;
+    if (!p || !p.name || !u || !u.uid) { _atTimer = setTimeout(actTrailFlush, 15000); return; }   // not signed in yet - keep for later
+    const evs = _atQ.splice(0, _atQ.length), byDay = {};
+    evs.forEach(e => { (byDay[_atDay(e.t)] = byDay[_atDay(e.t)] || []).push(e); });
+    Object.keys(byDay).forEach(day => {
+      const list = byDay[day];
+      db.collection(ACT_TRAIL_COL).doc(day + '_' + u.uid).set({
+        day: day, uid: u.uid, name: p.name, role: p.role || '?', dev: _atDevice(), last: list[list.length - 1].t,
+        ev: firebase.firestore.FieldValue.arrayUnion.apply(null, list)
+      }, { merge: true }).catch(() => {});
+    });
+  } catch (e) {}
+}
+function actTrailInit() {
+  if (_atWrapped) return; _atWrapped = true;
+  try {
+    document.addEventListener('click', ev => {
+      _atLastTap = Date.now();
+      try {
+        const el = ev.target && ev.target.closest && ev.target.closest('button,[role="button"],a,.btn,[onclick]');
+        if (!el || el.closest('.sidebar-item') || el.closest('#panel-login-activity')) return;   // pages are logged on open; the log page itself is not
+        let txt = (el.getAttribute('aria-label') || el.title || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 50);
+        if (!txt || txt.length < 2) return;
+        actTrail('tap', txt);
+      } catch (e) {}
+    }, true);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') { actTrail('bg', 'left the app'); actTrailFlush(); }
+      else actTrail('fg', 'came back to the app');
+    });
+    window.addEventListener('pagehide', () => { actTrail('bg', 'left the app'); actTrailFlush(); });
+    const userSave = (path, how) => {
+      path = String(path || '');
+      if (!path || path.indexOf(ACT_TRAIL_COL) === 0 || path.indexOf('login_activity') === 0) return;
+      if (Date.now() - _atLastTap > 6000) return;   // background / automatic saves are not the person's action
+      actTrail('save', how + ' ' + path.replace(/^\/+/, '').slice(0, 70));
+    };
+    const wrap = (proto, m, how, pathOf) => {
+      if (!proto || typeof proto[m] !== 'function' || proto[m].__at) return;
+      const orig = proto[m];
+      const f = function () { try { userSave(pathOf(this), how); } catch (e) {} return orig.apply(this, arguments); };
+      f.__at = true; proto[m] = f;
+    };
+    const fsd = firebase.firestore && firebase.firestore.DocumentReference && firebase.firestore.DocumentReference.prototype;
+    const fsc = firebase.firestore && firebase.firestore.CollectionReference && firebase.firestore.CollectionReference.prototype;
+    const fsPath = r => r && r.path;
+    wrap(fsd, 'set', 'saved', fsPath); wrap(fsd, 'update', 'saved', fsPath); wrap(fsd, 'delete', 'deleted', fsPath); wrap(fsc, 'add', 'added to', fsPath);
+    const R = firebase.database && firebase.database.Reference && firebase.database.Reference.prototype;
+    const rtPath = r => { try { return decodeURIComponent(new URL(r.toString()).pathname); } catch (e) { return r && r.key; } };
+    wrap(R, 'set', 'saved', rtPath); wrap(R, 'update', 'saved', rtPath); wrap(R, 'remove', 'deleted', rtPath); wrap(R, 'push', 'added to', rtPath);
+  } catch (e) {}
+}
+
+/* ── 🕒 Timeline tab (Login & Activity Log) ── */
+let _atvDay = '', _atvUid = '', _atvDocs = [];
+const _AT_ROLE = { admin:'Admin', manager:'Manager', vp:'Vice Principal', principal:'Principal', fulltime:'Full-Time Faculty', visiting:'Visiting Faculty', warden:'Hostel Warden', hostel_head:'Hostel Head' };
+function _atRole(r) { return _AT_ROLE[r] || r || '?'; }
+function _atEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function _atTime(ms) { const d = new Date(ms + 19800000); let h = d.getUTCHours(), m = d.getUTCMinutes(); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + String(m).padStart(2, '0') + ' ' + ap; }
+function _atDur(ms) { const m = Math.round(ms / 60000); if (m < 1) return 'under 1 min'; if (m < 60) return m + ' min'; return Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; }
+async function atvRender(day) {
+  const box = document.getElementById('atv-box'); if (!box) return;
+  const inp = document.getElementById('atv-day');
+  _atvDay = day || (inp && inp.value) || _atDay();
+  if (inp) inp.value = _atvDay;
+  box.innerHTML = '<div style="padding:16px;color:var(--muted);font-size:12px;">Loading…</div>';
+  try {
+    actTrailFlush();
+    const snap = await db.collection(ACT_TRAIL_COL).where('day', '==', _atvDay).get();
+    _atvDocs = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.last || 0) - (a.last || 0));
+  } catch (e) { box.innerHTML = '<div style="padding:16px;color:var(--danger);font-size:12px;">❌ Could not load: ' + _atEsc(e.message) + '</div>'; return; }
+  if (!_atvDocs.length) {
+    const today = _atvDay === _atDay();
+    box.innerHTML = '<div class="empty"><div class="empty-icon">🕒</div>Nobody used the staff app on ' + (today ? 'today' : _atEsc(_atvDay)) + (_atvDay < '2026-12-10' ? '<br><span style="font-size:11px;">The timeline started on 10 Dec 2026 (v2050) - earlier days were not recorded.</span>' : '') + '</div>';
+  } else {
+    if (!_atvDocs.find(d => d.uid === _atvUid)) _atvUid = _atvDocs[0].uid;
+    const chips = _atvDocs.map(d => {
+      const ev = d.ev || [], first = ev.length ? Math.min.apply(null, ev.map(e => e.t)) : d.last;
+      const on = d.uid === _atvUid;
+      return '<div onclick="_atvUid=\'' + _atEsc(d.uid) + '\';atvRender(_atvDay)" style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;cursor:pointer;border:1px solid ' + (on ? 'var(--accent)' : 'var(--border)') + ';background:' + (on ? 'rgba(255,200,0,.10)' : 'transparent') + ';">'
+        + _facAvatar(d.name, 30, true) + '<div style="min-width:0;"><div style="font-size:12px;font-weight:700;"><span>' + _atEsc(d.name) + '</span></div>'
+        + '<div style="font-size:10px;color:var(--muted);">' + _atEsc(_atRole(d.role)) + ' · ' + _atTime(first) + ' – ' + _atTime(d.last) + ' · ' + ev.length + ' step' + (ev.length === 1 ? '' : 's') + '</div></div></div>';
+    }).join('');
+    box.innerHTML = '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">' + chips + '</div><div id="atv-list"></div>';
+    atvShowPerson();
+  }
+  try { _facAvatarInject(); } catch (e) {}
+  atvOldCheck();
+}
+const _AT_ICON = { open: '🔑', page: '📄', tap: '👆', save: '💾', bg: '🌙', fg: '☀️' };
+function atvLines(d) {
+  const ev = (d.ev || []).slice().sort((a, b) => a.t - b.t);
+  return ev.map((e, i) => {
+    let dur = '';
+    if (e.a === 'page' || e.a === 'open' || e.a === 'fg') {   // time spent = until the next page / leaving the app
+      const nx = ev.slice(i + 1).find(x => x.a === 'page' || x.a === 'bg' || x.a === 'open');
+      if (nx) dur = _atDur(nx.t - e.t);
+    }
+    return { t: e.t, icon: _AT_ICON[e.a] || '•', text: e.a === 'page' ? 'opened ' + e.d : e.a === 'tap' ? 'tapped “' + e.d + '”' : e.d, dur: dur, a: e.a };
+  });
+}
+function atvShowPerson() {
+  const el = document.getElementById('atv-list'); if (!el) return;
+  const d = _atvDocs.find(x => x.uid === _atvUid); if (!d) { el.innerHTML = ''; return; }
+  const lines = atvLines(d);
+  const pages = lines.filter(l => l.a === 'page').length, saves = lines.filter(l => l.a === 'save').length;
+  const rows = lines.map(l => '<div style="display:flex;gap:10px;padding:7px 4px;border-bottom:1px solid var(--border);font-size:12px;' + (l.a === 'bg' ? 'color:var(--muted);' : '') + (l.a === 'save' ? 'color:#f59e0b;' : '') + '">'
+    + '<span style="font-family:var(--mono);font-size:11px;color:var(--muted);min-width:62px;">' + _atTime(l.t) + '</span><span>' + l.icon + '</span>'
+    + '<span style="flex:1;">' + _atEsc(l.text) + (l.dur ? ' <span style="color:var(--muted);font-size:10px;">· ' + l.dur + '</span>' : '') + '</span></div>').join('');
+  el.innerHTML = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">'
+    + '<div style="font-size:13px;font-weight:800;"><span>' + _atEsc(d.name) + '</span></div>'
+    + '<span style="font-size:11px;color:var(--muted);">' + _atEsc(d.dev || '') + ' · ' + pages + ' page' + (pages === 1 ? '' : 's') + ' · ' + saves + ' save' + (saves === 1 ? '' : 's') + '</span>'
+    + '<button class="btn" style="padding:4px 10px;font-size:11px;" onclick="dvCopyText(atvCopyText(), this)">📋 Copy</button></div>'
+    + (rows || '<div style="padding:10px;color:var(--muted);font-size:12px;">No steps recorded.</div>');
+}
+function atvCopyText() {
+  const d = _atvDocs.find(x => x.uid === _atvUid); if (!d) return '';
+  return d.name + ' (' + _atRole(d.role) + ') · ' + _atvDay + ' · ' + (d.dev || '') + '\n' + atvLines(d).map(l => _atTime(l.t) + '  ' + l.icon + ' ' + l.text + (l.dur ? ' (' + l.dur + ')' : '')).join('\n');
+}
+function atvShift(n) { const d = new Date((_atvDay || _atDay()) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); atvRender(d.toISOString().slice(0, 10)); }
+async function atvOldCheck() {
+  const el = document.getElementById('atv-old'); if (!el) return;
+  el.innerHTML = '';
+  try {
+    const cut = _atDay(Date.now() - ACT_TRAIL_KEEP_DAYS * 86400000);
+    const s = await db.collection(ACT_TRAIL_COL).where('day', '<', cut).limit(400).get();
+    if (s.empty) return;
+    const days = [...new Set(s.docs.map(d => d.data().day))].sort();
+    window._atvOldIds = s.docs.map(d => d.id);
+    el.innerHTML = '<div style="margin-top:14px;padding:10px;border:1px dashed var(--border);border-radius:8px;font-size:12px;">🧹 ' + s.size + ' timeline' + (s.size === 1 ? '' : 's') + ' older than ' + ACT_TRAIL_KEEP_DAYS + ' days (' + _atEsc(days[0]) + (days.length > 1 ? ' to ' + _atEsc(days[days.length - 1]) : '') + ') '
+      + '<button class="btn" style="padding:4px 10px;font-size:11px;margin-left:6px;" onclick="atvOldDelete()">🗑 Delete these</button></div>';
+  } catch (e) {}
+}
+function atvOldDelete() {
+  const ids = window._atvOldIds || []; if (!ids.length) return;
+  dvConfirm('Delete old timelines', 'Delete ' + ids.length + ' timeline' + (ids.length === 1 ? '' : 's') + ' older than ' + ACT_TRAIL_KEEP_DAYS + ' days?', async () => {
+    try { for (let i = 0; i < ids.length; i += 400) { const b = db.batch(); ids.slice(i, i + 400).forEach(id => b.delete(db.collection(ACT_TRAIL_COL).doc(id))); await b.commit(); } dvToast('✅ Old timelines deleted', 'ok'); atvOldCheck(); }
+    catch (e) { dvToast('❌ ' + e.message, 'error', 5000); }
+  }, { icon: '🗑️', okLabel: 'Delete' });
+}
+
 /* v2049 (user, 10-Dec-2026: "Kiran logged in during exams - what is he doing?"): Microsoft Clarity recordings had no name, so the
    Super Admin could not find a person's sessions. Now each session carries the person (identify + tags user / role) and every page
    opened (tag page + event "page: ..."), so clarity.microsoft.com -> Recordings -> Filters -> Custom tags finds them. No Firebase cost. */
@@ -19259,11 +19446,13 @@ function dvClarityUser(p) {
 }
 function dvClarityPage(name) {
   try {
-    if (typeof clarity !== 'function' || !name) return;
+    if (!name) return;
     let label = '';
     const a = document.querySelector('[onclick*="switchPanel(\'' + name + '\'"]');
     if (a) label = (a.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     label = label || String(name);
+    try { actTrail('page', label); } catch (e) {}   // v2050 timeline
+    if (typeof clarity !== 'function') return;
     clarity('set', 'page', label);
     clarity('event', 'page: ' + label);
   } catch (e) {}
@@ -19532,7 +19721,7 @@ function setTopbarVersion(text) {
 // does not, or vice versa -- they are one atomic edit, always made in the
 // same pass as the version bump itself, before the changelog entry is
 // written, not after.
-const CODE_BUILD = 2049;  // always = HTML footer version number
+const CODE_BUILD = 2050;  // always = HTML footer version number
 const BUILD_TIMESTAMP = { date: '29-Sep-2026', time: '13:00', full: '29-Sep-2026 13:00 IST' }; // hardcoded build time — do NOT use runtime time. Bump in lockstep with CODE_BUILD, every time -- see HARD RULE 13 above.
 // v999: the latest published APK versionCode + download URL — PWA-owned, written to
 // davan_pub/widget_latest on every login (wcpPublishLatestApk) so (a) this same PWA can
@@ -30645,6 +30834,7 @@ function updateDataStrip() {
 // ── Fetch version from backend and populate footer ──────────────
 // HTML-side changelog entries (prepended above backend entries)
 const HTML_CHANGELOG = [
+{ v: 'v2050', date: '10-Dec-2026 IST', note: '🕒 Login & Activity Log → new Timeline tab (opens first): pick a day, tap a person and see what they did in the staff app - pages opened and for how long, buttons tapped, saves, leaving and coming back. Super Admin only.' },
 { v: 'v2049', date: '10-Dec-2026 IST', note: '🎥 Clarity recordings now carry the person\'s name, role and every page opened, so the Super Admin can find one person\'s sessions (clarity.microsoft.com → Recordings → Filters → Custom tags → user).' },
 { v: 'v2048', date: '01-Dec-2026 IST', note: '🧠 Placement: new answers and questions now show the same day (the app checks for a newer question bank), so the step-by-step answers appear at once.' },
 { v: 'v2047', date: '01-Dec-2026 IST', note: '🟢 Global Switches → Widget updates: the switch that is on now (Stop tonight / Stop until resume / Resume / Release now) is fully green with ✅, so you can see it at a glance; same for the filter buttons on the widget report, Student help and Student questions pages.' },
@@ -30659,7 +30849,6 @@ const HTML_CHANGELOG = [
 { v: 'v2038', date: '17-Nov-2026 IST', note: '📲 Widget report: tap any line of the all-students table (e.g. “No widget, did not open the student app in 7 days”) to see the students in it, numbered 1, 2, 3… with photo, class and URN. No database cost.' },
 { v: 'v2037', date: '17-Nov-2026 IST', note: '📲 Widget report: every line of the table now equals its button (Updated, Saw not updated, Not seen yet, Can\'t, Director, No widget, Slow phone); students not in the list are shown on their own lines. No database cost.' },
 { v: 'v2036', date: '17-Nov-2026 IST', note: '📲 Widget report: “Android, no widget → locked” now counts exactly the students under the “No widget” button (any phone type). No database cost.' },
-{ v: 'v2035', date: '17-Nov-2026 IST', note: '📲 Widget report: the “Android, no widget → locked” number now matches the “No widget” button (others shown on their own lines), and every student in the list has a serial number (1, 2, 3…). No database cost.' },
 ];
 
 function renderChangelogBody(backendRows, backendVersion) {

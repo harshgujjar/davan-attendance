@@ -1,8 +1,9 @@
 # NOTES - Staff app, student portal / widgets, results, library, placement, meter and other apps
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
-## 🎥 Who did what (10-Dec-2026, v2049)
-Staff app has Microsoft Clarity (project vzwrcdlt8z). From v2049 each recording carries custom tags user / role / build / page (dvClarityUser, dvClarityPage). Open item: user may want the Firebase "Who did what" timeline (page opens + saves per person per day, 60-day auto-delete) - offered, not built.
+## 🎥 Who did what (10-Dec-2026, v2049 / v2050)
+Clarity (project vzwrcdlt8z) recordings tagged user / role / page from v2049 - but phones that block clarity.ms (the Principal's) record nothing.
+v2050 🕒 Timeline = Login & Activity Log -> Timeline tab: Firestore act_trail/<IST day>_<uid> {day, uid, name, role, dev, last, ev[{t,a,d}]}, a = open/page/tap/save/bg/fg. Saves logged only within 6 s of a tap. 60-day clean-up only on the Super Admin's 🗑 tap. Open items: link "See what he did" from the 🔑 login alert; nicer names for save paths (now raw like app_data/allocations).
 
 ## 🎓 University Rank tab - BUILT 30-Nov-2026 (results.html r497)
 Admin-only tab in results.html: all BCA/BBA/BCom students by CGPA (ties 1,2,2,3), anyone with a fail / absent in any loaded sem or on a backlog list left out; same chips, column sort, search, Excel.

@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2050 · 10-Dec-2026 IST
+User: "yes build the timeline" - Clarity had nothing for the Principal's login during exams (his phone blocks clarity.ms). New 🕒 Timeline tab on Login & Activity Log (Super Admin, opens first): pick a day, tap a person (photo, role, first-last time) and see each step - app opened (typed password / app reopened, phone), pages opened with time spent, buttons tapped, saves made within 6 s of a tap, left / came back; 📋 Copy. Data: Firestore act_trail/<IST day>_<uid> (one doc per person per day, events buffered and written at most every 15 s + on leaving the app: ~20-60 writes per person per day; viewing = one read per person active that day). Days older than 60 are listed with a 🗑 button, deleted only when the Super Admin taps it. Functions: actTrail, actTrailFlush, actTrailInit (tap / visibility listeners, Firestore + RTDB write wrappers), atvRender, atvShowPerson, atvCopyText, atvOldCheck, atvOldDelete; dvClarityPage, laSetTab, post-login block.
+
 ## v2049 · 10-Dec-2026 IST
 User: "Kiran logged in during exams, what is he doing - no idea how to find it". The Microsoft Clarity recordings (already in the app) had no name, so one person's sessions could not be found. Now every session is tagged with the person (identify + custom tags user / role / build) and every page opened (tag page + event "page: <menu name>"): clarity.microsoft.com -> Recordings -> Filters -> Custom tags -> user. No Firebase reads or writes. New dvClarityUser (called after login / app reopen), dvClarityPage (called from switchPanel).
 
