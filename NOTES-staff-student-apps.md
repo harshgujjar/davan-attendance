@@ -1,6 +1,9 @@
 # NOTES - Staff app, student portal / widgets, results, library, placement, meter and other apps
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
+## 🎥 Who did what (10-Dec-2026, v2049)
+Staff app has Microsoft Clarity (project vzwrcdlt8z). From v2049 each recording carries custom tags user / role / build / page (dvClarityUser, dvClarityPage). Open item: user may want the Firebase "Who did what" timeline (page opens + saves per person per day, 60-day auto-delete) - offered, not built.
+
 ## 🎓 University Rank tab - BUILT 30-Nov-2026 (results.html r497)
 Admin-only tab in results.html: all BCA/BBA/BCom students by CGPA (ties 1,2,2,3), anyone with a fail / absent in any loaded sem or on a backlog list left out; same chips, column sort, search, Excel.
 University rank holders = `univ-ranks.json` on main (one block per year, newest first, matched by URN). Next year: add a new year block from the university PDF (scanned - type it in). 2025-26: 6 ranks, all DI (BBA II, III, IV, V; B.Com V, IX).
