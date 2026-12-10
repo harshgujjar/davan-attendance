@@ -5,7 +5,7 @@
    and new PDFs in the Drive Income Tax folder (v2), encrypts each one with the My Money key and puts it in
    the My Money inbox. The money job reads it from there; nothing is readable without the key.
    Run setup() once (Allow the Gmail permission). Stop: Triggers (clock icon) -> delete. */
-var ACCT = '__ACCT__', KEY = '__KEY__', TAXDIR = '__TAXDIR__', VER = 2;
+var ACCT = '__ACCT__', KEY = '__KEY__', TAXDIR = '__TAXDIR__', VER = 3;
 var DB = 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app';
 var API = 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w';
 /* g = kind the job reads; pdf = send PDF attachments; on = always on, else only when My Money switched it on (mm/mcfg) */
@@ -17,6 +17,7 @@ var GROUPS = [
   { g: 'tax', on: 1, pdf: 1, q: 'from:(cpc.incometax.gov.in OR incometax.gov.in OR info.incometax.gov.in OR incometaxindiaefiling.gov.in OR tin-nsdl.com OR protean-tinpan.com OR tdscpc.gov.in)' },
   { g: 'f16', on: 1, pdf: 1, q: 'subject:("Form 16" OR "Form-16" OR Form16 OR "Form No. 16") has:attachment' },
   { g: 'bank', on: 1, pdf: 1, q: 'from:(bankofbaroda.com OR bankofbaroda.co.in OR bobfinancial.com OR axisbank.com OR axis.bank.in OR hdfcbank.com OR hdfcbank.net OR vijayabank.co.in) subject:(statement OR "interest certificate" OR "tax deduction" OR TDS OR "interest cum") has:attachment' },
+  { g: 'cred', on: 1, q: 'from:alerts@axis.bank.in subject:"Credit transaction alert" NEFT' }, /* v3: salary credits -> 💼 Salary received */
   { g: 'biz', flag: 'biz', pdf: 1, q: 'from:(meesho.com OR gst.gov.in OR gstn.org.in OR gstsystem.gov.in)' }
 ];
 
