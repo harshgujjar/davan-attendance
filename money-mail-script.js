@@ -1,11 +1,13 @@
 /* My Money - Gmail auto-read (Google Apps Script). Copied from My Money -> Settings -> 📬 Gmail auto-read
    (the app fills in ACCT and KEY), pasted once at script.google.com in that person's own Google login.
-   Every 2 hours it looks for new money mails (SIP alerts, mutual-fund statements, contract notes, income-tax mails,
+   Every 2 hours (and, from v4, at once when My Money's 📬 Check mail now calls its web-app link) it looks for new money mails (SIP alerts, mutual-fund statements, contract notes, income-tax mails,
    Form 16, bank statements / interest certificates, and the business mails once they are switched on in the app)
    and new PDFs in the Drive Income Tax folder (v2), encrypts each one with the My Money key and puts it in
    the My Money inbox. The money job reads it from there; nothing is readable without the key.
-   Run setup() once (Allow the Gmail permission). Stop: Triggers (clock icon) -> delete. */
-var ACCT = '__ACCT__', KEY = '__KEY__', TAXDIR = '__TAXDIR__', VER = 3;
+   Run setup() once (Allow the Gmail permission), then Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone)
+   so 📬 Check mail now can wake it; the link only works with a code made from the My Money key. v4 also looks in Spam.
+   Stop: Triggers (clock icon) -> delete. */
+var ACCT = '__ACCT__', KEY = '__KEY__', TAXDIR = '__TAXDIR__', VER = 4;
 var DB = 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app';
 var API = 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w';
 /* g = kind the job reads; pdf = send PDF attachments; on = always on, else only when My Money switched it on (mm/mcfg) */
@@ -27,6 +29,13 @@ function setup() {
   run();
 }
 
+/* 📬 v4: My Money's "Check mail now" opens this web-app link with ?k=<code>; the code = SHA-256 of the key + "|mailnow" (first 24 hex) */
+function code_() { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, KEY + '|mailnow').map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('').slice(0, 24); }
+function doGet(e) {
+  var ok = e && e.parameter && e.parameter.k === code_(), out = { ok: ok };
+  if (ok) { var L = LockService.getScriptLock(); if (L.tryLock(60000)) { try { out.n = run(); } finally { L.releaseLock(); } } else out.busy = true; }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
 function run() {
   var P = PropertiesService.getScriptProperties(), done = JSON.parse(P.getProperty('done') || '[]'), seen = {}, n = 0, err = '';
   done.forEach(function (x) { seen[x] = 1; });
@@ -35,7 +44,7 @@ function run() {
   GROUPS.forEach(function (G) {
     if (!G.on && !flags[G.flag]) return;
     try {
-      GmailApp.search(G.q + ' newer_than:' + days + 'd', 0, 40).forEach(function (th) {
+      GmailApp.search(G.q + ' newer_than:' + days + 'd in:anywhere -in:trash', 0, 40).forEach(function (th) {
         th.getMessages().forEach(function (m) {
           var id = m.getId(); if (seen[id]) return;
           if (Date.now() - m.getDate().getTime() > days * 864e5) return;
@@ -72,7 +81,9 @@ function run() {
   }
   P.setProperty('done', JSON.stringify(done.slice(-1500)));
   P.setProperty('first', '1');
-  try { fb_('PUT', 'mm/ms/' + ACCT, { at: Date.now(), n: n, err: err, ver: VER }, tok); } catch (e) {}
+  var url = ''; try { url = ScriptApp.getService().getUrl() || ''; } catch (e) {}
+  try { fb_('PUT', 'mm/ms/' + ACCT, { at: Date.now(), n: n, err: err, ver: VER, url: url }, tok); } catch (e) {}
+  return n;
 }
 
 /* ---------- Firebase (anonymous sign-in, kept with its refresh token) ---------- */

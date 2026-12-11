@@ -106,6 +106,16 @@ async function startIg(env) {
   const r = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/ig-posts.yml/dispatches', { method: 'POST', headers: GH_HDR(env), body: JSON.stringify({ ref: 'main' }) });
   return { ok: r.status === 204, msg: r.status === 204 ? 'ig-posts.yml started' : 'GitHub said ' + r.status };
 }
+// v35 (user, 11-Dec-2026: "check mail now" in My Money): start davan-scraper money.yml once the Gmail scripts have sent the new mails.
+// Same pattern as Instagram: refuses a second start within 45 s; the job's concurrency group queues a double start.
+let _moneyLast = 0;
+async function startMoney(env) {
+  if (!env.GH_TOKEN) return { ok: false, msg: 'GH_TOKEN secret is not set' };
+  if (Date.now() - _moneyLast < 45000) return { ok: true, msg: 'already started a moment ago' };
+  _moneyLast = Date.now();
+  const r = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/money.yml/dispatches', { method: 'POST', headers: GH_HDR(env), body: JSON.stringify({ ref: 'main' }) });
+  return { ok: r.status === 204, msg: r.status === 204 ? 'money.yml started' : 'GitHub said ' + r.status };
+}
 // v16 (user, 31-Oct-2026: "new post is on Instagram but not showing"): GitHub ran the hourly ig-posts.yml only ~3 times a day, so a new post
 // waited up to 7 h. The worker's own timer IG_CRON now starts it every hour, 5:35 am - 11:35 pm IST (00:05-18:05 UTC); GitHub's own
 // schedule stays as a backup (the job's concurrency group queues a double start). A failed start alerts the Super Admin once a day only.
@@ -1187,6 +1197,7 @@ export default {
     }
     if (u.searchParams.get('marks')) return new Response(JSON.stringify(await startMarks(env, String(u.searchParams.get('marks')).trim(), u.searchParams.get('cls') || '')), { headers: CORS });
     if (u.searchParams.get('log')) return new Response(JSON.stringify(await logRequest(env, String(u.searchParams.get('log')).trim().toUpperCase())), { headers: CORS });
+    if (u.searchParams.get('money') === '1') return new Response(JSON.stringify(await startMoney(env)), { headers: CORS });   // v35: My Money 📬 Check mail now
     if (u.searchParams.get('ig') === '1') return new Response(JSON.stringify(await startIg(env)), { headers: CORS });   // v10: the staff app's Instagram page - Run now / after a command
     if (u.searchParams.get('meshnames') === '1') return new Response(JSON.stringify(await startMeshNames(env, 'sync')), { headers: CORS });   // v34
     if (request.method === 'GET' && u.pathname === '/lab/wall') {   // v34: the desktop logo (Cloudinary) for PCs that cannot reach Cloudinary themselves
@@ -1207,6 +1218,6 @@ export default {
       const r2 = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/' + SCR_WORKFLOW, { headers: GH_HDR(env) });
       scr = r2.status === 200; scrMsg = scr ? 'scraper timer works' : 'GitHub said ' + r2.status + (r2.status === 404 ? ' - add davan-scraper to the key (Actions: read and write)' : '');
     } catch (e) { ghMsg = 'GitHub not reachable: ' + e.message; }
-    return new Response(JSON.stringify({ ok: true, msg: env.GH_TOKEN ? 'ok: key set' : 'GH_TOKEN secret is NOT set yet', gh, ghMsg, scr, scrMsg, ver: 18, sa: true, ai: aiProviders(env), lab: !!env.DB5_SA, now: Date.now() }), { headers: CORS });
+    return new Response(JSON.stringify({ ok: true, msg: env.GH_TOKEN ? 'ok: key set' : 'GH_TOKEN secret is NOT set yet', gh, ghMsg, scr, scrMsg, ver: 19, sa: true, ai: aiProviders(env), lab: !!env.DB5_SA, now: Date.now() }), { headers: CORS });
   },
 };

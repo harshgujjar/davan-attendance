@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v2.14 (11-Dec-2026): user: "when I ask, get the details" (Lakshmi's Dhan contract note was in Spam; scripts run every 2 h - user: keep 2 hours, plus instantly on request). Gmail script v4: doGet web app (code = SHA-256 of key + "|mailnow"), searches in:anywhere -in:trash (Spam too), reports its link in mm/ms/<acct>.url. money.html: 📬 Check mail now (mailNow) wakes each script, waits for mm/ms, then starts the money job through the davan-release worker ?money=1 (worker v19, startMoney) and reloads; MAIL_VER 4, setup step 4 = Deploy as Web app. Cost: one money job run per tap with new mail.
 - v2.13 (11-Dec-2026): user's screenshot of 💡 TIPS FOR THIS SHARE (LIC) - no 📦 line there; heldLine now under that card's heading (tipMarksCard) and at the end of 📌 THE TIP box (tipBoxes).
 - v2.12 (11-Dec-2026): user: "it was already saved, still not showing" - the LIC tip (#698, LICI) opened on its own page, which had no 📦 line; heldLine now also on the friend's-tip page (openSym FT:).
 - v2.11 (11-Dec-2026): user: "I hold it already (LIC), the tips don't say I hold this" - new heldLine(sym): 📦 how many you hold (both accounts, by name), average and profit now, on each friend's-tip row and IIFL-tip row. No new reads.
