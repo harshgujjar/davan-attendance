@@ -4,6 +4,8 @@
 // US shares (v2, money.html v1.46): u=AAPL,NVDA (prices in $), uh=AAPL (2 years of closes), fx=1 (USD -> INR rate)
 //   -> us: { AAPL: { p, prev, t, src } }, uhist: { AAPL: {...} }, fx: { p, prev, t }, fxhist (when fx=2)
 // Shares: Yahoo chart (NSE, .NS) -> Google Finance page fallback. Crypto: CoinDCX public ticker (last / ask = buy / bid = sell).
+// v11 (11-Dec-2026, money.html v2.22): news - Workers AI now answers chat.completion style (response = parsed object) -> aiText(); headlines must
+//   name the company; + up to 6 🌍 market / world headlines (w: 1) rated for this share; more models.
 // v10 (08-Dec-2026, money.html v1.70): NSE SME shares (e.g. ICELCO = IC Electricals): Yahoo knows them only as SYM-SM.NS, with little or no
 //   history -> s= / h= try SYM-SM.NS after SYM.NS; x= falls back to Screener's daily price chart (close + volume, o = h = l = close) when Yahoo has
 //   under 60 days; the result says src: 'screener'.
@@ -203,31 +205,48 @@ async function evCal() {
     return o;
   } catch (e) { return { _err: String(e).slice(0, 80) }; }
 }
-const NEWS_MODELS = ['@cf/meta/llama-3.1-8b-instruct-fast', '@cf/zai-org/glm-4.7-flash', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
+const NEWS_MODELS = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct-fast', '@cf/mistralai/mistral-small-3.1-24b-instruct', '@cf/zai-org/glm-4.7-flash', '@cf/meta/llama-3.2-3b-instruct'];
 const unx = (t) => String(t || '').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
-async function news(sym, name, env) {
-  const q = (name || sym).replace(/\b(ltd|limited|corporation|company)\b\.?/gi, '').trim();
-  let items = [];
+const aiText = (a) => {   /* v11: Workers AI now answers chat.completion style - response can be an already-parsed object */
+  const c = a && a.choices && a.choices[0] && a.choices[0].message && a.choices[0].message.content;
+  if (c) return String(c);
+  const r = a && a.response; return r == null ? '' : typeof r === 'string' ? r : JSON.stringify(r);
+};
+async function rss(q, days, max) {
+  const items = [];
   try {
-    const r = await fetch('https://news.google.com/rss/search?q=' + encodeURIComponent('"' + q + '" share OR stock when:7d') + '&hl=en-IN&gl=IN&ceid=IN:en', { headers: UA, cf: { cacheTtl: 3600 } });
+    const r = await fetch('https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=en-IN&gl=IN&ceid=IN:en', { headers: UA, cf: { cacheTtl: 3600 } });
     const x = r.ok ? await r.text() : '';
     for (const m of x.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
       const g = (k) => unx((m[1].match(new RegExp('<' + k + '[^>]*>([\\s\\S]*?)</' + k + '>')) || [])[1]);
       let t = g('title'); const src = g('source'); if (src && t.endsWith(' - ' + src)) t = t.slice(0, -src.length - 3);
-      const d = Date.parse(g('pubDate')); if (!t || (d && Date.now() - d > 8 * 864e5)) continue;
+      t = t.replace(/\s+/g, ' ').trim();
+      const d = Date.parse(g('pubDate')); if (!t || (d && Date.now() - d > (days + 1) * 864e5)) continue;
       if (!items.some((y) => y.t.toLowerCase() === t.toLowerCase())) items.push({ t, src, d: d || 0, u: g('link') });
     }
   } catch (e) {}
-  items = items.sort((a, b) => b.d - a.d).slice(0, 8);
+  return items.sort((a, b) => b.d - a.d).slice(0, max);
+}
+async function news(sym, name, env) {
+  const q = (name || sym).replace(/\b(ltd|limited|corporation|company)\b\.?/gi, '').trim();
+  /* v11 (user 11-Dec-2026: "the news button never showed any information"; "US rates rose, gold fell - you didn't say"):
+     only headlines that name the company (no Swiggy / other jewellers), plus 🌍 market & world news (RBI, US Fed, Nifty, gold, crude) of 3 days */
+  const key = (q.split(/\s+/).find((w) => w.length > 2) || q).toLowerCase();
+  let items = await rss('"' + q + '" share OR stock when:7d', 7, 20);
+  const mine = items.filter((y) => y.t.toLowerCase().includes(key));
+  items = (mine.length ? mine : items).slice(0, 8);
+  const world = (await rss('(RBI OR "Federal Reserve" OR "US Fed" OR Sensex OR Nifty OR "gold price" OR "crude oil" OR rupee) market when:3d', 3, 30))
+    .filter((y) => !/[\u0900-\u0DFF]/.test(y.t)).slice(0, 6).map((y) => Object.assign(y, { w: 1 }));
+  items = items.concat(world);
   const out = { items, ai: false };
   if (!items.length || !env.AI) return out;
-  const prompt = 'Share: ' + q + ' (NSE ' + sym + ').\nHeadlines from the last 7 days:\n' + items.map((y, i) => (i + 1) + '. ' + y.t).join('\n') +
+  const prompt = 'Share: ' + q + ' (NSE ' + sym + ').\nHeadlines from the last 7 days (the ones marked [market] are about the whole market or the world):\n' + items.map((y, i) => (i + 1) + '. ' + (y.w ? '[market] ' : '') + y.t).join('\n') +
     '\n\nFor someone who OWNS this share, rate each headline: 1 = good news for the share, 0 = neutral or not about this company, -1 = bad news. ' +
-    'Then write ONE short plain-English sentence (max 25 words) on what the week\'s news means for the share. Answer ONLY JSON: {"r":[numbers in order],"sum":"..."}';
+    'For [market] lines rate how they affect THIS share (e.g. a US rate rise pulls gold and jewellery shares down). Then write ONE short plain-English sentence (max 30 words) on what the week\'s news, company and market, means for the share. Answer ONLY JSON: {"r":[numbers in order],"sum":"..."}';
   for (const model of NEWS_MODELS) {
     try {
       const a = await env.AI.run(model, { messages: [{ role: 'system', content: 'You rate stock-market news headlines. Reply with JSON only.' }, { role: 'user', content: prompt }], max_tokens: model.includes('glm') ? 1600 : 300 });
-      const txt = String((a && (a.response || (a.choices && a.choices[0] && a.choices[0].message && a.choices[0].message.content))) || ''), j = JSON.parse((txt.match(/\{[\s\S]*\}/) || ['{}'])[0]);
+      const txt = aiText(a), j = JSON.parse((txt.match(/\{[\s\S]*\}/) || ['{}'])[0]);
       if (Array.isArray(j.r) && j.r.length >= items.length * 0.5) {
         items.forEach((y, i) => { const v = +j.r[i]; y.r = v > 0 ? 1 : v < 0 ? -1 : 0; });
         out.ai = true; out.sum = String(j.sum || '').slice(0, 220); out.m = model.split('/').pop(); return out;
@@ -245,7 +264,7 @@ async function tipAi(sym, name, facts, env) {
   for (const model of NEWS_MODELS) {
     try {
       const a = await env.AI.run(model, { messages: [{ role: 'system', content: 'You explain stock tips to a careful Indian retail investor in very simple English.' }, { role: 'user', content: prompt }], max_tokens: model.includes('glm') ? 1500 : 160 });
-      let t = String((a && (a.response || (a.choices && a.choices[0] && a.choices[0].message && a.choices[0].message.content))) || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\s+/g, ' ').trim();
+      let t = aiText(a).replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\s+/g, ' ').trim();
       if (t.length > 20) return { t: t.slice(0, 400), m: model.split('/').pop() };
     } catch (e) {}
   }
