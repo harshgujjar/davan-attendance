@@ -213,10 +213,10 @@ const aiText = (a) => {   /* v11: Workers AI now answers chat.completion style -
   const r = a && a.response; return r == null ? '' : typeof r === 'string' ? r : JSON.stringify(r);
 };
 let RSS_ST = '';
-async function rss(q, days, max) {   /* Google News; it answers Cloudflare with 503 at times -> Bing News RSS (same items) */
+async function rss(q, days, max, bq) {   /* Google News; it answers Cloudflare with 503 at times -> Bing News RSS (same items) */
   const a = await rss1('https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=en-IN&gl=IN&ceid=IN:en', days, max);
   if (a.length) return a;
-  return rss1('https://www.bing.com/news/search?q=' + encodeURIComponent(q.replace(/\s*when:\d+d/g, '')) + '&format=rss&setmkt=en-IN&qft=interval%3d%228%22', days, max);
+  return rss1('https://www.bing.com/news/search?q=' + encodeURIComponent(bq || q.replace(/\s*when:\d+d/g, '')) + '&format=rss&setmkt=en-IN&qft=interval%3d%228%22', days, max);
 }
 async function rss1(url, days, max) {
   const items = [];
@@ -238,11 +238,11 @@ async function news(sym, name, env) {
   /* v11 (user 11-Dec-2026: "the news button never showed any information"; "US rates rose, gold fell - you didn't say"):
      only headlines that name the company (no Swiggy / other jewellers), plus 🌍 market & world news (RBI, US Fed, Nifty, gold, crude) of 3 days */
   const key = (q.split(/\s+/).find((w) => w.length > 2) || q).toLowerCase();
-  let items = await rss('"' + q + '" share OR stock when:7d', 7, 20);
-  const mine = items.filter((y) => y.t.toLowerCase().includes(key));
-  items = (mine.length ? mine : items).slice(0, 8);
-  const world = (await rss('(RBI OR "Federal Reserve" OR "US Fed" OR Sensex OR Nifty OR "gold price" OR "crude oil" OR rupee) market when:3d', 3, 30))
-    .filter((y) => !/[\u0900-\u0DFF]/.test(y.t)).slice(0, 6).map((y) => Object.assign(y, { w: 1 }));
+  let items = await rss('"' + q + '" share OR stock when:7d', 7, 20, '"' + q + '"');
+  items = items.filter((y) => y.t.toLowerCase().includes(key)).slice(0, 8);   /* only news that names the company */
+  const w1 = await rss('(RBI OR "Federal Reserve" OR "US Fed" OR "gold price" OR "crude oil") rate when:3d', 3, 15, '"Federal Reserve" OR RBI OR "gold price" OR "crude oil" rate'),
+    w2 = await rss('Sensex Nifty market today when:2d', 2, 15, 'Sensex Nifty today');
+  const world = w1.slice(0, 4).concat(w2.slice(0, 3)).filter((y, i, A) => !/[\u0900-\u0DFF]/.test(y.t) && A.findIndex((z) => z.t === y.t) === i).slice(0, 6).map((y) => Object.assign(y, { w: 1 }));
   items = items.concat(world);
   const out = { items, ai: false, st: RSS_ST.trim() }; RSS_ST = '';
   if (!items.length || !env.AI) return out;
