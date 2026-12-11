@@ -128,4 +128,4 @@ or add a repository secret `DB5_SA` here (davan-attendance -> Settings -> Secret
 GitHub ran davan-student-news `fetch-news.yml` only 3-5 times a day, so IBJA / live gold rates reached the apps hours late. The worker's
 `5,20,35,50 * * * *` timer now starts it every 15 min, 9:30 am - 10 pm IST, Mon-Sat (`?news=1` starts it by hand). The GitHub key
 (GH_TOKEN) must include **davan-student-news** with Actions: read and write (GitHub -> Settings -> Developer settings -> Fine-grained
-tokens -> the worker's key -> Edit -> Repository access -> add davan-student-news -> Update). Until then a Super Admin alert comes once a day.
+tokens -> the worker's key -> Edit -> Repository access -> add davan-student-news -> Update). Not required: since 11-Dec-2026 fetch-news.yml starts its own next run every 15 min (GITHUB_TOKEN), so the worker timer is only a backup and a 403 sends no alert.
