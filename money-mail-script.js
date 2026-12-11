@@ -6,8 +6,10 @@
    the My Money inbox. The money job reads it from there; nothing is readable without the key.
    Run setup() once (Allow the Gmail permission), then Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone)
    so 📬 Check mail now can wake it; the link only works with a code made from the My Money key. v4 also looks in Spam.
+   v5: extra / changed searches come from My Money's data (mm/mcfg.q), so new banks or senders never need a new paste;
+   a search it has not run before looks back 400 days once (the whole tax year).
    Stop: Triggers (clock icon) -> delete. */
-var ACCT = '__ACCT__', KEY = '__KEY__', TAXDIR = '__TAXDIR__', VER = 4;
+var ACCT = '__ACCT__', KEY = '__KEY__', TAXDIR = '__TAXDIR__', VER = 5;
 var DB = 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app';
 var API = 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w';
 /* g = kind the job reads; pdf = send PDF attachments; on = always on, else only when My Money switched it on (mm/mcfg) */
@@ -41,13 +43,20 @@ function run() {
   done.forEach(function (x) { seen[x] = 1; });
   var days = P.getProperty('first') ? 7 : 45, tok = token_(P), flags = {};
   try { flags = fb_('GET', 'mm/mcfg', null, tok) || {}; } catch (e) {}
-  GROUPS.forEach(function (G) {
+  var list = GROUPS.slice(), qs = JSON.parse(P.getProperty('qs') || '{}');
+  if (!P.getProperty('qs')) GROUPS.forEach(function (G) { qs[G.q] = 1; });   /* v4 -> v5: the built-in searches are not new */
+  (flags.q || []).forEach(function (X) {   /* v5: searches from data; same g + q replaces, else added */
+    if (!X || !X.q || !X.g || (X.acct && X.acct !== ACCT)) return;
+    list = list.filter(function (G) { return !(G.g === X.g && G.q === X.q); }); list.push(X);
+  });
+  list.forEach(function (G) {
     if (!G.on && !flags[G.flag]) return;
+    var d = qs[G.q] || !P.getProperty('first') ? days : 400; qs[G.q] = 1;
     try {
-      GmailApp.search(G.q + ' newer_than:' + days + 'd in:anywhere -in:trash', 0, 40).forEach(function (th) {
+      GmailApp.search(G.q + ' newer_than:' + d + 'd in:anywhere -in:trash', 0, d > 45 ? 100 : 40).forEach(function (th) {
         th.getMessages().forEach(function (m) {
           var id = m.getId(); if (seen[id]) return;
-          if (Date.now() - m.getDate().getTime() > days * 864e5) return;
+          if (Date.now() - m.getDate().getTime() > d * 864e5) return;
           var it = { t: 'mail', g: G.g, acct: ACCT, mid: id, from: m.getFrom(), to: m.getTo(), subj: m.getSubject(),
             date: m.getDate().getTime(), body: (m.getPlainBody() || '').slice(0, 30000), atts: [], v: VER };
           if (G.pdf) m.getAttachments().forEach(function (a) {
@@ -81,6 +90,7 @@ function run() {
   }
   P.setProperty('done', JSON.stringify(done.slice(-1500)));
   P.setProperty('first', '1');
+  P.setProperty('qs', JSON.stringify(qs));
   var url = ''; try { url = ScriptApp.getService().getUrl() || ''; } catch (e) {}
   try { fb_('PUT', 'mm/ms/' + ACCT, { at: Date.now(), n: n, err: err, ver: VER, url: url }, tok); } catch (e) {}
   return n;
