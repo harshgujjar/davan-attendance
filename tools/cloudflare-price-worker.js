@@ -239,7 +239,8 @@ async function news(sym, name, env) {
      only headlines that name the company (no Swiggy / other jewellers), plus 🌍 market & world news (RBI, US Fed, Nifty, gold, crude) of 3 days */
   const GEN = /^(india|indian|industries|ventures|e-commerce|ecommerce|enterprises|holdings|services|finance|financial|bank|jewellers|corp|the|and|of)$/i;
   const keys = [...new Set([q.split(/\s+/)[0]].concat(q.split(/\s+/).filter((w) => w.length > 3 && !GEN.test(w))).map((w) => w.toLowerCase()).filter((w) => w.length > 2))];
-  let items = await rss('"' + q + '" share OR stock when:7d', 7, 20, '"' + q + '"');
+  const kq = keys.length > 1 ? '(' + keys.map((k) => '"' + k + '"').join(' OR ') + ')' : '"' + q + '"';   /* long names (FSN E-Commerce Ventures Nykaa) find nothing as one phrase */
+  let items = await rss(kq + ' share OR stock when:7d', 7, 25, kq + ' shares');
   items = items.filter((y) => keys.some((k) => y.t.toLowerCase().includes(k))).slice(0, 8);   /* only news that names the company */
   const w1 = await rss('(RBI OR "Federal Reserve" OR "US Fed" OR "gold price" OR "crude oil") rate when:3d', 3, 15, '"Federal Reserve" OR RBI OR "gold price" OR "crude oil" rate'),
     w2 = await rss('Sensex Nifty market today when:2d', 2, 15, 'Sensex Nifty today');
