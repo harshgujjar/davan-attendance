@@ -73,11 +73,25 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <nav id="nav" hidden></nav>
 <script src="money-advisor-core.js?v=4"></script>
 <script>
-var MM_VER = '2.24', MM_DATE = '11 Dec 2026, 10:42 PM';
+var MM_VER = '2.25', MM_DATE = '11 Dec 2026, 10:52 PM';
 var FB = { apiKey: 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w', authDomain: 'davan-student-portal.firebaseapp.com',
   databaseURL: 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app', projectId: 'davan-student-portal' };
 var S = { acct: (function () { try { return localStorage.getItem('mm_acct') || 'all'; } catch (e) { return 'all'; } })(), tab: 'home', key: null, L: null, H: null, sel: null, rng: 90, at: 0, checked: 0, err: '' };
 try { S.tab = localStorage.getItem('mm_tab') || 'home'; } catch (e) {}
+/* v2.25 (user 11-Dec-2026: "I can't close and open for every build - it asks the finger and shows the top, open where I left"):
+   the page keeps where you are (tab, share, tax view, scroll) in mm_pos and comes back to it; an in-app update (checkVer) saves it,
+   marks mm_upd and swaps the page in place - no fingerprint again within 2 minutes of that update. */
+var POS = (function () { try { var p = JSON.parse(localStorage.getItem('mm_pos') || 'null'); return p && Date.now() - p.at < 12 * 3600e3 ? p : null; } catch (e) { return null; } })();
+if (POS) { S.tab = POS.tab || S.tab; S.sel = POS.sel || null; if (POS.txv) S.txv = POS.txv; }
+var UPD = (function () { try { return Date.now() - (+localStorage.getItem('mm_upd') || 0) < 120000; } catch (e) { return false; } })();
+if (UPD) S.pinOk = true;
+var posT = 0;
+function posSave() { try { localStorage.setItem('mm_pos', JSON.stringify({ tab: S.tab, sel: S.sel, txv: S.txv, y: Math.round(window.scrollY || 0), at: Date.now() })); } catch (e) {} }
+window.addEventListener('scroll', function () { clearTimeout(posT); posT = setTimeout(posSave, 400); }, { passive: true });
+function posBack() { /* the first renders after opening: go back down to where you were (page height grows as parts load) */
+  if (!POS || !POS.y || needPin()) return; if (!S.posUntil) S.posUntil = Date.now() + 6000; if (Date.now() > S.posUntil) return;
+  var y = POS.y; requestAnimationFrame(function () { if ((window.scrollY || 0) < 30 || S.posGoing) { S.posGoing = 1; scrollTo(0, y); if (Math.abs((window.scrollY || 0) - y) < 40) S.posGoing = 0; } });
+}
 
 /* ---------- small helpers ---------- */
 function $(id) { return document.getElementById(id); }
@@ -208,7 +222,13 @@ function checkVer() {
       /* v2.23 (user 11-Dec-2026: "Loading shows at start, sometimes a long time"): inside the Android app this reload made the WebView
          download the page itself (slow, cold network) instead of the app's saved copy. The app already fetched the new page in the
          background and shows it at the next open - so no reload here, just a note. The browser still reloads. */
-      if (IN_APP) { if (!S.verNote) { S.verNote = 1; toast('🆕 v' + v.ver + ' is ready - you get it the next time you open the app', 4000); } return; }
+      if (IN_APP) {
+        var busy = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+        if (UPD || busy || needPin() || !window.GROCAPP || !GROCAPP.retry) { if (!S.verNote && !UPD) { S.verNote = 1; toast('🆕 v' + v.ver + ' is ready - it comes in by itself in a moment', 4000); } return; }
+        posSave(); try { localStorage.setItem('mm_upd', Date.now()); } catch (e) {}
+        appLog('⬆️ in-app update to v' + v.ver + ' (same page, no fingerprint)'); toast('⬆️ Updating to v' + v.ver + ' - you stay on this page', 2000);
+        setTimeout(function () { GROCAPP.retry(); }, 1200); return;   /* the app shows its saved page and the newer one behind it (no slow WebView download) */
+      }
       toast('⬆️ Updating to v' + v.ver + '…', 2000); setTimeout(function () { location.replace(location.pathname + '?v=' + v.ver); }, 1500);
     }
   }).catch(function () {});
@@ -783,7 +803,7 @@ function render() {
   var h; try { h = S.sel ? detail(S.sel) : S.tab === 'shares' ? sharesTab() : S.tab === 'crypto' ? cryptoTab() : S.tab === 'funds' ? fundsTab() : S.tab === 'others' ? othersTab() : S.tab === 'set' ? '<button class="btn" onclick="go(\'home\')">‹ Back</button>' + setTab() : S.tab === 'prac' ? practiceTab() : S.tab === 'adv' ? advTab() : S.tab === 'tax' ? taxTab() : homeTab(); } catch (e) { appLog('❌ page ' + (S.sel || S.tab) + ': ' + (e.message || e)); h = '<div class="card"><p style="margin:0">⚠️ This page could not be drawn: ' + esc(e.message || String(e)) + '</p><div style="display:flex;gap:8px;margin-top:8px"><button class="btn y" style="flex:1" onclick="S.sel=null;go(\'home\')">🏠 Overview</button><button class="btn" style="flex:1" onclick="location.reload()">🔄 Reload</button></div></div>'; } /* one broken card never leaves the app on Loading… */
   h = updBanner() + mktStrip() + h;
   $('app').innerHTML = h + '<p class="foot">💰 My Money ' + verLine() + '<br>Only you two can open this · not financial advice<br>Built by <b>Harsha Gujjar</b> with the support of <b>Vijayalakshmi</b> 💛</p>';
-  deskLay();
+  deskLay(); posBack(); if (!S.posUntil || Date.now() > S.posUntil) posSave();
 }
 /* 🖥 wide screen: each run of 2+ cards in a row goes into columns, every card into the shortest column (keeps reading order roughly top-to-bottom) */
 function deskLay() {
