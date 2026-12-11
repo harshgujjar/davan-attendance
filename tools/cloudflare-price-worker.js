@@ -212,11 +212,12 @@ const aiText = (a) => {   /* v11: Workers AI now answers chat.completion style -
   if (c) return String(c);
   const r = a && a.response; return r == null ? '' : typeof r === 'string' ? r : JSON.stringify(r);
 };
+let RSS_ST = '';
 async function rss(q, days, max) {
   const items = [];
   try {
     const r = await fetch('https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=en-IN&gl=IN&ceid=IN:en', { headers: UA, cf: { cacheTtl: 3600 } });
-    const x = r.ok ? await r.text() : '';
+    const x = r.ok ? await r.text() : ''; RSS_ST += r.status + '/' + x.length + ' ';
     for (const m of x.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
       const g = (k) => unx((m[1].match(new RegExp('<' + k + '[^>]*>([\\s\\S]*?)</' + k + '>')) || [])[1]);
       let t = g('title'); const src = g('source'); if (src && t.endsWith(' - ' + src)) t = t.slice(0, -src.length - 3);
@@ -224,7 +225,7 @@ async function rss(q, days, max) {
       const d = Date.parse(g('pubDate')); if (!t || (d && Date.now() - d > (days + 1) * 864e5)) continue;
       if (!items.some((y) => y.t.toLowerCase() === t.toLowerCase())) items.push({ t, src, d: d || 0, u: g('link') });
     }
-  } catch (e) {}
+  } catch (e) { RSS_ST += 'E:' + String(e).slice(0, 80) + ' '; }
   return items.sort((a, b) => b.d - a.d).slice(0, max);
 }
 async function news(sym, name, env) {
@@ -238,7 +239,7 @@ async function news(sym, name, env) {
   const world = (await rss('(RBI OR "Federal Reserve" OR "US Fed" OR Sensex OR Nifty OR "gold price" OR "crude oil" OR rupee) market when:3d', 3, 30))
     .filter((y) => !/[\u0900-\u0DFF]/.test(y.t)).slice(0, 6).map((y) => Object.assign(y, { w: 1 }));
   items = items.concat(world);
-  const out = { items, ai: false };
+  const out = { items, ai: false, st: RSS_ST.trim() }; RSS_ST = '';
   if (!items.length || !env.AI) return out;
   const prompt = 'Share: ' + q + ' (NSE ' + sym + ').\nHeadlines from the last 7 days (the ones marked [market] are about the whole market or the world):\n' + items.map((y, i) => (i + 1) + '. ' + (y.w ? '[market] ' : '') + y.t).join('\n') +
     '\n\nFor someone who OWNS this share, rate each headline: 1 = good news for the share, 0 = neutral or not about this company, -1 = bad news. ' +
