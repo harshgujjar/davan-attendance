@@ -123,7 +123,8 @@ async function newsTimer(env, d) {
   const mins = d.getUTCHours() * 60 + d.getUTCMinutes();
   if (d.getUTCDay() === 0 || mins < 240 || mins > 990) return { ok: true, msg: 'outside 9:30 am - 10 pm IST Mon-Sat' };
   const r = await startNews(env), day = new Date().toISOString().slice(0, 10);
-  if (!r.ok && r.code !== 403 && r.code !== 404 && _newsAlertDay !== day) {   // 403/404 = the key has no davan-student-news: fine, the job chains its own runs (fetch-news.yml, 11-Dec-2026) - this timer is only a backup _newsAlertDay = day; await saEvent({ kind: 'fail', color: 'red', title: '❌ The gold / IBJA rates job did not start', body: r.msg, by: 'Cloudflare timer' }); }
+  // 403/404 = the key has no davan-student-news: fine, the job chains its own runs (fetch-news.yml, 11-Dec-2026) - this timer is only a backup
+  if (!r.ok && r.code !== 403 && r.code !== 404 && _newsAlertDay !== day) { _newsAlertDay = day; await saEvent({ kind: 'fail', color: 'red', title: '❌ The gold / IBJA rates job did not start', body: r.msg, by: 'Cloudflare timer' }); }
   return r;
 }
 // v35 (user, 11-Dec-2026: "check mail now" in My Money): start davan-scraper money.yml once the Gmail scripts have sent the new mails.
