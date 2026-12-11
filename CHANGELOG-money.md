@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v2.13 (11-Dec-2026): user's screenshot of 💡 TIPS FOR THIS SHARE (LIC) - no 📦 line there; heldLine now under that card's heading (tipMarksCard) and at the end of 📌 THE TIP box (tipBoxes).
 - v2.12 (11-Dec-2026): user: "it was already saved, still not showing" - the LIC tip (#698, LICI) opened on its own page, which had no 📦 line; heldLine now also on the friend's-tip page (openSym FT:).
 - v2.11 (11-Dec-2026): user: "I hold it already (LIC), the tips don't say I hold this" - new heldLine(sym): 📦 how many you hold (both accounts, by name), average and profit now, on each friend's-tip row and IIFL-tip row. No new reads.
 - v2.10 (11-Dec-2026): user's screenshot: "Could not find LIFE INSURANCE CORPORATION OF INDIA, LIC. on NSE" - the price worker's search gets nothing for the whole line. New ftFind: tries the cleaned name, the part before a comma / bracket, the first 3 words, the short name after the comma, and picks the NSE result sharing most words with the company (LICI, not LIC Housing). Used by ftSave. Up to 3 extra worker searches only when the first finds nothing.
