@@ -213,14 +213,19 @@ const aiText = (a) => {   /* v11: Workers AI now answers chat.completion style -
   const r = a && a.response; return r == null ? '' : typeof r === 'string' ? r : JSON.stringify(r);
 };
 let RSS_ST = '';
-async function rss(q, days, max) {
+async function rss(q, days, max) {   /* Google News; it answers Cloudflare with 503 at times -> Bing News RSS (same items) */
+  const a = await rss1('https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=en-IN&gl=IN&ceid=IN:en', days, max);
+  if (a.length) return a;
+  return rss1('https://www.bing.com/news/search?q=' + encodeURIComponent(q.replace(/\s*when:\d+d/g, '')) + '&format=rss&setmkt=en-IN&qft=interval%3d%228%22', days, max);
+}
+async function rss1(url, days, max) {
   const items = [];
   try {
-    const r = await fetch('https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=en-IN&gl=IN&ceid=IN:en', { headers: UA, cf: { cacheTtl: 3600 } });
+    const r = await fetch(url, { headers: UA, cf: { cacheTtl: 1800 } });
     const x = r.ok ? await r.text() : ''; RSS_ST += r.status + '/' + x.length + ' ';
     for (const m of x.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
       const g = (k) => unx((m[1].match(new RegExp('<' + k + '[^>]*>([\\s\\S]*?)</' + k + '>')) || [])[1]);
-      let t = g('title'); const src = g('source'); if (src && t.endsWith(' - ' + src)) t = t.slice(0, -src.length - 3);
+      let t = g('title'); const src = g('source') || g('News:Source'); if (src && t.endsWith(' - ' + src)) t = t.slice(0, -src.length - 3);
       t = t.replace(/\s+/g, ' ').trim();
       const d = Date.parse(g('pubDate')); if (!t || (d && Date.now() - d > (days + 1) * 864e5)) continue;
       if (!items.some((y) => y.t.toLowerCase() === t.toLowerCase())) items.push({ t, src, d: d || 0, u: g('link') });
