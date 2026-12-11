@@ -106,6 +106,26 @@ async function startIg(env) {
   const r = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/ig-posts.yml/dispatches', { method: 'POST', headers: GH_HDR(env), body: JSON.stringify({ ref: 'main' }) });
   return { ok: r.status === 204, msg: r.status === 204 ? 'ig-posts.yml started' : 'GitHub said ' + r.status };
 }
+// v36 (user, 11-Dec-2026: the Rates page's "live" gold rate stayed at 9:14 am and IBJA's 5 pm rate reached the app at 11:14 pm - GitHub ran
+// davan-student-news fetch-news.yml only 3-5 times a day although it is set to every 10 minutes): the worker starts it every 15 minutes,
+// 9:30 am - 10:00 pm IST, Mon-Sat (04:00-16:30 UTC), so a new IBJA rate (and the 🥇 phone notification of My Money m9) is at most ~20 min late.
+// GH_TOKEN must have Actions read + write on davan-student-news; if GitHub refuses, one Super Admin alert a day says what to do.
+const NEWS_REPO = 'harshgujjar/davan-student-news';
+let _newsLast = 0, _newsAlertDay = '';
+async function startNews(env) {
+  if (!env.GH_TOKEN) return { ok: false, msg: 'GH_TOKEN secret is not set' };
+  if (Date.now() - _newsLast < 120000) return { ok: true, msg: 'already started a moment ago' };
+  _newsLast = Date.now();
+  const r = await fetch('https://api.github.com/repos/' + NEWS_REPO + '/actions/workflows/fetch-news.yml/dispatches', { method: 'POST', headers: GH_HDR(env), body: JSON.stringify({ ref: 'main' }) });
+  return { ok: r.status === 204, code: r.status, msg: r.status === 204 ? 'fetch-news.yml started' : 'GitHub said ' + r.status + (r.status === 404 || r.status === 403 ? ' - the GitHub key (GH_TOKEN) needs davan-student-news with Actions: read and write' : '') };
+}
+async function newsTimer(env, d) {
+  const mins = d.getUTCHours() * 60 + d.getUTCMinutes();
+  if (d.getUTCDay() === 0 || mins < 240 || mins > 990) return { ok: true, msg: 'outside 9:30 am - 10 pm IST Mon-Sat' };
+  const r = await startNews(env), day = new Date().toISOString().slice(0, 10);
+  if (!r.ok && _newsAlertDay !== day) { _newsAlertDay = day; await saEvent({ kind: 'fail', color: 'red', title: '❌ The gold / IBJA rates job did not start', body: r.msg, by: 'Cloudflare timer' }); }
+  return r;
+}
 // v35 (user, 11-Dec-2026: "check mail now" in My Money): start davan-scraper money.yml once the Gmail scripts have sent the new mails.
 // Same pattern as Instagram: refuses a second start within 45 s; the job's concurrency group queues a double start.
 let _moneyLast = 0;
@@ -119,7 +139,8 @@ async function startMoney(env) {
 // v16 (user, 31-Oct-2026: "new post is on Instagram but not showing"): GitHub ran the hourly ig-posts.yml only ~3 times a day, so a new post
 // waited up to 7 h. The worker's own timer IG_CRON now starts it every hour, 5:35 am - 11:35 pm IST (00:05-18:05 UTC); GitHub's own
 // schedule stays as a backup (the job's concurrency group queues a double start). A failed start alerts the Super Admin once a day only.
-const IG_CRON = '5 * * * *';   // v20: every hour, 24 h (the free plan allows only 5 timers per ACCOUNT) - Instagram still only 00-18 UTC, below
+const IG_CRON = '5,20,35,50 * * * *';   // v36: every 15 min (the hourly jobs below still run only at :05 UTC; :20/:35/:50 only start the rates job)
+const IG_CRON_OLD = '5 * * * *';   // v20: every hour, 24 h (the free plan allows only 5 timers per ACCOUNT) - Instagram still only 00-18 UTC, below
 let _igAlertDay = '';
 async function igTimer(env) {
   const r = await startIg(env), day = new Date().toISOString().slice(0, 10);
@@ -1157,7 +1178,9 @@ export default {
       else if (hm === '15:45' || hm === '16:15') ctx.waitUntil(startOrAlert(startRelease(env, 'Cloudflare timer ' + (hm === '15:45' ? '45 15' : '15 16')), 'The 9:15 pm widget release'));
       return;
     }
-    if (c === IG_CRON) {   // v20: the same hourly timer - 📲 widget-update alert every hour, Instagram 5:35 am - 11:35 pm IST as before
+    if (c === IG_CRON || c === IG_CRON_OLD) {
+      ctx.waitUntil(newsTimer(env, d).catch(e => console.log('news timer', e && e.message)));   // v36: gold / silver / IBJA rates job every 15 min
+      if (d.getUTCMinutes() !== 5) return;   // v20: the same hourly timer - 📲 widget-update alert every hour, Instagram 5:35 am - 11:35 pm IST as before
       ctx.waitUntil(wupdHourly().catch(e => console.log('wupd hourly', e && e.message)));
       ctx.waitUntil(labHourly(env).catch(e => console.log('lab hourly', e && e.message)));   // v18: 🖥️ PC Doctor
       if (d.getUTCHours() === 1) ctx.waitUntil(igTimer(env).catch(() => {}));   // user, 26-Nov-2026: Instagram ONCE a day at 6:35 am IST (was hourly; saves free Actions minutes). The staff app "Run now" still starts it any time.
@@ -1197,6 +1220,7 @@ export default {
     }
     if (u.searchParams.get('marks')) return new Response(JSON.stringify(await startMarks(env, String(u.searchParams.get('marks')).trim(), u.searchParams.get('cls') || '')), { headers: CORS });
     if (u.searchParams.get('log')) return new Response(JSON.stringify(await logRequest(env, String(u.searchParams.get('log')).trim().toUpperCase())), { headers: CORS });
+    if (u.searchParams.get('news') === '1') return new Response(JSON.stringify(await startNews(env)), { headers: CORS });   // v36: start the rates job now (test / Rates page)
     if (u.searchParams.get('money') === '1') return new Response(JSON.stringify(await startMoney(env)), { headers: CORS });   // v35: My Money 📬 Check mail now
     if (u.searchParams.get('ig') === '1') return new Response(JSON.stringify(await startIg(env)), { headers: CORS });   // v10: the staff app's Instagram page - Run now / after a command
     if (u.searchParams.get('meshnames') === '1') return new Response(JSON.stringify(await startMeshNames(env, 'sync')), { headers: CORS });   // v34
@@ -1218,6 +1242,6 @@ export default {
       const r2 = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/' + SCR_WORKFLOW, { headers: GH_HDR(env) });
       scr = r2.status === 200; scrMsg = scr ? 'scraper timer works' : 'GitHub said ' + r2.status + (r2.status === 404 ? ' - add davan-scraper to the key (Actions: read and write)' : '');
     } catch (e) { ghMsg = 'GitHub not reachable: ' + e.message; }
-    return new Response(JSON.stringify({ ok: true, msg: env.GH_TOKEN ? 'ok: key set' : 'GH_TOKEN secret is NOT set yet', gh, ghMsg, scr, scrMsg, ver: 19, sa: true, ai: aiProviders(env), lab: !!env.DB5_SA, now: Date.now() }), { headers: CORS });
+    return new Response(JSON.stringify({ ok: true, msg: env.GH_TOKEN ? 'ok: key set' : 'GH_TOKEN secret is NOT set yet', gh, ghMsg, scr, scrMsg, ver: 20, sa: true, ai: aiProviders(env), lab: !!env.DB5_SA, now: Date.now() }), { headers: CORS });
   },
 };
