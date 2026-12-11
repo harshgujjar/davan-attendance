@@ -123,3 +123,9 @@ The /lab routes need ONE more worker secret: **DB5_SA** = the whole davan-lab se
 Either Cloudflare -> davan-release -> Settings -> Variables and Secrets -> Add -> Secret, name `DB5_SA`, paste the JSON -> Deploy;
 or add a repository secret `DB5_SA` here (davan-attendance -> Settings -> Secrets -> Actions) and run "Deploy Cloudflare worker" - it copies it.
 `https://davan-release.harshgujjar.workers.dev/` then shows `"ver":18 ... "lab":true`.
+
+## Rates job every 15 minutes (worker v20, 11-Dec-2026)
+GitHub ran davan-student-news `fetch-news.yml` only 3-5 times a day, so IBJA / live gold rates reached the apps hours late. The worker's
+`5,20,35,50 * * * *` timer now starts it every 15 min, 9:30 am - 10 pm IST, Mon-Sat (`?news=1` starts it by hand). The GitHub key
+(GH_TOKEN) must include **davan-student-news** with Actions: read and write (GitHub -> Settings -> Developer settings -> Fine-grained
+tokens -> the worker's key -> Edit -> Repository access -> add davan-student-news -> Update). Until then a Super Admin alert comes once a day.
