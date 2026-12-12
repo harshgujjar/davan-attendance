@@ -2,6 +2,12 @@
 Where it lives (checked 05-Dec-2026): rates.html (page; staff app Rates page embeds it ?embed=1; both widgets open it on tap); staff app notification slots '🥇 Gold & silver', '🚨 Big gold move', '📊 Weekly rates' (src/index.src.html); student portal shows the rates (gold24Rate / gold22Rate / goldSilverAsOf, note when goldprice.dev could not be reached); data made by the news job in repo davan-student-news (scripts/fetch_news.js) into DB3 widgetConfig/...; AI paragraph by the Cloudflare worker davan-release (ratesAiRun).
 History of this feature below (moved from HANDOFF.md).
 
+## Open items (12-Dec-2026)
+- **Check Mon 14-Dec after 12:30 pm IST**: fetch_news v1.13.0 (davan-student-news) now reads IBJA's separate TODAY table (Purity / AM / PM, no date). Since at least 30-Nov the dated
+  "Previous 30 Days" list got today's row only after midnight, so every rate was one day late (rateHistory/<day>.d = day-1) and the 12:45 "🥇 Gold & silver today"
+  notification (Gen.java needs goldSilverAsOf = today) never fired. Weekday HTML of that table not seen yet (fix tested on a built sample): peek DB3
+  widgetConfig/newsSourceConfig/ibjaDebug/today - `used` = read OK; `seg` shows the real text if the pattern needs adjusting.
+
 ## Gold / silver analysis (31-Oct-2026)
 - News job (repo davan-student-news, scripts/fetch_news.js v1.9.0) writes DB3 `widgetConfig/newsSourceConfig/ratesInsight` (public read; series up to 1 year, amount + % changes,
   buy / wait / sell zones, step plan, `sig` one-liner also put in news.ratesSignal) only when the rates change; limits in `newsSourceConfig/ratesCfg` (buyPct 30, sellPct 70, dipWeekPct 4, planAmount ...).
