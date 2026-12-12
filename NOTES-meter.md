@@ -8,6 +8,7 @@ Read this for ANY Meter work. File: `meter.html` (title "⚡ Meter Tracker", APP
 - meter.html v2.10.64: tab 🚗 Vehicles (vehLoad / vehRender / vehDue / vehPublish / vehNotify / vehDash) + red/amber card on the Electric dashboard (#vehDueCard).
   Data ONLY in DB1 `harsha_home_bills/vehicles/list/<key>` (santro, jupiter, chetak; Alto + Avenger SOLD - not added): ins {insurer, policyNo, start, end, premium, ncb, cover, helpName, helpPhone, owner}, insHist, svcRule {km, months, what}, svcLog {d, km, items[], cost, note}, odo {km, d}, puc {end}, rc {end, tax}, note. Seeded by Claude from the user's mail / Drive / RC photo (no personal values in the public source).
   `vehicles/due` = {items:[{v,name,icon,kind,label,date,sub}]} written by the app when anything changes; the widget counts days itself.
+- v2.10.66-68: service history = numbered boxes, 1 = latest (vehLogBoxes; Chetak boxes from charging/serviceLog); Cost per year = one box per year, insurance counted by ins.paid (Santro 2026-12-10, Jupiter 2026-02-27), "Paid on" field in the renew form.
 - Meter widget w35 (LIVE): Veh.java - notification + voice 30/15/7/3/1 days before + daily when overdue, 8 am - 9 pm IST; Electricity widget bottom-left line = nearest item within 30 days; Announce switch "veh".
 
 ## Meter app (meter.html) - 09-Nov-2026
