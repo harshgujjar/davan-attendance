@@ -1,6 +1,15 @@
 # NOTES - Meter Tracker (meter.html, electricity meter app)
 Read this for ANY Meter work. File: `meter.html` (title "⚡ Meter Tracker", APP_VERSION v2.10.63 checked 05-Dec-2026), `manifest-meter.json`, icons `icon-meter-*.png`; data in DB `davan-attendance-2026` (settings, readings); Meter widget source in private davan-scraper `widgets/meter`. Rules: CLAUDE.md (PWA rule, changelog, self-working). Moved here from the old HANDOFF.md on 05-Dec-2026.
 
+## 🚗 Vehicles (12-Dec-2026) - open items first
+- OPEN: Santro km at the 12-Dec-2026 service not entered (user will enter in the tab: 🔢 Km). PUC dates of Santro + Jupiter not entered. Chetak insurance not entered.
+- OPEN: Jupiter oil change overdue since May 2025 (last 08-Nov-2024, 16,114 km) - reminds daily until a service is added.
+- OPEN: Santro insurance is in the name "Pandurang Kunte" (shown as a note on the card; user did not say if a transfer reminder is wanted).
+- meter.html v2.10.64: tab 🚗 Vehicles (vehLoad / vehRender / vehDue / vehPublish / vehNotify / vehDash) + red/amber card on the Electric dashboard (#vehDueCard).
+  Data ONLY in DB1 `harsha_home_bills/vehicles/list/<key>` (santro, jupiter, chetak; Alto + Avenger SOLD - not added): ins {insurer, policyNo, start, end, premium, ncb, cover, helpName, helpPhone, owner}, insHist, svcRule {km, months, what}, svcLog {d, km, items[], cost, note}, odo {km, d}, puc {end}, rc {end, tax}, note. Seeded by Claude from the user's mail / Drive / RC photo (no personal values in the public source).
+  `vehicles/due` = {items:[{v,name,icon,kind,label,date,sub}]} written by the app when anything changes; the widget counts days itself.
+- Meter widget w35 (LIVE): Veh.java - notification + voice 30/15/7/3/1 days before + daily when overdue, 8 am - 9 pm IST; Electricity widget bottom-left line = nearest item within 30 days; Announce switch "veh".
+
 ## Meter app (meter.html) - 09-Nov-2026
 - v2.10.54: Cap guard card (renderCapGuard / capRate) on the dashboard: projects units at the reader's best (9th) / worst (10th) day, warns early, units/day to stay under, Call reader button, hot-month note, UPS log, daily notification, summary in DB1 harsha_home_bills/electric/capAlert (for a future widget build).
 - User facts (in Firebase settings, not in source): meter reader phone settings.readerPhone, readerDay 9, UPS log settings.upsLog = OFF 07-Nov 07:43, ON again 09-Nov 14:30 (UPS saves ~1 unit/day, settings.upsSavePerDay).
