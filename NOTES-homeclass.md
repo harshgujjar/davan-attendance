@@ -3,6 +3,7 @@ Read this + HOMECLASS.md + ROADMAP-homeclass.md for ANY Home Class work. Private
 
 ## 🏠 Home Class - CURRENT STATE (16-Nov-2026) - start here for any Home Class work
 Everything (live versions, where the code is, how to read logs, deploy the pass server, rebuild the engine, delete a family, open items) is in
+- 12-Dec-2026 HC Admin app a8 LIVE: page downloaded by the app + saved copy (motorola Android 16 log: WebView never started in 3 tries). If it still fails, the log now shows "webview <version>" + "app download failed after N ms".
 **davan-scraper/homeclass-play/STATUS.md → "▶ NOW"** (attach davan-scraper first). Short version: ONE app for all families is ON (kids v92 · core v43 · app h29 ·
 parent v63 · HC Admin v11 + app a2 · pass server homeclass-pass), old Parents app retired (move card inside it), WhatsApp invite live in HC Admin → Releases.
 Problem reported → read the family's log yourself first (HOMECLASS.md "DO THIS FIRST"); never ask the user for keys or screenshots.

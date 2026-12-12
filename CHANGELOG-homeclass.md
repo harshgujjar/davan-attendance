@@ -1,5 +1,6 @@
 # Gujjar Home Class - changelog (newest first)
 
+- 12-Dec-2026 · HC Admin app a8: "no answer in 7 s" 3 times on motorola edge 50 pro / Android 16 (the WebView request never started) - the app now downloads the page itself (5 s connect, 2 tries), keeps a saved copy that opens at once, WebView loads only as fallback (12 s per try). Same as My Money m8. MainActivity.open / show / fetch, Bridge.fresh. HCAdmin.apk + hcadmin-version.json a8.
 - 05-Dec-2026 · HC Admin app a7: Safe Browsing off for our own page (setSafeBrowsingEnabled + manifest EnableSafeBrowsing=false) - the first request could hang before it started. hcadmin-version.json a7.
 - 05-Dec-2026 · HC Admin app a6: stuck on "Opening…" fixed - no answer from the server in 7 s -> try again (3 tries), ⟳ Try again on the loading screen (MainActivity.load). hcadmin-version.json a6.
 - 05-Dec-2026 · HC Admin app a5 (user: "web apks don't open the 1st time"): the 20-s watchdog no longer replaces a slow first load with the error screen; error only with no page after 90 s or an empty finished page (MainActivity.open, onPageCommitVisible). hcadmin-version.json a5.
