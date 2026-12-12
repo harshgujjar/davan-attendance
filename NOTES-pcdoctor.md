@@ -2,6 +2,11 @@
 Read this for ANY PC Doctor work. Newest first. Session story: SESSION-2026-12-04-pcdoctor.md. History: CHANGELOG-lab.md. Plan: ROADMAP-pcdoctor.md.
 Tools to read PCs: davan-scraper Actions DB5 cmd / peek / book / remove PC (CLAUDE.md has the rules).
 
+## ⏭️ 12-Dec-2026: NEESHA (HP Pavilion 15-cs3xxx, hwid ed45ad657076070f, new PC, grp SA, user lokes)
+- 8 GB RAM (7.8 usable), SK hynix BC501 256 GB NVMe SSD, i5-1035G1, Win10 Home 19045. Built-in keyboard faulty (W also sends Enter, ghost Win key opened Device Manager) - only one keyboard device (PS/2 HPQ8001), no software cause; USB keyboard works; replace top cover. Touch screen = G2Touch 2A94:504D, user disabled it.
+- Windows time zone wrong (taskbar IST but UTC reports ~12 h ahead) - user to set UTC+05:30.
+- Agent 1.130 fix office_install (Microsoft 365 Apps, install only, activate later) - queued in NEESHA's book (st wait): user taps ▶ in Console 🩺 Fixes after NEESHA is on 1.130. Check the result + chk in lab/book.
+
 ## ✅ 09-Dec-2026: "?" in PC alert titles fixed (agent 1.129, PD-Json escapes non-ASCII). User asked why PC Doctor alerts kept coming after "stop all": that switch was Widget updates (davan_pub/release_ctl stopAll); PC alerts are stopped by Console ☁️ Alerts (lab/cfg alertsOn) or the 🔔 page lab_* rows - all were ON. Check the next PC alert shows ✅ / 🪟.
 
 ## ⏭️ 1DAVAN / GUJJAR (ASUS TUF A15, hwid 90e4cc49c04fec48) arrow keys dead (05-Dec-2026)

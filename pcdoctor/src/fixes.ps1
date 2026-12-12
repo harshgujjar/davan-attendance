@@ -19,6 +19,7 @@ $PD_FIX = [ordered]@{
   'clean'         = @{ k = 'heavy';   l = 'Clean now';                      sw = 'android_clean'; del = $true }
   'winget'        = @{ k = 'heavy';   l = 'Software updates (winget)';      sw = 'winget'; perm = $true }
   'win_update_dl' = @{ k = 'heavy';   l = 'Download Windows updates';       sw = 'win_update_dl' }
+  'office_install' = @{ k = 'heavy';  l = 'Install Microsoft Office (Microsoft 365 Apps, activate later)'; sw = $null; perm = $true }
   'check_disk'    = @{ k = 'restart'; l = 'Check disk (chkdsk at restart)'; sw = 'chkdsk'; perm = $true }
   'ram_test'      = @{ k = 'restart'; l = 'RAM test (at restart)';          sw = 'ram_test'; perm = $true }
   'ram_unlock'    = @{ k = 'restart'; l = 'Use all installed RAM (remove a memory limit)'; sw = $null; perm = $true }
@@ -279,6 +280,52 @@ function Fix-winget($a) {
     $done += ($id + $(if ($r.code -eq 0) { ' ✅' } else { ' ❌' })) }
   PD-Db PUT ('lab/inv/' + (PD-Hwid) + '/winget') @{ t = (PD-NowMs); done = $done; held = $skip } | Out-Null
   @{ ok = $true; txt = "Updated $($done.Count) program(s)" + $(if ($skip.Count) { "; on hold (keep-version list): " + ($skip -join ', ') } else { '' }) }
+}
+# 1.130 (user, 12-Dec-2026, NEESHA: "install Office - install only, activate later, Office 365"): Microsoft's own Office Deployment Tool
+# (officecdn setup.exe) + a Configuration.xml in C:\Office, silent install of Microsoft 365 Apps (Word, Excel, PowerPoint, Outlook, OneNote,
+# Access, Publisher; no Teams / Skype / Groove). No licence key, no activator: the user signs in later with a Microsoft 365 account.
+# args: apps (default all of the above), lang (default en-us). Waits up to 90 min; nothing is deleted.
+function PD-OfficeC2R { $c = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue
+  if ($c -and $c.ProductReleaseIds) { @{ ids = [string]$c.ProductReleaseIds; ver = [string]$c.VersionToReport } } else { $null } }
+function Fix-office_install($a) {
+  $had = PD-OfficeC2R; if ($had -and $had.ids -match 'O365') { return @{ ok = $true; txt = "Office is already installed: $($had.ids) $($had.ver)" } }
+  $d = 'C:\Office'; if (!(Test-Path $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+  $exe = Join-Path $d 'setup.exe'
+  if (!(Test-Path $exe) -or (Get-Item $exe).Length -lt 1MB) {
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
+    try { Invoke-WebRequest -UseBasicParsing 'https://officecdn.microsoft.com/pr/wsus/setup.exe' -OutFile $exe -TimeoutSec 600 }
+    catch { return @{ ok = $false; txt = 'Could not download the Office Deployment Tool from officecdn.microsoft.com: ' + $_.Exception.Message } } }
+  $sig = Get-AuthenticodeSignature $exe
+  if ($sig.Status -ne 'Valid' -or [string]$sig.SignerCertificate.Subject -notmatch 'Microsoft') { return @{ ok = $false; txt = 'setup.exe is not signed by Microsoft (' + $sig.Status + ') - not run' } }
+  $lang = $(if ($a.lang) { [string]$a.lang } else { 'en-us' })
+  $keep = @('Word', 'Excel', 'PowerPoint', 'Outlook', 'OneNote', 'Access', 'Publisher'); if ($a.apps) { $keep = @($a.apps | ForEach-Object { [string]$_ }) }
+  $all = 'Word', 'Excel', 'PowerPoint', 'Outlook', 'OneNote', 'Access', 'Publisher', 'Teams', 'Lync', 'Groove', 'OneDrive', 'Bing'
+  $ex = (@($all | Where-Object { $keep -notcontains $_ }) | ForEach-Object { '      <ExcludeApp ID="' + $_ + '" />' }) -join "`r`n"
+  $x = @"
+<Configuration>
+  <Add OfficeClientEdition="64" Channel="Current">
+    <Product ID="O365ProPlusRetail">
+      <Language ID="$lang" />
+$ex
+    </Product>
+  </Add>
+  <Updates Enabled="TRUE" />
+  <Display Level="None" AcceptEULA="TRUE" />
+  <Property Name="AUTOACTIVATE" Value="0" />
+  <Property Name="FORCEAPPSHUTDOWN" Value="FALSE" />
+</Configuration>
+"@
+  [IO.File]::WriteAllText((Join-Path $d 'Configuration.xml'), $x, (New-Object Text.UTF8Encoding $false))
+  $p = Start-Process -FilePath $exe -ArgumentList '/configure Configuration.xml' -WorkingDirectory $d -PassThru -WindowStyle Hidden
+  try { $p.PriorityClass = 'BelowNormal' } catch {}
+  $t0 = Get-Date; while (!$p.HasExited -and ((Get-Date) - $t0).TotalMinutes -lt 90) { Start-Sleep 30 }
+  $min = [math]::Round(((Get-Date) - $t0).TotalMinutes)
+  if (!$p.HasExited) { return @{ ok = $false; txt = "Office setup still running after $min min (slow internet?) - it goes on by itself; check again later." } }
+  $now = PD-OfficeC2R
+  if ($now -and $now.ids -match 'O365') { return @{ ok = $true; txt = "Office installed in $min min: $($now.ids) $($now.ver) ($($keep -join ', ')). Not activated: open Word and sign in with a Microsoft 365 account to activate." } }
+  $lg = @(Get-ChildItem "$env:SystemRoot\Temp\*.log", "$env:TEMP\*.log" -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $t0 } | Sort-Object LastWriteTime -Descending | Select-Object -First 1)
+  $tail = $(if ($lg) { ((Get-Content $lg[0].FullName -Tail 400 -ErrorAction SilentlyContinue) | Where-Object { $_ -match 'error|fail' } | Select-Object -Last 3) -join ' | ' } else { '' })
+  @{ ok = $false; txt = "Office setup ended (code $($p.ExitCode)) after $min min but Office is not installed. $tail" }
 }
 function Fix-win_update_dl($a) {
   $s = New-Object -ComObject Microsoft.Update.Session; $q = $s.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software' and IsHidden=0")
@@ -589,6 +636,7 @@ function Fix-nvidia_update($a) {
 function PD-Verify([string]$fix, $a) {
   try {
     switch ($fix) {
+      'office_install' { $o = PD-OfficeC2R; return @{ ok = [bool]($o -and $o.ids -match 'O365'); txt = $(if ($o) { 'Office: ' + $o.ids + ' ' + $o.ver } else { 'Office (Click-to-Run) is not installed' }); t = (PD-NowMs) } }
       'spooler'      { $sp = [string](Get-Service Spooler).Status; $n = @(Get-ChildItem "$env:SystemRoot\System32\spool\PRINTERS\*" -ErrorAction SilentlyContinue).Count
                        return @{ ok = ($sp -eq 'Running'); txt = "Print spooler $sp, $n job file(s) waiting"; t = (PD-NowMs) } }
       { $_ -in 'net_private', 'smb_share' } { $pr = @(Get-NetConnectionProfile -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.NetworkCategory }); $fw = @(Get-NetFirewallRule -DisplayGroup 'File and Printer Sharing' -Direction Inbound -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq 'True' -and $_.Profile -match 'Private|Any' }).Count
@@ -639,6 +687,7 @@ $PD_CMD = @{
   'repair_windows' = @{ c = 'DISM /Online /Cleanup-Image /RestoreHealth; sfc /scannow'; u = '' }
   'check_disk'   = @{ c = 'echo Y | chkdsk C: /scan /perf'; u = '' }
   'win_update_dl' = @{ c = 'UsoClient StartScan; UsoClient StartDownload'; u = '' }
+  'office_install' = @{ c = 'cd /d C:\Office & setup.exe /configure Configuration.xml   (PC Doctor downloads Microsoft''s setup.exe and writes Configuration.xml: Microsoft 365 Apps, en-us, no activation)'; u = 'Settings > Apps > Microsoft 365 > Uninstall' }
   'nvidia_update' = @{ c = 'Settings > Windows Update > Advanced options > Optional updates > Driver updates > tick NVIDIA ... Display > Download & install'; u = 'Device Manager > Display adapters > NVIDIA > Properties > Driver > Roll Back Driver' }
   'nvidia_check' = @{ c = 'Get-CimInstance Win32_VideoController | Where-Object Name -match NVIDIA | Select Name, DriverVersion, DriverDate'; u = '' }
   'winget'       = @{ c = 'winget upgrade --all --silent --accept-package-agreements --accept-source-agreements'; u = '' }
