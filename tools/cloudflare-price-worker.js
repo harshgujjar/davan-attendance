@@ -1,6 +1,7 @@
 // davan-price - live prices for My Money (money.html), on demand, 0 GitHub minutes (user, 07-Dec-2026: "fetch present data without waiting").
 // GET /?s=WIPRO,TCS&h=WIPRO&c=SOLINR,BTCINR  ->  { t, sh: { WIPRO: { p, prev, t, src } }, hist: { WIPRO: { 'yyyy-mm-dd': close } }, cx: { SOLINR: { l, a, b, chg } } }
 // h = up to 5 symbols that also get 2 years of daily closes (for 'last at this price').
+// US company facts (v12, money.html v2.27): uf=AMZN -> uf: {AMZN: {name, sector, about, mcap, pe, fpe, pm, rg, eg, beta}, SPY: {pe}}
 // US shares (v2, money.html v1.46): u=AAPL,NVDA (prices in $), uh=AAPL (2 years of closes), fx=1 (USD -> INR rate)
 //   -> us: { AAPL: { p, prev, t, src } }, uhist: { AAPL: {...} }, fx: { p, prev, t }, fxhist (when fx=2)
 // Shares: Yahoo chart (NSE, .NS) -> Google Finance page fallback. Crypto: CoinDCX public ticker (last / ask = buy / bid = sell).
@@ -233,6 +234,36 @@ async function rss1(url, days, max) {
   } catch (e) { RSS_ST += 'E:' + String(e).slice(0, 80) + ' '; }
   return items.sort((a, b) => b.d - a.d).slice(0, max);
 }
+/* v12 (money.html v2.27 "Before you buy"): US company facts from Yahoo quoteSummary (needs a cookie + crumb, kept for the worker's life).
+   uf=AMZN -> uf: { AMZN: {name, sector, industry, about, mcap, pe, fpe, pm, rg, eg, beta}, SPY: {pe} } - null when Yahoo refuses (the page says "facts not available today"). */
+let YC = null;
+async function yCrumb(force) {
+  if (YC && !force && Date.now() - YC.at < 6 * 3600e3) return YC;
+  try {
+    const r1 = await fetch('https://fc.yahoo.com/', { headers: UA, redirect: 'manual' });
+    const ck = (r1.headers.get('set-cookie') || '').split(/,(?=[^;]+=)/).map((c) => c.split(';')[0].trim()).filter((c) => /^A[13S]?=/.test(c) || /^A1S?=/.test(c)).join('; ') || (r1.headers.get('set-cookie') || '').split(';')[0];
+    const r2 = await fetch('https://query1.finance.yahoo.com/v1/test/getcrumb', { headers: Object.assign({}, UA, { cookie: ck }) });
+    const cr = (await r2.text()).trim();
+    if (!r2.ok || !cr || cr.length > 30 || /[<{ ]/.test(cr)) return null;
+    YC = { ck, cr, at: Date.now() }; return YC;
+  } catch (e) { return null; }
+}
+async function usFacts(sym) {
+  for (let i = 0; i < 2; i++) {
+    const c = await yCrumb(i > 0); if (!c) return null;
+    try {
+      const r = await fetch('https://query1.finance.yahoo.com/v10/finance/quoteSummary/' + encodeURIComponent(sym) + '?modules=summaryProfile,defaultKeyStatistics,financialData,summaryDetail,price&crumb=' + encodeURIComponent(c.cr), { headers: Object.assign({}, UA, { cookie: c.ck }), cf: { cacheTtl: 21600 } });
+      if (r.status === 401 || r.status === 403) continue;
+      if (!r.ok) return null;
+      const x = ((await r.json()).quoteSummary.result || [])[0]; if (!x) return null;
+      const g = (m, k) => { const v = ((x[m] || {})[k] || {}).raw; return v == null ? null : Math.round(v * 10000) / 10000; }, sp = x.summaryProfile || {};
+      return { name: (x.price || {}).longName || (x.price || {}).shortName || sym, sector: sp.sector || '', industry: sp.industry || '', about: String(sp.longBusinessSummary || '').slice(0, 400),
+        mcap: g('summaryDetail', 'marketCap') || g('price', 'marketCap'), pe: g('summaryDetail', 'trailingPE'), fpe: g('summaryDetail', 'forwardPE'), pm: g('financialData', 'profitMargins'),
+        rg: g('financialData', 'revenueGrowth'), eg: g('financialData', 'earningsGrowth'), beta: g('summaryDetail', 'beta') || g('defaultKeyStatistics', 'beta3Year') };
+    } catch (e) { return null; }
+  }
+  return null;
+}
 async function news(sym, name, env) {
   const q = (name || sym).replace(/\b(ltd|limited|corporation|company)\b\.?/gi, '').trim();
   /* v11 (user 11-Dec-2026: "the news button never showed any information"; "US rates rose, gold fell - you didn't say"):
@@ -292,6 +323,7 @@ export default {
     const xl = (u.searchParams.get('x') || '').split(',').map((x) => x.trim()).filter((x) => /^[A-Za-z0-9&\-_.^=]{1,20}$/.test(x)).slice(0, 10), xr = ['1y', '2y', '5y', '10y'].includes(u.searchParams.get('xr')) ? u.searchParams.get('xr') : '2y', xraw = !!u.searchParams.get('xs');
     if (xl.length) { out.ohlc = {}; await Promise.all(xl.map(async (x) => { const y = await ohlc(xraw ? x : x.toUpperCase(), xr, xraw); if (y) out.ohlc[x] = y; })); }
     const fq2 = (u.searchParams.get('q') || '').slice(0, 60).trim(); if (fq2) out.find = await find(fq2);
+    const uf = list(u, 'uf').slice(0, 2); if (uf.length) { out.uf = {}; await Promise.all(uf.concat(['SPY']).filter((x, i, A) => A.indexOf(x) === i).map(async (x) => { out.uf[x] = await usFacts(x); })); }
     const fl = list(u, 'f').slice(0, 3); if (fl.length) { out.fund = {}; await Promise.all(fl.map(async (x) => { out.fund[x] = await company(x); })); }
     const ns = (u.searchParams.get('n') || '').toUpperCase().trim(); if (ok(ns) && u.searchParams.get('ai') !== 'tip') out.news = await news(ns, (u.searchParams.get('nn') || '').slice(0, 80), env);
     const ev = u.searchParams.get('ev'); if (ev) out.ev = await evCal();
