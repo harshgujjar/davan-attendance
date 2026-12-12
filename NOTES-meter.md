@@ -4,7 +4,7 @@ Read this for ANY Meter work. File: `meter.html` (title "⚡ Meter Tracker", APP
 ## 🚗 Vehicles (12-Dec-2026) - open items first
 - OPEN: Santro km at the 12-Dec-2026 service not entered (user will enter in the tab: 🔢 Km). PUC dates of Santro + Jupiter not entered. Chetak insurance not entered.
 - OPEN: Jupiter oil change overdue since May 2025 (last 08-Nov-2024, 16,114 km) - reminds daily until a service is added.
-- OPEN: Santro insurance is in the name "Pandurang Kunte" (shown as a note on the card; user did not say if a transfer reminder is wanted).
+- Santro owner = Pandurang Kunte, the user's brother-in-law (in the USA); the user uses and looks after the car. No name transfer needed - card shows a blue ℹ️ note (v2.10.65, noteInfo).
 - meter.html v2.10.64: tab 🚗 Vehicles (vehLoad / vehRender / vehDue / vehPublish / vehNotify / vehDash) + red/amber card on the Electric dashboard (#vehDueCard).
   Data ONLY in DB1 `harsha_home_bills/vehicles/list/<key>` (santro, jupiter, chetak; Alto + Avenger SOLD - not added): ins {insurer, policyNo, start, end, premium, ncb, cover, helpName, helpPhone, owner}, insHist, svcRule {km, months, what}, svcLog {d, km, items[], cost, note}, odo {km, d}, puc {end}, rc {end, tax}, note. Seeded by Claude from the user's mail / Drive / RC photo (no personal values in the public source).
   `vehicles/due` = {items:[{v,name,icon,kind,label,date,sub}]} written by the app when anything changes; the widget counts days itself.
