@@ -1,6 +1,11 @@
 # NOTES - Meter Tracker (meter.html, electricity meter app)
 Read this for ANY Meter work. File: `meter.html` (title "⚡ Meter Tracker", APP_VERSION v2.10.63 checked 05-Dec-2026), `manifest-meter.json`, icons `icon-meter-*.png`; data in DB `davan-attendance-2026` (settings, readings); Meter widget source in private davan-scraper `widgets/meter`. Rules: CLAUDE.md (PWA rule, changelog, self-working). Moved here from the old HANDOFF.md on 05-Dec-2026.
 
+## ⚡ Chetak at the 🏡 Old house + 🗣 Voice length (13-Dec-2026)
+- meter.html v2.10.75 + Meter widget w36 (LIVE): charges carry `place` ('old' = Old house, else home) in DB1 charging/active + sessions. Old house: no meter reading, odometer / range optional, units = % x chgUnitsPerPct, ₹ = chgUnitCost (home rate), left out of house-only units (meter.html chgIsAway filters in the cycle card + chgSmart; widget Chetak.chetakUnitsSince), no Smart advice, no "extra on this month's bill". Start form remembers the place (web localStorage chgPlace, widget P chg_place). Edit form has Where.
+- Widget Settings → 🗣 Voice length (P vlen): short (default) / medium / full (= the w28-w35 lines). Chetak.startSpeech(c,a) / levelSpeech(c,a,level) / unplugSpeech(c,...); LIVE line unchanged. Announce row "🏡 Old house: speak charging alerts" (kind away): No = voices silent for Old house charges, notifications still show (Voice.awayQuiet).
+- Not tested on a phone (no device in the cloud): if a line sounds wrong, read Reminders status → Copy first.
+
 ## 🚗 Vehicles (12-Dec-2026) - open items first
 - OPEN: Santro km at the 12-Dec-2026 service not entered (user will enter in the tab: 🔢 Km). PUC dates of Santro + Jupiter not entered. Chetak insurance not entered.
 - OPEN: Jupiter oil change overdue since May 2025 (last 08-Nov-2024, 16,114 km) - reminds daily until a service is added.
