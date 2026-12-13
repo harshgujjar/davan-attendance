@@ -74,7 +74,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <nav id="nav" hidden></nav>
 <script src="money-advisor-core.js?v=4"></script>
 <script>
-var MM_VER = '2.33', MM_DATE = '13 Dec 2026, 11:15 AM';
+var MM_VER = '2.34', MM_DATE = '13 Dec 2026, 11:45 AM';
 var FB = { apiKey: 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w', authDomain: 'davan-student-portal.firebaseapp.com',
   databaseURL: 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app', projectId: 'davan-student-portal' };
 var S = { acct: (function () { try { return localStorage.getItem('mm_acct') || 'all'; } catch (e) { return 'all'; } })(), tab: 'home', key: null, L: null, H: null, sel: null, rng: 90, at: 0, checked: 0, err: '' };
@@ -2480,9 +2480,11 @@ function watchDetail(kind, sym) {
   var us = kind === 'us', cr = kind === 'crypto', key = us ? usInrKey(sym) : sym, a = us || cr ? series(key) : tmSeries(sym), n = a.length, dp = n > 1 ? (a[n - 1][1] - a[n - 2][1]) / a[n - 2][1] * 100 : null, p = us ? usPx(sym) : cr ? pxSell(sym) : pxNow(sym);
   var h = '<button class="btn" onclick="S.sel=null;render()">‹ Back</button><div class="card"><h2>' + (us ? '🇺🇸 ' : cr ? '₿ ' + esc(coinName(sym)) + ' · ' : '📈 ') + esc(sym) + ' · BEFORE YOU BUY</h2><div class="big">' + (p ? (us ? usd(p) : inr(p, cr && p < 100 ? 4 : 2)) : 'price coming') + (dp != null ? ' <span class="' + cls(dp) + '" style="font-size:14px">' + pct(dp, 2) + ' last day</span>' : '') + (!us && !cr && p ? ' ' + ordTag(p, sym) : '') + '</div>' +
     (us && p ? '<p class="hint" style="margin:6px 0 0">= ' + inr(p * usFx(), 2) + ' a share at ' + inr(usFx(), 2) + ' a $. Line, moves and last 15 days in ₹ (dollar price × that day\'s dollar rate).</p>' : '') + '</div>';
+  if (kind === 'shares') { try { h += spBuyCard(sym); } catch (e) { appLog('before-buy card: ' + e.message); } }
   if (n > 2) h += '<div class="card"><h2>PRICE LINE</h2>' + rngBtns('render()') + lineChart(us || cr ? cut(a, S.rng) : tipCut(a, S.rng, sym), us || cr ? {} : tipChartOpt(sym, {})) + (cr ? '<p class="hint">Now = CoinDCX sell price; past days = the coin\'s ₹ closing price each day.</p>' : '') + '</div>';
   else { h += '<div class="card"><p class="hint" style="margin:0">📈 Getting the price history of ' + esc(sym) + '… (tap 🔄 if it does not come)</p></div>'; if (!S.pwTry || S.pwTry !== sym) { S.pwTry = sym; if (cr) coinHist(sym); else liveNow(us ? [] : [sym], true); } }
-  if (!us && !cr) h += tipMarksCard(sym);
+  var tmc = !us && !cr ? tipMarksCard(sym) : ''; h += tmc;
+  if (!us && !cr && kind === 'shares' && !tmc) { try { advNeed([sym], [sym]); h += advCard(sym, { canWatch: true, k: 'c' }); } catch (e) { appLog('before-buy advisor: ' + e.message); } }
   h += moveCheck(key, sym, null, 'share');
   if (n > 2) h += last15(key, 'share');
   return h;
@@ -2999,6 +3001,27 @@ function benchLine(R) {
   return '<div class="when" style="margin:6px 0"><b>📏 Same days, other choices</b> (average per pick, ' + a.length + ' pick' + (a.length === 1 ? '' : 's') + '): ⭐ picks <b class="' + cls(A) + '">' + pct(A) + '</b> · momentum fund (Nifty 200 Momentum 30 ETF) <b class="' + cls(M) + '">' + pct(M) + '</b>' + (n.length ? ' · Nifty 50 <b class="' + cls(av(n)) + '">' + pct(av(n)) + '</b>' : '') +
     '<br><span class="hint">' + (a.length < 20 ? 'Too few picks to judge yet. ' : '') + (A > M + 1 ? 'So far the picks beat the cheap momentum fund.' : A < M - 1 ? 'So far a cheap momentum fund did better - if that stays so after 6 months, the fund is the easier choice.' : 'So far about the same as the cheap momentum fund.') + '</span></div>';
 }
+/* v2.34: price a share before charges and with the buying charges of the broker new practice buys use (Dhan / IIFL) */
+function spLand(px, q) { return inBrk(newBrk(), function () { var v = px * q, ch = shCh(v, 'buy').total; return { px: px, q: q, ch: ch, land: (v + ch) / q, cost: v + ch, be: shSellFor(v + ch, q, 'del') }; }); }
+function spAt(px, q, cost) { return inBrk(newBrk(), function () { var st = stSh(), v = px * q, sc = shCh(v, 'sell').total, g = v - sc - cost, tax = Math.max(0, g) * st.stcgPct / 100 * (1 + st.cessPct / 100); return { sc: sc, tax: tax, hand: v - sc - tax, pl: v - sc - tax - cost }; }); }
+function spOpen(sym) { S.sel = 'PW:shares:' + sym; render(); scrollTo(0, 0); }
+/* the per-share before / after charges card on a share's BEFORE YOU BUY page */
+function spBuyCard(sym) {
+  var pk = ((advD().picks || {}).g20 || []).filter(function (p) { return p.s === sym; })[0], px = pxNow(sym) || (pk && pk.c); if (!px) return '';
+  var q = (S.spQ && S.spQ[sym]) || Math.max(1, Math.floor(10000 / px)), L = spLand(px, q), r = function (a, b, c) { return '<div class="row"' + (c ? ' style="font-weight:800"' : '') + '><span>' + a + '</span><span class="r">' + b + '</span></div>'; };
+  var h = '<div class="card" style="border:2px solid var(--accent)"><h2>🧮 PER SHARE · BEFORE vs AFTER CHARGES</h2><p class="hint" style="margin:0 0 6px">For 1 share, then for ' + q + ' share' + (q === 1 ? '' : 's') + ' · ' + esc(brkName(newBrk())) + ' charges · 🧪 practice</p>' +
+    r('Share price (before charges)', '<b>' + inr(px, 2) + '</b>') + r('+ Buying charges (brokerage, STT, stamp, GST, exchange)', '+' + inr(L.ch / q, 2)) +
+    r('⭐ Landing price (after charges)', '<b style="color:var(--ok)">' + inr(L.land, 2) + '</b>', 1) +
+    '<p class="hint" style="margin:4px 0 8px">' + q + ' share' + (q === 1 ? '' : 's') + ': ' + inr(px * q, 2) + ' + ' + inr(L.ch, 2) + ' charges = <b>' + inr(L.cost, 2) + '</b> from practice cash.</p>' +
+    r('⚖️ Money back (no profit, no loss) when it reaches', '<b>' + inr(L.be, 2) + '</b> <span class="hint">' + pct((L.be - px) / px * 100) + '</span>');
+  if (pk && pk.tgt && pk.stop) {
+    var T = spAt(pk.tgt, q, L.cost), Sx = spAt(pk.stop, q, L.cost);
+    h += '<div class="grid2" style="margin-top:8px"><div><span>🎯 At target ' + inr(pk.tgt, 2) + '</span><b class="up">' + sgn(T.pl, 0) + '</b><span class="hint" style="display:block">in hand ' + inr(T.hand, 0) + ' after ' + inr(T.sc, 0) + ' selling charges + ' + inr(T.tax, 0) + ' tax</span></div>' +
+      '<div><span>🛑 At stop ' + inr(pk.stop, 2) + '</span><b class="dn">' + sgn(Sx.pl, 0) + '</b><span class="hint" style="display:block">in hand ' + inr(Sx.hand, 0) + ' after ' + inr(Sx.sc, 0) + ' selling charges, no tax on a loss</span></div></div>' +
+      '<p class="hint" style="margin:6px 0 0">' + (Sx.pl < 0 && T.pl > 0 ? 'Risk ' + inr(-Sx.pl, 0) + ' to make ' + inr(T.pl, 0) + ' = ' + (T.pl / -Sx.pl).toFixed(1) + ' : 1. ' : '') + 'Tax counted as under 1 year (20% + cess).</p>';
+  }
+  return h + '<button class="btn y" style="width:100%;margin-top:8px" onclick="S.sel=null;advPracQ(\'' + esc(sym) + '\',' + q + ')">🧪 Practice-buy ' + q + ' × ' + esc(sym) + '</button></div>';
+}
 /* 🧩 build a spread practice portfolio from the 20 strongest 🟢 shares: best one per sector, 🔴 sectors and full ones skipped */
 function spreadCard() { if (!window.ADV) return ''; /* rules file not loaded yet (advCoreLoad redraws) */
   var P = advD().picks; if (!P || !P.g20 || !P.g20.length) return '';
@@ -3021,7 +3044,7 @@ function spreadCard() { if (!window.ADV) return ''; /* rules file not loaded yet
   var h = hd + '<p class="hint" style="margin:0 0 6px">From today\'s 20 strongest 🟢 Nifty 200 shares: the best one in each sector (weak 🔴 sectors and sectors already over 30% of your practice shares are left out), the same amount in each, never more than 20%.</p>' +
     '<label>How much practice money to use (₹)</label><input type="number" inputmode="numeric" value="' + amt + '" onchange="S.spAmt=Math.max(1000,Math.round(+this.value)||10000);render()"><p class="hint" style="margin:2px 0 6px">Practice cash left: ' + inr(sprCash(), 0) + '</p>';
   if (!L.length) return h + '<p style="margin:0">No 🟢 share fits today - wait for tomorrow\'s list.</p>' + foot + '</div>';
-  h += L.map(function (p) { var q = Math.floor(each / p.c); return '<div class="row" style="align-items:flex-start"><span><b>' + esc(advName(p.s) || p.s) + '</b> <span class="tag">' + esc(secLab(p.sec || secOf(p.s))) + '</span><br><span class="hint">' + (q ? q + ' × ' + ADV.rs(p.c) + ' ≈ ' + inr(q * p.c, 0) : 'one share costs more than ' + inr(each, 0)) + ' · stop ' + ADV.rs(p.stop) + ' · target ' + ADV.rs(p.tgt) + '</span></span><span class="r">' + (q ? '<button class="btn y" style="padding:4px 10px" onclick="advPracQ(\'' + esc(p.s) + '\',' + q + ')">🧪 Buy</button>' : '') + '</span></div>'; }).join('');
+  h += L.map(function (p) { var q = Math.floor(each / p.c), ld = q ? spLand(p.c, q) : null; S.spQ = S.spQ || {}; if (q) S.spQ[p.s] = q; return '<div class="row" role="button" style="align-items:flex-start;cursor:pointer" onclick="spOpen(\'' + esc(p.s) + '\')"><span><b>' + esc(advName(p.s) || p.s) + '</b> <span class="tag">' + esc(secLab(p.sec || secOf(p.s))) + '</span> <span class="hint">›</span><br>' + (q ? '<span style="font-size:12.5px">' + q + ' × <b>' + inr(p.c, 2) + '</b> → with charges <b style="color:var(--ok)">' + inr(ld.land, 2) + '</b> ≈ ' + inr(ld.land * q, 0) + '</span><br>' : '') + '<span class="hint">' + (q ? '' : 'one share costs more than ' + inr(each, 0) + ' · ') + 'stop ' + ADV.rs(p.stop) + ' · target ' + ADV.rs(p.tgt) + '</span></span><span class="r">' + (q ? '<button class="btn y" style="padding:4px 10px" onclick="event.stopPropagation();advPracQ(\'' + esc(p.s) + '\',' + q + ')">🧪 Buy</button>' : '') + '</span></div>'; }).join('');
   return h + '<p class="hint" style="margin:6px 0 0">' + L.length + ' sector' + (L.length === 1 ? '' : 's') + ' · ≈ ' + inr(each, 0) + ' each. Each 🧪 Buy opens the calculator with the share and quantity filled in - check the charges, then buy. Follow each stop and target exactly.</p>' + foot + '</div>';
 }
 function advPracQ(sym, q) { S.pk = 'shares'; S.calc = Object.assign(S.calc || { want: 10, mode: 'del' }, { sym: sym, qty: q, price: '', mode: 'del' }); if (S.tab !== 'prac') go('prac'); else render(); setTimeout(function () { var e = $('calc'); if (e) e.scrollIntoView({ behavior: 'smooth' }); }, 80); }
