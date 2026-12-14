@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v2.75 (14-Dec-2026): user: tapping BHARATCOAL (🔴 you hold) in ⭐ My Picks "is not taking there". A held / watched share's card is far below; the tap only scrolled to ➕ Analyse a share. Each advisor card now sits in a box id advc_<sym>; the tap scrolls to it and flashes it (picks, advisor alerts, my record). advPickOpen, advisor tab render.
 - v2.74 + app m23 (14-Dec-2026): user: "10% and stop-loss - add different sounds, only for these 2, it's the same as others". 🛑 stop-loss = F stock exchange bell (channel bell_stopF), 🎯 +10% = H sunrise gong (bell_t10H), from the bell page; other sounds unchanged. bellCard; Bell.chId, Bell.channel.
 - v2.73 + app m22 (14-Dec-2026): user: "other My Money notifications - a different sound, not the phone's". Advisor, My Picks, gold, tax, reminders and app-update notifications use 🪙 N coin ping (from the bell page) on new "_n" channels; G / K / M bells unchanged. bellCard; Alerts.chan, Upd, Rem.
 - v2.72 + app m21 (14-Dec-2026): user: "G K M what we planned - change it as per this only". No new sounds: 🛑 stop-loss back to K ding-dong down (channel bell_stop), 🎯 +10% G temple ghanti, ⚖️ M level tone; bell_stop2 deleted. The bells card names the letter of each sound. bellCard; Bell.chId, Bell.channel.
