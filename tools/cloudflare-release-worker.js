@@ -1181,6 +1181,11 @@ export default {
     }
     if (c === IG_CRON || c === IG_CRON_OLD) {
       ctx.waitUntil(newsTimer(env, d).catch(e => console.log('news timer', e && e.message)));   // v36: gold / silver / IBJA rates job every 15 min
+      // v37 (user, 14-Dec-2026: "MY PICKS still says ready 2:20 pm" at 6:55 pm - GitHub ran money.yml's 6:47 pm timer hours late, at night):
+      // the worker starts My Money's job on time. Mon-Fri 9:35 am, 12:35, 3:35 pm and 6:50 pm IST (My Picks ~7 pm); Sat / Sun 11:50 am.
+      // GitHub's own timers in money.yml stay as a late backup (a second run only refreshes the same data).
+      { const wd = d.getUTCDay(), wk = wd >= 1 && wd <= 5;
+        if ((wk && ['04:05', '07:05', '10:05', '13:20'].includes(hm)) || (!wk && hm === '06:20')) { _moneyLast = 0; ctx.waitUntil(startMoney(env).then(r => { if (!r.ok) return saEvent({ kind: 'money', color: 'red', title: '❌ My Money job did not start', body: r.msg }); }).catch(e => console.log('money timer', e && e.message))); } }
       if (d.getUTCMinutes() !== 5) return;   // v20: the same hourly timer - 📲 widget-update alert every hour, Instagram 5:35 am - 11:35 pm IST as before
       ctx.waitUntil(wupdHourly().catch(e => console.log('wupd hourly', e && e.message)));
       ctx.waitUntil(labHourly(env).catch(e => console.log('lab hourly', e && e.message)));   // v18: 🖥️ PC Doctor
@@ -1243,6 +1248,6 @@ export default {
       const r2 = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/' + SCR_WORKFLOW, { headers: GH_HDR(env) });
       scr = r2.status === 200; scrMsg = scr ? 'scraper timer works' : 'GitHub said ' + r2.status + (r2.status === 404 ? ' - add davan-scraper to the key (Actions: read and write)' : '');
     } catch (e) { ghMsg = 'GitHub not reachable: ' + e.message; }
-    return new Response(JSON.stringify({ ok: true, msg: env.GH_TOKEN ? 'ok: key set' : 'GH_TOKEN secret is NOT set yet', gh, ghMsg, scr, scrMsg, ver: 20, sa: true, ai: aiProviders(env), lab: !!env.DB5_SA, now: Date.now() }), { headers: CORS });
+    return new Response(JSON.stringify({ ok: true, msg: env.GH_TOKEN ? 'ok: key set' : 'GH_TOKEN secret is NOT set yet', gh, ghMsg, scr, scrMsg, ver: 21, sa: true, ai: aiProviders(env), lab: !!env.DB5_SA, now: Date.now() }), { headers: CORS });
   },
 };
