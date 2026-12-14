@@ -1,6 +1,7 @@
 // davan-price - live prices for My Money (money.html), on demand, 0 GitHub minutes (user, 07-Dec-2026: "fetch present data without waiting").
 // GET /?s=WIPRO,TCS&h=WIPRO&c=SOLINR,BTCINR  ->  { t, sh: { WIPRO: { p, prev, t, src } }, hist: { WIPRO: { 'yyyy-mm-dd': close } }, cx: { SOLINR: { l, a, b, chg } } }
 // h = up to 5 symbols that also get 2 years of daily closes (for 'last at this price').
+// v14 (14-Dec-2026, money.html v2.51 "show graph"): ixi=NIFTY,SPX -> ixi: { NIFTY: [[unix, price], ...] } today's 5-minute line (last market day when closed).
 // v13 (14-Dec-2026, app m13 market bells "like Dhan"): ix=1 -> ix: { NIFTY: { n, p, prev, o, hi, lo, t }, BANKNIFTY, SENSEX, VIX, SPX, NASDAQ, DOW }
 //   (Yahoo chart of the index: today's open / high / low from the day bar, prev = last close before today).
 // US company facts (v12, money.html v2.27): uf=AMZN -> uf: {AMZN: {name, sector, about, mcap, pe, fpe, pm, rg, eg, beta}, SPY: {pe}}
@@ -67,6 +68,18 @@ async function idx1(ys) {
       let prev = null, o = null, hi = null, lo = null;
       ts.forEach((t, i) => { if (day(t) < pd && q.close && q.close[i] != null) prev = q.close[i]; if (day(t) === pd) { o = q.open && q.open[i]; hi = q.high && q.high[i]; lo = q.low && q.low[i]; } });
       if (m.regularMarketPrice) return { p: r2(m.regularMarketPrice), prev: r2(prev != null ? prev : m.chartPreviousClose), o: r2(o), hi: r2(hi), lo: r2(lo), t: pt, d: pd };
+    } catch (e) { /* next */ }
+  }
+  return null;
+}
+async function intra(ys) {
+  for (const host of ['query1', 'query2']) {
+    try {
+      const r = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=1d&interval=5m`, { headers: UA, cf: { cacheTtl: 60 } });
+      if (!r.ok) continue;
+      const x = (await r.json()).chart.result[0], c = ((x.indicators.quote || [])[0] || {}).close || [], o = [];
+      (x.timestamp || []).forEach((t, i) => { if (c[i] != null) o.push([t, Math.round(c[i] * 100) / 100]); });
+      if (o.length) return o;
     } catch (e) { /* next */ }
   }
   return null;
@@ -339,6 +352,8 @@ export default {
     await Promise.all(us.map(async (x) => { const y = await yahoo(x, uh.includes(x), ''); if (y) { usd[x] = y.v; if (y.h) uhist[x] = y.h; } }));
     if (u.searchParams.get('nh')) out.nsehol = await nseHol();
     if (u.searchParams.get('ix')) out.ix = await indices();
+    const ixi = (u.searchParams.get('ixi') || '').toUpperCase().split(',').filter((k) => IX.some((x) => x[0] === k)).slice(0, 4);
+    if (ixi.length) { out.ixi = {}; await Promise.all(ixi.map(async (k) => { const v = await intra(IX.find((x) => x[0] === k)[1]); if (v) out.ixi[k] = v; })); }
     const ch = list(u, 'ch').slice(0, 3); if (ch.length) { out.chist = {}; await Promise.all(ch.map(async (x) => { const y = await yahoo(x + '-INR', true, ''); if (y && y.h) out.chist[x] = y.h; })); }
     const xl = (u.searchParams.get('x') || '').split(',').map((x) => x.trim()).filter((x) => /^[A-Za-z0-9&\-_.^=]{1,20}$/.test(x)).slice(0, 10), xr = ['1y', '2y', '5y', '10y'].includes(u.searchParams.get('xr')) ? u.searchParams.get('xr') : '2y', xraw = !!u.searchParams.get('xs');
     if (xl.length) { out.ohlc = {}; await Promise.all(xl.map(async (x) => { const y = await ohlc(xraw ? x : x.toUpperCase(), xr, xraw); if (y) out.ohlc[x] = y; })); }
