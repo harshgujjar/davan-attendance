@@ -17,7 +17,7 @@ var GROUPS = [
   { g: 'sip', on: 1, q: 'from:camsonline.com subject:("Debit alert" SIP)' },
   { g: 'mftx', on: 1, q: 'from:(camsonline.com OR kfintech.com) subject:(purchase OR redemption OR switch OR "transaction confirmation")' },
   { g: 'cas', on: 1, pdf: 1, q: 'from:(cdslstatement.com OR nsdl.co.in OR mfcentral.com OR camsonline.com OR kfintech.com) subject:("Consolidated Account Statement" OR CAS) has:attachment' },
-  { g: 'note', on: 1, pdf: 1, q: 'from:(iiflcapital.com OR iiflsecurities.com OR iifl.com OR dhan.co) subject:("contract note") has:attachment' },
+  { g: 'note', on: 1, pdf: 1, q: 'from:(iiflcapital.com OR iiflsecurities.com OR iiflstatements.com OR iifl.com OR dhan.co) subject:("contract note" OR "contract notes") has:attachment' },
   { g: 'tax', on: 1, pdf: 1, q: 'from:(cpc.incometax.gov.in OR incometax.gov.in OR info.incometax.gov.in OR incometaxindiaefiling.gov.in OR tin-nsdl.com OR protean-tinpan.com OR tdscpc.gov.in)' },
   { g: 'f16', on: 1, pdf: 1, q: 'subject:("Form 16" OR "Form-16" OR Form16 OR "Form No. 16") has:attachment' },
   { g: 'bank', on: 1, pdf: 1, q: 'from:(bankofbaroda.com OR bankofbaroda.co.in OR bobfinancial.com OR axisbank.com OR axis.bank.in OR hdfcbank.com OR hdfcbank.net OR vijayabank.co.in) subject:(statement OR "interest certificate" OR "tax deduction" OR TDS OR "interest cum") has:attachment' },
