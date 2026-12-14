@@ -137,6 +137,12 @@ Every new feature (apps, widgets, workers, cloud jobs) must be built so nobody h
 - **Self-repair + tell**: a failed job retries / recovers by itself and sends a Super Admin alert (☁️ Cloud alerts) only when it cannot.
 - **Old data cleans itself up** (keep what reports need, delete the rest on a timer) so databases never fill up.
 - Before saying a feature is done, check: "Will this still work in 2 years with nobody touching it?" If not, fix that first.
+- **Claude never does an app's daily work by hand** (user, 14-Dec-2026: "not always Claude to update - make it a proper rule, whatever happens all my apps should be self independent"):
+  if Claude is asked to add / update data that an app should get by itself (a mail, a price, a buy, a statement, a status), it builds or fixes the
+  automatic path in the SAME session (mail parser, cloud job, worker) so the next one comes in without Claude, and says so. A one-off hand fix is
+  allowed only to fill today's gap while the automatic path is built. Claude and the user only add new features and fix what is missing.
+- **Keep the user updated by itself**: every automatic job reports what it did / what failed where the user sees it (the app's log, a notification,
+  ☁️ Cloud alerts) - never silently. Every NEW feature added later follows these same rules from day one.
 
 ## Minute-to-minute details (user, 31-Oct-2026 - default rule for every build)
 "Keep small small things properly set, minute to minute, so it gives a good impact to the users." Every build gets the small things right, not only the main feature:
