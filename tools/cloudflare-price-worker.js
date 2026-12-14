@@ -1,6 +1,7 @@
 // davan-price - live prices for My Money (money.html), on demand, 0 GitHub minutes (user, 07-Dec-2026: "fetch present data without waiting").
 // GET /?s=WIPRO,TCS&h=WIPRO&c=SOLINR,BTCINR  ->  { t, sh: { WIPRO: { p, prev, t, src } }, hist: { WIPRO: { 'yyyy-mm-dd': close } }, cx: { SOLINR: { l, a, b, chg } } }
 // h = up to 5 symbols that also get 2 years of daily closes (for 'last at this price').
+// v15 (14-Dec-2026, money.html v2.52): cxi=BTC,ETH -> cxi: { BTC: [[unix, ₹ close], ...] } last 24 h, 15-min CoinDCX candles (I-BTC_INR).
 // v14 (14-Dec-2026, money.html v2.51 "show graph"): ixi=NIFTY,SPX -> ixi: { NIFTY: [[unix, price], ...] } today's 5-minute line (last market day when closed).
 // v13 (14-Dec-2026, app m13 market bells "like Dhan"): ix=1 -> ix: { NIFTY: { n, p, prev, o, hi, lo, t }, BANKNIFTY, SENSEX, VIX, SPX, NASDAQ, DOW }
 //   (Yahoo chart of the index: today's open / high / low from the day bar, prev = last close before today).
@@ -83,6 +84,14 @@ async function intra(ys) {
     } catch (e) { /* next */ }
   }
   return null;
+}
+async function cxLine(k) {
+  try {
+    const r = await fetch(`https://public.coindcx.com/market_data/candles?pair=I-${encodeURIComponent(k)}_INR&interval=15m&limit=97`, { headers: UA, cf: { cacheTtl: 60 } });
+    if (!r.ok) return null;
+    const a = await r.json(); if (!Array.isArray(a) || !a.length) return null;
+    return a.map((x) => [Math.floor(x.time / 1000), +x.close]).filter((x) => x[1] > 0).sort((p, q) => p[0] - q[0]);
+  } catch (e) { return null; }
 }
 async function indices() { const o = {}; await Promise.all(IX.map(async ([k, ys, n]) => { const v = await idx1(ys); if (v) o[k] = Object.assign({ n }, v); })); return o; }
 async function nseHol() {
@@ -352,7 +361,8 @@ export default {
     await Promise.all(us.map(async (x) => { const y = await yahoo(x, uh.includes(x), ''); if (y) { usd[x] = y.v; if (y.h) uhist[x] = y.h; } }));
     if (u.searchParams.get('nh')) out.nsehol = await nseHol();
     if (u.searchParams.get('ix')) out.ix = await indices();
-    const ixi = (u.searchParams.get('ixi') || '').toUpperCase().split(',').filter((k) => IX.some((x) => x[0] === k)).slice(0, 4);
+    const ixi = (u.searchParams.get('ixi') || '').toUpperCase().split(',').filter((k) => IX.some((x) => x[0] === k)).slice(0, 7);
+    const cxi = list(u, 'cxi').slice(0, 7); if (cxi.length) { out.cxi = {}; await Promise.all(cxi.map(async (k) => { const v = await cxLine(k); if (v) out.cxi[k] = v; })); }
     if (ixi.length) { out.ixi = {}; await Promise.all(ixi.map(async (k) => { const v = await intra(IX.find((x) => x[0] === k)[1]); if (v) out.ixi[k] = v; })); }
     const ch = list(u, 'ch').slice(0, 3); if (ch.length) { out.chist = {}; await Promise.all(ch.map(async (x) => { const y = await yahoo(x + '-INR', true, ''); if (y && y.h) out.chist[x] = y.h; })); }
     const xl = (u.searchParams.get('x') || '').split(',').map((x) => x.trim()).filter((x) => /^[A-Za-z0-9&\-_.^=]{1,20}$/.test(x)).slice(0, 10), xr = ['1y', '2y', '5y', '10y'].includes(u.searchParams.get('xr')) ? u.searchParams.get('xr') : '2y', xraw = !!u.searchParams.get('xs');
