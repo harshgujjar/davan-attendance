@@ -16,16 +16,14 @@ Keep THIS file short: replace old lines, do not append history (history goes in 
 | Meter Tracker (meter.html) | `NOTES-meter.md` | cap guard, reader, UPS, widget |
 | Grocery Tracker (Grocery.html) | `NOTES-grocery.md` | (new - fill in) |
 | PUC web app (puc.html) | `NOTES-puc.md` | (new - fill in) |
+| GitHub Actions minutes / billing | `NOTES-github-minutes.md` | usage, limits, what was trimmed |
 | Staff app, student portal, widgets, results, library, placement | `NOTES-staff-student-apps.md` (+ `ROADMAP-*.md`, `CHANGELOG-admin/-portal/-results.md`) | everything else |
 | Rules, how to build, versions | `CLAUDE.md`, this file's sections below | |
 
 **At the end of a session update the ONE topic file you worked in (open items on top) and, if something is urgent for everyone, one line here.**
 
-## 💸 GitHub Actions minutes ran out (26-Nov-2026) - IN PROGRESS
-**RULE until 30-Nov-2026 (resets 1-Dec-2026, user 27-Nov): the 2000 free min are OVER. Every Action in the PRIVATE davan-scraper (DB2 peek, DB5 book/peek, jobs) FAILS in ~2 s with "2000 min is over" - that is expected: do NOT debug it, retry it or ask the user about it; say once "Actions minutes over till 1 Dec" and work without it (no DB2 / DB5 reads). Public davan-attendance Actions still run (release-widgets rerun worked 27-Nov). If a release workflow fails the same way, release by hand like the workflow does (copy -next APK to the public APK, bump the public json: display +1, names, times, releasedAt; update release-state.json). From 1-Dec Actions work again - then remove this rule.**
-07-Dec-2026 Actions trim (user): PUC scrape only 1:00 + 5:34 pm, Scrape no GitHub timers, college + PUC backups run only if the main run failed (worker v35), Money every 2 h on market days + 6:47 pm, weekends once; Claude: max 2-3 DB5 peeks a session, all paths in ONE peek, fix book first. Free 2,000 min/month used up (resets 1 Dec). Private davan-scraper is the user; public davan-attendance minutes are free. Top users: Instagram posts ~440, PUC scrape ~300, Scrape ~240.
-Done: scraper scrape.yml +45 min backup starts removed, homeclass-doctor every 3 h, sync-seating 3 a day. NEW `.github/workflows/ig-posts.yml` here (public, free; checks out private davan-scraper with secret SCRAPER_PAT; no cron, dispatch only).
-UPDATE 26-Nov: user cannot recover the keys -> Instagram move NOT done; instead Instagram now runs ONCE a day (worker igTimer at UTC 01 = 6:35 am IST + staff app Run now; GitHub hourly timer removed). The ig-posts.yml here stays unused. Old TODO: add secrets IG_TOKEN, SA_DB1, SA_DB2, SA_DB4, SCRAPER_PAT (read-only Contents on davan-scraper) in THIS repo; test-run the workflow; THEN point the Cloudflare worker (tools/cloudflare-release-worker.js startIg: repo = this repo, workflow ig-posts.yml; GH_TOKEN must see this repo), and stop davan-scraper ig-posts.yml (remove its cron / file). PUC scrape + Scrape stay private (student data in logs). Suggest a small Actions budget ($5) as a safety net.
+## 💸 GitHub Actions minutes
+Read `NOTES-github-minutes.md` (14-Dec-2026: December on track, ~1,700 of 2,000 free min in private davan-scraper; Claude: ONE DB5 peek with all paths, each run costs a full minute).
 
 ## 🔔 Actions-minutes alert (26-Nov-2026, worker v30)
 Worker `actionsCapCheck` (hourly timer at UTC 14 = 7:30 pm IST, once a day) adds up this month's run minutes of private davan-scraper (estimate, no billing token) and sends a Super Admin ☁️ alert at 65 / 85 / 100 % of 2,000, each level once a month. State DB2 davan_pub/actions_cap/st; optional cfg {limit, repos[], on:false}. If the alert never shows / repeats daily, check that DB2 rules allow davan_pub/actions_cap (not tested - the write test was blocked). Exact numbers need a billing token (not done).
