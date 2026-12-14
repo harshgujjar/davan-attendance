@@ -1,6 +1,8 @@
 // davan-price - live prices for My Money (money.html), on demand, 0 GitHub minutes (user, 07-Dec-2026: "fetch present data without waiting").
 // GET /?s=WIPRO,TCS&h=WIPRO&c=SOLINR,BTCINR  ->  { t, sh: { WIPRO: { p, prev, t, src } }, hist: { WIPRO: { 'yyyy-mm-dd': close } }, cx: { SOLINR: { l, a, b, chg } } }
 // h = up to 5 symbols that also get 2 years of daily closes (for 'last at this price').
+// v13 (14-Dec-2026, app m13 market bells "like Dhan"): ix=1 -> ix: { NIFTY: { n, p, prev, o, hi, lo, t }, BANKNIFTY, SENSEX, VIX, SPX, NASDAQ, DOW }
+//   (Yahoo chart of the index: today's open / high / low from the day bar, prev = last close before today).
 // US company facts (v12, money.html v2.27): uf=AMZN -> uf: {AMZN: {name, sector, about, mcap, pe, fpe, pm, rg, eg, beta}, SPY: {pe}}
 // US shares (v2, money.html v1.46): u=AAPL,NVDA (prices in $), uh=AAPL (2 years of closes), fx=1 (USD -> INR rate)
 //   -> us: { AAPL: { p, prev, t, src } }, uhist: { AAPL: {...} }, fx: { p, prev, t }, fxhist (when fx=2)
@@ -53,6 +55,23 @@ async function google(sym) {
 }
 // ch=BTC,SOL (v4, money.html v1.55): up to 3 coins -> chist: { BTC: { 'yyyy-mm-dd': ₹ close } } (Yahoo BTC-INR), for coins not held.
 // nh=1 (v3, money.html v1.51): NSE trading holidays -> nsehol: { 'yyyy-mm-dd': name } (NSE refuses GitHub's servers).
+const IX = [['NIFTY', '^NSEI', 'Nifty 50'], ['BANKNIFTY', '^NSEBANK', 'Nifty Bank'], ['SENSEX', '^BSESN', 'Sensex'], ['VIX', '^INDIAVIX', 'India VIX'],
+  ['SPX', '^GSPC', 'S&P 500'], ['NASDAQ', '^IXIC', 'Nasdaq'], ['DOW', '^DJI', 'Dow Jones']];
+async function idx1(ys) {
+  for (const host of ['query1', 'query2']) {
+    try {
+      const r = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=5d&interval=1d`, { headers: UA, cf: { cacheTtl: 30 } });
+      if (!r.ok) continue;
+      const x = (await r.json()).chart.result[0], m = x.meta, off = m.gmtoffset || 0, day = (t) => new Date((t + off) * 1000).toISOString().slice(0, 10), q = (x.indicators.quote || [])[0] || {};
+      const pt = m.regularMarketTime || Math.floor(Date.now() / 1000), pd = day(pt), ts = x.timestamp || [], r2 = (v) => v == null ? null : Math.round(v * 100) / 100;
+      let prev = null, o = null, hi = null, lo = null;
+      ts.forEach((t, i) => { if (day(t) < pd && q.close && q.close[i] != null) prev = q.close[i]; if (day(t) === pd) { o = q.open && q.open[i]; hi = q.high && q.high[i]; lo = q.low && q.low[i]; } });
+      if (m.regularMarketPrice) return { p: r2(m.regularMarketPrice), prev: r2(prev != null ? prev : m.chartPreviousClose), o: r2(o), hi: r2(hi), lo: r2(lo), t: pt, d: pd };
+    } catch (e) { /* next */ }
+  }
+  return null;
+}
+async function indices() { const o = {}; await Promise.all(IX.map(async ([k, ys, n]) => { const v = await idx1(ys); if (v) o[k] = Object.assign({ n }, v); })); return o; }
 async function nseHol() {
   try {
     const hd = Object.assign({}, UA, { 'Accept': 'application/json, text/plain, */*', 'Accept-Language': 'en-US,en;q=0.9', 'Referer': 'https://www.nseindia.com/resources/exchange-communication-holidays' });
@@ -319,6 +338,7 @@ export default {
     const uh = list(u, 'uh').slice(0, 5), us = [...new Set(list(u, 'u').concat(uh))].slice(0, 30), usd = {}, uhist = {}, fq = u.searchParams.get('fx'), out = {};
     await Promise.all(us.map(async (x) => { const y = await yahoo(x, uh.includes(x), ''); if (y) { usd[x] = y.v; if (y.h) uhist[x] = y.h; } }));
     if (u.searchParams.get('nh')) out.nsehol = await nseHol();
+    if (u.searchParams.get('ix')) out.ix = await indices();
     const ch = list(u, 'ch').slice(0, 3); if (ch.length) { out.chist = {}; await Promise.all(ch.map(async (x) => { const y = await yahoo(x + '-INR', true, ''); if (y && y.h) out.chist[x] = y.h; })); }
     const xl = (u.searchParams.get('x') || '').split(',').map((x) => x.trim()).filter((x) => /^[A-Za-z0-9&\-_.^=]{1,20}$/.test(x)).slice(0, 10), xr = ['1y', '2y', '5y', '10y'].includes(u.searchParams.get('xr')) ? u.searchParams.get('xr') : '2y', xraw = !!u.searchParams.get('xs');
     if (xl.length) { out.ohlc = {}; await Promise.all(xl.map(async (x) => { const y = await ohlc(xraw ? x : x.toUpperCase(), xr, xraw); if (y) out.ohlc[x] = y; })); }
