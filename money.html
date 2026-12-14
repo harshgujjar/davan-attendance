@@ -74,7 +74,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <nav id="nav" hidden></nav>
 <script src="money-advisor-core.js?v=4"></script>
 <script>
-var MM_VER = '2.56', MM_DATE = '14 Dec 2026, 11:40 AM';
+var MM_VER = '2.57', MM_DATE = '14 Dec 2026, 11:45 AM';
 var FB = { apiKey: 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w', authDomain: 'davan-student-portal.firebaseapp.com',
   databaseURL: 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app', projectId: 'davan-student-portal' };
 var S = { acct: (function () { try { return localStorage.getItem('mm_acct') || 'all'; } catch (e) { return 'all'; } })(), tab: 'home', key: null, L: null, H: null, sel: null, rng: 90, at: 0, checked: 0, err: '' };
@@ -422,27 +422,54 @@ function fundLedgerOf(fl, many) { /* 📜 every add / take-out from day one: f.h
   var ev = [], all = [], f, same = function (x, y) { return x.date === y.date && x.type === y.type && Math.abs(x.amount - y.amount) < 1; };
   var add = function (e) { var o = ev.filter(function (x) { return same(x, e); })[0]; if (o) { ['time', 'nav', 'units'].forEach(function (k) { if (e[k] && !o[k]) o[k] = e[k]; }); if (e.sip) o.sip = 1; } else ev.push({ date: e.date, time: e.time || '', type: e.type === 'sell' ? 'sell' : 'buy', amount: +e.amount || 0, nav: e.nav, units: e.units, sip: e.sip || /SIP/.test(e.src || '') }); };
   fl.forEach(function (ff) { ev = []; f = ff; (f.hist || []).forEach(add); ((f.now || {}).added || []).forEach(add); (f.txns || []).forEach(add); ev.forEach(function (e) { e.f = ff; }); all = all.concat(ev); });
-  ev = all.filter(function (e) { return e.date && e.amount > 0; });
+  ev = all.filter(function (e) { return e.date && e.amount > 0; }).map(function (e) {
+    e.lab = (many ? '<b>' + esc(e.f.name) + '</b>' + acctOf(e.f) + '<br>' : '') + (e.date > todayIso() ? '⏳ ' + (e.sip ? 'SIP' : e.type === 'sell' ? 'Take-out' : 'Add') + ' due - the bank debit is coming' : e.type === 'sell' ? '💸 Taken out' + chitTag(e.f, e) : e.sip ? '🔁 SIP' : '➕ Added') +
+      (e.nav ? ' <span class="hint">· NAV ' + inr(e.nav, 2) + (e.units ? ' · ' + (+e.units).toFixed(3) + ' units' : '') + '</span>' : ''); return e; });
+  var val = 0, inv = 0, un = 0; fl.forEach(function (ff) { var c = fundCalc(ff); val += c.val || 0; inv += c.inv || 0; un += fU(ff) || 0; });
+  var full = fl.every(function (ff) { return (ff.hist || []).some(function (x) { return x.src === 'statement'; }); });
+  return ledgerCard({ id: many ? 'fla' : 'fl', title: '📜 EVERY ADD AND TAKE-OUT' + (many ? ' · ALL FUNDS' : ''), inL: '➕ Added', outL: '💸 Taken out', ev: ev, val: val, inv: inv, units: many ? 0 : un,
+    note: full ? 'From the fund house statement and mails (📬 read by themselves).' : 'From the fund house mails since ' + (ev[0] ? esc(fmtD(ev.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; })[0].date)) : '-') + ' (📬 read by themselves; time = when the fund house got it). Older ones, and ones that came with no mail, fill in by themselves when a full CAMS statement (since the first day) comes in the mail.' });
+}
+function shareLedgerOf(sl, many) { /* 📜 every buy / sell / bonus of shares: lots (holding) + closed (sold) */
+  var ev = [], syms = {};
+  sl.forEach(function (s) { syms[s.sym + '~' + (s.acct || 'harsh')] = 1; var nm = (many ? '<b>' + esc(s.name || s.sym) + '</b>' + acctOf(s) + '<br>' : '');
+    (s.lots || []).forEach(function (l) { if (!l.date) return;
+      if (l.bonus || !(l.cost > 0)) ev.push({ date: l.date, time: l.time || '', type: 'bonus', amount: 0, lab: nm + '🎁 Bonus +' + l.qty + ' shares' + (l.bonus ? ' <span class="hint">· ' + esc(String(l.bonus).split(' (')[0]) + '</span>' : '') });
+      else ev.push({ date: l.date, time: l.time || '', type: 'buy', amount: +l.cost, lab: nm + '🛒 Bought ' + l.qty + ' shares <span class="hint">· ' + inr(l.cost / l.qty, 2) + ' a share' + (l.est ? ' (about)' : '') + (l.dateUnknown ? ' · date not known' : '') + '</span>' }); }); });
+  (S.L.hold.closed || []).filter(mine).forEach(function (c) { var nm = (many ? '<b>' + esc(c.name || c.sym) + '</b>' + acctOf(c) + '<br>' : ''), q = c.qty || 0;
+    if (!many && !syms[c.sym + '~' + (c.acct || 'harsh')]) return;
+    if (c.buy && c.buyValue) ev.push({ date: c.buy, time: c.buyTime || '', type: 'buy', amount: +c.buyValue, lab: nm + '🛒 Bought ' + q + ' shares <span class="hint">· ' + inr(c.buyValue / (q || 1), 2) + ' a share · sold later</span>' });
+    if (c.sell && c.sellValue) { var pl = c.sellValue - (c.buyValue || 0); ev.push({ date: c.sell, time: c.sellTime || '', type: 'sell', amount: +c.sellValue, lab: nm + '💰 Sold ' + q + ' shares <span class="hint">· ' + inr(c.sellValue / (q || 1), 2) + ' a share · </span><span class="' + cls(pl) + '">' + (pl >= 0 ? 'profit ' : 'loss ') + inr(Math.abs(pl), 0) + '</span>' }); } });
+  var val = 0, inv = 0; sl.forEach(function (s) { var c = shareCalc(s); val += c.val || 0; inv += c.inv || 0; });
+  return ledgerCard({ id: many ? 'sla' : 'sl', title: '📜 EVERY BUY AND SELL' + (many ? ' · ALL SHARES' : ''), inL: '🛒 Bought', outL: '💰 Sold', ev: ev, val: val, inv: inv,
+    note: 'From the contract notes and broker mails (📬 read by themselves). 🎁 bonus shares cost ₹0.' });
+}
+function ledgerCard(o) { /* shared by funds and shares: totals + 💼 holding now + green / red bar chart + rows (newest first) */
+  var ev = o.ev.slice().sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; });
   if (!ev.length) return '';
-  ev.sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; });
   var tin = 0, tout = 0; ev.forEach(function (e) { if (e.type === 'sell') tout += e.amount; else tin += e.amount; });
-  /* chart: a bar for each add (green, up) and take-out (red, down), on a date line; tap a bar = its row below */
   var W = 340, H = 190, mid = 88, t0 = Date.parse(ev[0].date), t1 = Math.max(Date.parse(todayIso()), Date.parse(ev[ev.length - 1].date)), span = Math.max(t1 - t0, 864e5 * 20);
-  var mx = ev.reduce(function (m, e) { return Math.max(m, e.amount); }, 1), X = function (d) { return 18 + (Date.parse(d) - t0) / span * (W - 36); };
+  var mx = ev.reduce(function (m, e) { return Math.max(m, e.amount); }, 1), X = function (d) { return 18 + (Date.parse(d) - t0) / span * (W - 36); }, labs = [], put = [];
+  var k = function (v) { return v >= 1e5 ? (v / 1e5).toFixed(v % 1e5 ? 2 : 0).replace(/\.?0+$/, '') + 'L' : v >= 1e3 ? Math.round(v / 1e3) + 'k' : Math.round(v); };
   var sv = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block"><line x1="10" y1="' + mid + '" x2="' + (W - 6) + '" y2="' + mid + '" stroke="#94a3b8"/>';
-  ev.forEach(function (e, i) { var x = X(e.date), hh = Math.max(3, e.amount / mx * (mid - 26)), up = e.type !== 'sell';
-    sv += '<rect x="' + (x - 4) + '" y="' + (up ? mid - hh : mid) + '" width="8" height="' + hh + '" rx="2" fill="' + (up ? '#16a34a' : '#dc2626') + '" onclick="var r=document.getElementById(\'fl' + (many ? 'a' : '') + i + '\');if(r)r.scrollIntoView({behavior:\'smooth\',block:\'center\'})"/>';
-    if (e.amount >= mx * 0.3) sv += '<text x="' + x + '" y="' + (up ? mid - hh - 4 : mid + hh + 12) + '" font-size="10" text-anchor="middle" fill="' + (up ? '#16a34a' : '#dc2626') + '">' + (up ? '+' : '−') + (e.amount >= 1e5 ? (e.amount / 1e5).toFixed(e.amount % 1e5 ? 2 : 0) + 'L' : Math.round(e.amount / 1e3) + 'k') + '</text>'; });
+  ev.forEach(function (e, i) { var x = X(e.date), go = 'onclick="var r=document.getElementById(\'' + o.id + i + '\');if(r)r.scrollIntoView({behavior:\'smooth\',block:\'center\'})"';
+    if (e.type === 'bonus') { sv += '<circle cx="' + x + '" cy="' + mid + '" r="5" fill="#f59e0b" ' + go + '/>'; return; }
+    var hh = Math.max(3, e.amount / mx * (mid - 26)), up = e.type !== 'sell';
+    sv += '<rect x="' + (x - 4) + '" y="' + (up ? mid - hh : mid) + '" width="8" height="' + hh + '" rx="2" fill="' + (up ? '#16a34a' : '#dc2626') + '" ' + go + '/>';
+    if (e.amount >= mx * 0.3) labs.push([e.amount, x, up, hh]); });
+  labs.sort(function (a, b) { return b[0] - a[0]; }).forEach(function (l) { var x = l[1], up = l[2], hh = l[3]; if (put.some(function (q) { return q[1] === up && Math.abs(q[0] - x) < 26; })) return; put.push([x, up]);
+    sv += '<text x="' + x + '" y="' + (up ? mid - hh - 4 : mid + hh + 12) + '" font-size="10" text-anchor="middle" fill="' + (up ? '#16a34a' : '#dc2626') + '">' + (up ? '+' : '−') + k(l[0]) + '</text>'; });
   var mlab = function (t) { return new Date(t).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }); };
   sv += '<text x="12" y="' + (H - 4) + '" font-size="10" fill="#64748b">' + mlab(t0) + '</text><text x="' + (W - 8) + '" y="' + (H - 4) + '" font-size="10" text-anchor="end" fill="#64748b">today</text><text x="' + (W / 2) + '" y="' + (H - 4) + '" font-size="10" text-anchor="middle" fill="#64748b">' + mlab(t0 + span / 2) + '</text></svg>';
-  var h = '<div class="card"><h2>📜 EVERY ADD AND TAKE-OUT' + (many ? ' · ALL FUNDS' : '') + '</h2><div class="grid2"><div><span>➕ Added</span><b class="up">' + inr(tin, 0) + '</b></div><div><span>💸 Taken out</span><b class="dn">' + inr(tout, 0) + '</b></div></div>' +
-    '<div style="margin:8px 0 2px">' + sv + '</div><p class="hint" style="margin:0 0 6px">🟩 added · 🟥 taken out · tap a bar for its line</p>';
+  var pl = o.val - o.inv, bon = ev.some(function (e) { return e.type === 'bonus'; });
+  var h = '<div class="card"><h2>' + o.title + '</h2>' +
+    '<div style="background:var(--bg2,rgba(127,127,127,.08));border-radius:10px;padding:8px 10px;margin:0 0 8px"><div style="font-size:12.5px" class="hint">💼 Holding now</div><div style="font-size:22px;font-weight:800">' + inr(o.val, 0) + '</div>' +
+    '<div style="font-size:13px">Put in ' + inr(o.inv, 0) + ' · <span class="' + cls(pl) + '">' + (pl >= 0 ? 'profit ' : 'loss ') + inr(Math.abs(pl), 0) + (o.inv > 0 ? ' (' + pct(pl / o.inv * 100, 2) + ')' : '') + '</span>' + (o.units ? ' · ' + (+o.units).toLocaleString('en-IN', { maximumFractionDigits: 3 }) + ' units' : '') + '</div></div>' +
+    '<div class="grid2"><div><span>' + o.inL + '</span><b class="up">' + inr(tin, 0) + '</b></div><div><span>' + o.outL + '</span><b class="dn">' + inr(tout, 0) + '</b></div></div>' +
+    '<div style="margin:8px 0 2px">' + sv + '</div><p class="hint" style="margin:0 0 6px">🟩 ' + o.inL.replace(/^\S+ /, '').toLowerCase() + ' · 🟥 ' + o.outL.replace(/^\S+ /, '').toLowerCase() + (bon ? ' · 🟠 bonus' : '') + ' · tap a bar for its line</p>';
   ev.slice().reverse().forEach(function (e) { var i = ev.indexOf(e);
-    h += '<div class="row" id="fl' + (many ? 'a' : '') + i + '"><span>📅 ' + esc(fmtD(e.date)) + (e.time ? ' · 🕒 ' + esc(e.time) : '') + '<br>' + (many ? '<b>' + esc(e.f.name) + '</b>' + acctOf(e.f) + '<br>' : '') + (e.date > todayIso() ? '⏳ ' + (e.sip ? 'SIP' : e.type === 'sell' ? 'Take-out' : 'Add') + ' due - the bank debit is coming' : e.type === 'sell' ? '💸 Taken out' + chitTag(e.f, e) : e.sip ? '🔁 SIP' : '➕ Added') +
-      (e.nav ? ' <span class="hint">· NAV ' + inr(e.nav, 2) + (e.units ? ' · ' + (+e.units).toFixed(3) + ' units' : '') + '</span>' : '') + '</span><span class="r ' + (e.type === 'sell' ? 'dn' : 'up') + '" style="white-space:nowrap">' + (e.type === 'sell' ? '−' : '+') + inr(e.amount, 0) + '</span></div>'; });
-  var full = fl.every(function (ff) { return (ff.hist || []).some(function (x) { return x.src === 'statement'; }); });
-  h += '<p class="hint" style="margin:6px 0 0">' + (full ? 'From the fund house statement and mails (📬 read by themselves).' : 'From the fund house mails since ' + esc(fmtD(ev[0].date)) + ' (📬 read by themselves; time = when the fund house got it). Older ones, and ones that came with no mail, fill in by themselves when a full CAMS statement (since the first day) comes in the mail.') + '</p></div>';
-  return h;
+    h += '<div class="row" id="' + o.id + i + '"><span>📅 ' + esc(fmtD(e.date)) + (e.time ? ' · 🕒 ' + esc(e.time) : '') + '<br>' + e.lab + '</span><span class="r ' + (e.type === 'sell' ? 'dn' : e.type === 'bonus' ? 'mut' : 'up') + '" style="white-space:nowrap">' + (e.type === 'bonus' ? '₹0' : (e.type === 'sell' ? '−' : '+') + inr(e.amount, 0)) + '</span></div>'; });
+  return h + '<p class="hint" style="margin:6px 0 0">' + o.note + '</p></div>';
 }
 function fundHistory(f) {
   var k = fundKey(f), sim = fundSim(f), v = [], inv = [];
@@ -2416,7 +2443,7 @@ function sharesTab() {
   var t = totals(), st = stSh();
   var h = acctBar() + '<div class="card" style="border-color:var(--ok)"><div class="grid2"><div><span>Current value</span><b>' + inr(t.sVal, 2) + '</b></div><div><span>Invested</span><b>' + inr(t.sInv, 2) + '</b></div><div><span>Total P&amp;L</span><b class="' + cls(t.sVal - t.sInv) + '">' + sgn(t.sVal - t.sInv, 2) + '</b><span class="hint" style="display:block">after selling charges ' + sgn(myShares().reduce(function (a, s) { var c = shareCalc(s); return a + (c.val ? c.bank - c.inv : 0); }, 0), 0) + '</span></div><div><span>' + dayLabel() + '</span><b class="' + cls(t.sDay) + '">' + sgn(t.sDay, 2) + '</b></div></div>' +
     ltLeft(st) + '</div>';
-  h += sharesAllBox() + secCard('real');
+  h += sharesAllBox() + shareLedgerOf(myShares(), true) + secCard('real');
   myShares().map(function (s) { return [s, shareCalc(s)]; }).sort(function (a, b) { return (b[1].val || 0) - (a[1].val || 0); }).forEach(function (x) {
     var s = x[0], c = x[1], lv = S.L.live[s.sym] || {};
     h += '<div class="card hold" onclick="openSym(\'' + s.sym + '\')"><div style="display:flex;justify-content:space-between;gap:8px"><span class="nm">' + esc(s.name) + ' <span class="tag">' + c.qty + '</span>' + acctOf(s) + brkTag(s) + '</span><span class="num ' + cls(c.pl) + '">' + sgn(c.pl, 2) + ' (' + pct(c.plp, 2) + ')</span></div>' +
@@ -3623,6 +3650,7 @@ function detail0(sym) {
   h += tipMarksCard(sym);
   h += moveCheck(sym, s.name, function (d) { return s.lots.filter(function (l) { return !l.bonus && l.date <= d; }).reduce(function (x, l) { return x + l.qty * bonusF(s, l); }, 0); }, 'share');
   h += last15(sym, 'share');
+  h += shareLedgerOf([s], false);
   h += '<div class="card"><h2>YOUR BUYS</h2>' + s.lots.map(function (l) { return '<div class="row"><span>' + esc(fmtD(l.date)) + (l.dateUnknown ? ' <span class="tag wn">date approx.</span>' : '') + '<br><span class="hint">' + (l.bonus ? '🎁 ' + esc(l.bonus) + ' (free)' : buyRow(l)) + '</span></span><span class="r">' + l.qty + ' sh<br>' + inr(l.cost, 2) + '</span></div>'; }).join('') + '</div>';
   var dv = (S.L.hold.dividends || []).filter(function (d) { return d.sym === sym && mine(d); });
   if (dv.length) h += '<div class="card"><h2>DIVIDENDS (from IIFL mails)</h2>' + dv.map(function (d) { return '<div class="row"><span>' + esc(fmtD(d.date)) + ' · ₹' + d.perShare + ' × ' + d.qty + '</span><span class="r up">+' + inr(d.perShare * d.qty, 2) + '</span></div>'; }).join('') + '</div>';
