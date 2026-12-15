@@ -7,8 +7,8 @@ History of this feature below (moved from HANDOFF.md).
   Mon 14-Dec: the v1.13.0 TODAY-table parser WORKED (ratesAsOfText "IBJA rate of Mon 14 Dec, opening (AM)", goldSilverAsOf 2026-12-14), but the job
   never ran 7:36 am - 3:44 pm IST: GitHub's timer was late and the Cloudflare backup (davan-release newsTimer) gets **403 - its GH_TOKEN has no access to
   davan-student-news**. Fix 15-Dec (davan-student-news fetch-news.yml): the self-chain never stops - every 15 min 9:15 am - 9:45 pm IST Mon-Sat, else
-  hourly (and exactly 9:15 am), concurrency group keeps one chain. Optional for the user: give the worker's GH_TOKEN davan-student-news (Actions: read
-  and write) so the 15-min Cloudflare backup works too. Gen.java's 60-min window after 12:45 means a rate that arrives later gives no notification.
+  hourly (and exactly 9:15 am), concurrency group keeps one chain. 15-Dec: the user added davan-student-news to the worker's GH_TOKEN (fine-grained
+  token davan-release) - `?news=1` now answers 204 "fetch-news.yml started", so the 15-min Cloudflare backup works too. Gen.java's 60-min window after 12:45 means a rate that arrives later gives no notification.
 - Old (fixed 12-Dec): the dated "Previous 30 Days" list got today's row only after midnight, so every rate was one day late.
 
 ## Gold / silver analysis (31-Oct-2026)
