@@ -2,8 +2,9 @@
 Where it lives (checked 05-Dec-2026): rates.html (page; staff app Rates page embeds it ?embed=1; both widgets open it on tap); staff app notification slots '🥇 Gold & silver', '🚨 Big gold move', '📊 Weekly rates' (src/index.src.html); student portal shows the rates (gold24Rate / gold22Rate / goldSilverAsOf, note when goldprice.dev could not be reached); data made by the news job in repo davan-student-news (scripts/fetch_news.js) into DB3 widgetConfig/...; AI paragraph by the Cloudflare worker davan-release (ratesAiRun).
 History of this feature below (moved from HANDOFF.md).
 
-## Open items (15-Dec-2026)
-- **Check Tue 15-Dec after 1 pm IST** that the 12:45 "🥇 Gold & silver today" notification came (user wants it for everyone, 13-Dec).
+## Open items (15-Dec-2026, 1:15 pm)
+- ✅ Tue 15-Dec: runs every ~15 min from 9:04 am IST (chain + Cloudflare), today's IBJA AM rate in by 12:17 pm (goldSilverAsOf 2026-12-15), so the 12:45
+  "🥇 Gold & silver today" notification had its data in time. Only open point: ask the user if it arrived on the phone (user wants it for everyone, 13-Dec).
   Mon 14-Dec: the v1.13.0 TODAY-table parser WORKED (ratesAsOfText "IBJA rate of Mon 14 Dec, opening (AM)", goldSilverAsOf 2026-12-14), but the job
   never ran 7:36 am - 3:44 pm IST: GitHub's timer was late and the Cloudflare backup (davan-release newsTimer) gets **403 - its GH_TOKEN has no access to
   davan-student-news**. Fix 15-Dec (davan-student-news fetch-news.yml): the self-chain never stops - every 15 min 9:15 am - 9:45 pm IST Mon-Sat, else
