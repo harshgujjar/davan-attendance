@@ -73,7 +73,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <div class="wrap" id="app"><div class="card" style="margin-top:14px">Loading…</div></div>
 <nav id="nav" hidden></nav>
 <script>
-var MM_VER = '3.16', MM_DATE = '15 Dec 2026, 3:58 PM';
+var MM_VER = '3.17', MM_DATE = '15 Dec 2026, 4:12 PM';
 /* v2.62 (user 14-Dec-2026: "with a new build I must close and open, then it is stuck on Loading for a few seconds - why not instant"):
    the last screen is painted at once from mm_snap (saved by render) while the big script below loads; with a PIN / fingerprint the lock
    screen shows at once instead of "Loading…". A version swap within 2 minutes of using the app (mm_pinAt) needs no fingerprint again. */
@@ -1569,6 +1569,54 @@ function istNow() { return new Date(Date.now() + (330 + new Date().getTimezoneOf
    prices goes to the phone app (GROCAPP.setEven, app m10), which checks live prices every 15 min and rings ⚖️ when one comes back to even.
    Stays on the phone only (never sent to Firebase). k: in = NSE share, us = US share ($), cr = coin (₹, DCX code).
    v2.45: q = shares held, fx = ₹ a $ (US) - app m13 shows your shares' move in the 🔔 / 🔕 market-bell notification. */
+/* v3.17 (user 15-Dec-2026: "below the buys: when we hit our buy price (date, time), no profit no loss - if 2 times show that too -
+   and the 10% profit price"): 🕒 PRICE MILESTONES box on every real share page and practice share page.
+   Levels: b = your buy price a share (with charges), e = no-loss price (after selling charges + tax), t = +10% profit in hand.
+   Times: the phone app (m27) checks every 15 min while NSE is open and logs each cross (GROCAPP.msLog) -> inbox "cross" -> hold.cross[key]
+   for both phones. Days before the first logged cross come from the closing prices (date only, "close ₹X"). */
+function msLv(kind, s) {   /* {b, e, t} for a real share (s) or a practice share (s = merged practice buy) */
+  if (kind === 'r') { var c = shareCalc(s); if (!(c.qty > 0) || !c.p) return null; var f = function (p) { return shareCalcAt(s, p).real; }, hi = c.p * 20 + 100;
+    return { b: c.inv / c.qty, e: bisect(f, 0, 0.01, hi), t: bisect(f, c.inv * 0.1, 0.01, hi), since: c.first }; }
+  return inBrk(brkOf(s), function () { var p0 = price(s.sym) || s.price, at = function (p) { var v = s.qty * p, bank = v - chFn(s.mode)(v, 'sell').total; return bank - Math.max(0, bank - s.amount) * sprTaxF(s) - s.amount; };
+    return { b: s.amount / s.qty, e: bisect(at, 0, 0.01, p0 * 20 + 100), t: bisect(at, s.amount * 0.1, 0.01, p0 * 20 + 100), since: (s.lots || [s]).map(function (x) { return x.date; }).sort()[0] }; });
+}
+function msPrac() {   /* open practice shares, one merged buy per share */
+  var G = {}; spr().forEach(function (b) { if (!b.sold && !b.pend && +b.qty > 0) (G[b.sym] = G[b.sym] || []).push(b); });
+  return Object.keys(G).map(function (sy) { return lotOne(G[sy], 'qty', ['price']); });
+}
+function msEven() {
+  var a = [], r2 = function (v) { return Math.round(v * 10000) / 10000; }, put = function (key, sym, lv) { if (lv) a.push({ id: 'ms:' + key, k: 'in', sym: sym, ms: key, lv: { b: r2(lv.b), e: r2(lv.e), t: r2(lv.t) }, real: key[0] === 'r' ? 1 : 0 }); };
+  (S.L.hold.shares || []).forEach(function (s) { try { put('r:' + s.sym + ':' + (s.acct || 'harsh'), s.sym, msLv('r', s)); } catch (e) {} });
+  try { msPrac().forEach(function (b) { put('p:' + b.sym, b.sym, msLv('p', b)); }); } catch (e) {}
+  return a;
+}
+function msLocal() { try { return window.GROCAPP && GROCAPP.msLog ? JSON.parse(GROCAPP.msLog()) : []; } catch (e) { return []; } }
+function msSync() {   /* new crosses from this phone -> inbox (once each) */
+  var L = msLocal(); if (!L.length) return; var sent = {}; try { sent = JSON.parse(localStorage.getItem('mm_msSent') || '{}'); } catch (e) {}
+  var n = 0; L.forEach(function (x) { var k = x.key + '|' + x.lv + '|' + x.at; if (sent[k]) return; sent[k] = x.at; n++;
+    send({ t: 'cross', key: x.key, lv: x.lv, d: x.d, px: x.px, L: x.L, at: x.at, by: localStorage.getItem('mm_who') || '' }).catch(function () {}); });
+  if (n) { var ks = Object.keys(sent).sort(function (p, q) { return sent[q] - sent[p]; }).slice(0, 300), o = {}; ks.forEach(function (k) { o[k] = sent[k]; }); try { localStorage.setItem('mm_msSent', JSON.stringify(o)); } catch (e) {} }
+}
+setInterval(function () { if (!S.L || document.hidden || !(window.GROCAPP && GROCAPP.msLog)) return; var j = GROCAPP.msLog(); if (j !== S.msJ) { S.msJ = j; msSync(); render(); } }, 60000);
+function msBox(key, sym, lv) {
+  if (!lv) return '';
+  var CR = (S.L.hold.cross || {}), rec = (CR[key] || []).slice(), loc = msLocal();
+  loc.forEach(function (x) { if (x.key === key && !rec.some(function (e) { return e.lv === x.lv && e.d === x.d && Math.abs(e.at - x.at) < 1800000; })) rec.push(x); });
+  var first = null; Object.keys(CR).forEach(function (k) { (CR[k] || []).forEach(function (e) { if (!first || e.at < first) first = e.at; }); }); loc.forEach(function (e) { if (!first || e.at < first) first = e.at; });
+  var cut = first ? iso(new Date(first + (330 + new Date().getTimezoneOffset()) * 60000)) : '9999', a = series(sym).filter(function (x) { return x[0] >= (lv.since || '0'); }), now = price(sym) || (a.length ? a[a.length - 1][1] : 0);
+  var tf = function (t) { return new Date(t).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }); };
+  var row = function (k, ic, lab) { var L = lv[k]; if (!(L > 0)) return '';
+    var ev = [], sd = null; a.forEach(function (x) { var s2 = x[1] >= L ? 'a' : 'b'; if (sd && s2 !== sd && x[0] < cut) ev.push({ d: s2 === 'a' ? 'u' : 'd', day: x[0], px: x[1], s: x[0] }); sd = s2; });
+    rec.filter(function (e) { return e.lv === k; }).forEach(function (e) { ev.push({ d: e.d, at: e.at, px: e.px, s: iso(new Date(e.at + (330 + new Date().getTimezoneOffset()) * 60000)) + 'T' + e.at }); });
+    ev.sort(function (p, q) { return p.s < q.s ? -1 : 1; });
+    var ab = now >= L, g = now ? (L / now - 1) * 100 : 0, ord = function (i) { return (i + 1) + (['st', 'nd', 'rd'][i] || 'th'); };
+    var h = '<div class="row" style="display:block;padding:6px 0"><div>' + ic + ' <b>' + lab + ' ' + inr(L, 2) + '</b> <span class="' + (ab ? 'up' : 'dn') + '" style="font-size:12.5px">· now ' + (ab ? '✅ above' : '⬇️ below') + (now && !ab ? ' · needs ' + pct(g, 1) : '') + '</span></div>';
+    if (!ev.length) return h + '<div class="hint" style="font-size:12.5px">' + (k === 't' && !ab ? 'not reached yet since you bought' : 'no cross since you bought') + '</div></div>';
+    return h + ev.map(function (e, i) { return '<div style="font-size:12.5px;padding-left:18px">' + ord(i) + ' · <span class="' + (e.d === 'u' ? 'up' : 'dn') + '">' + (e.d === 'u' ? '▲ went above' : '▼ fell below') + '</span> · <b>' + (e.at ? esc(tf(e.at)) : esc(fmtD(e.day))) + '</b> <span class="hint">' + (e.at ? '(' + inr(e.px, 2) + ')' : '(close ' + inr(e.px, 2) + ')') + '</span></div>'; }).join('') + '</div>';
+  };
+  return '<div class="card"><h2>🕒 PRICE MILESTONES</h2>' + row('b', '🛒', 'Your buy price') + row('e', '⚖️', 'No-loss price') + row('t', '🎯', '10% profit price') +
+    '<p class="hint" style="margin:6px 0 0">Times come from the phone app\'s check every 15 min in market hours' + (first ? '' : ' (from app m27)') + '; days before that from the closing price (date only).</p></div>';
+}
 function evenList() {
   var a = [], r2 = function (v) { return Math.round(v * 10000) / 10000; };
   try { (S.L.hold.shares || []).forEach(function (s) { var c = shareCalc(s); if (c.qty > 0 && c.be > 0) { var lv = alvOf(s, c), nm = s.name || s.sym;
@@ -1585,6 +1633,7 @@ function evenList() {
   try { ['gold', 'silver'].forEach(function (kd) { xprac(kd).forEach(function (b) { if (b.sold || b.pend || !(+b.grams > 0)) return; a.push({ id: 'x' + kd[0] + ':' + b.id, k: kd, nm: kd, q: r2(+b.grams), pf: kd === 'gold' && b.form === 'jewel' ? 0.916 : 1, real: 0 }); }); }); } catch (e) {}
   try { var g24 = (S.L.live.GOLD24 || {}).p; myOthers().forEach(function (o) { if (o.type !== 'gold' || !(+o.grams > 0)) return; var c = otherCalc(o); a.push({ id: 'og:' + (o.id || o.name), k: 'gold', nm: o.name || 'gold', q: r2(+o.grams), pf: g24 && c.p ? r2(c.p / g24) : 0.916, real: 1 }); }); } catch (e) {}
   try { a = a.concat(palEven()); } catch (e) {}   /* v2.83: 🔔 price alerts */
+  try { a = a.concat(msEven()); } catch (e) {}   /* v3.17: 🕒 price milestones (app m27 logs the crosses) */
   return a;
 }
 /* v2.67 (user 14-Dec-2026: "when I reach stop loss send notification and voice note; also when it hits 10%"): each real share's 🛑 stop (sell plan)
@@ -3028,6 +3077,9 @@ function pastCard(sym, closedOnly) {
       (x.open ? ' → <b>holding now</b>' : ' → 💵 ' + esc(fmtD(x.sell)) + ' at <b>' + inr(x.sellValue / q, 2) + '</b>') + '<br><span class="hint">' + q + ' share' + (q === 1 ? '' : 's') + esc(who(x)) + ' · tap for details</span></span><span class="r ' + (g == null ? 'mut' : cls(g)) + '">' + (g == null ? '…' : sgn(g, x.open ? 0 : 2)) + (x.open && g != null ? '<br><span class="hint">now</span>' : '') + '</span></div>' + (op ? (x.open ? opDetail(x) : clDetail(x)) : ''); };
   var h = '<div class="card" style="border-color:var(--warn)"><h2>🧾 ' + (P.length ? 'YOU OWNED THIS BEFORE' : 'YOUR BUYS OF THIS SHARE') + (P.length ? ' · ' + P.length + ' SOLD' + (O.length ? ' · ' + O.length + ' HOLDING' : '') + ' <span class="' + cls(tot) + '" style="float:right">' + sgn(tot, 0) + '</span>' : '') + '</h2>';
   if (O.length) h += (P.length ? '<b style="font-size:13px">📦 Holding now</b>' : '') + O.map(row).join('');
+  /* v3.17 (user 15-Dec-2026: "add a 3rd row - average also"): 2+ open buys -> one row for all of them: shares, average price a share, profit now */
+  if (O.length > 1) { var oq = O.reduce(function (t, x) { return t + (x.qty || 1); }, 0), ov = O.reduce(function (t, x) { return t + x.buyValue; }, 0), og = now ? now * oq - ov : null;
+    h += '<div class="row" style="background:rgba(127,127,127,.08);border-radius:8px;padding:6px 8px;margin-top:4px"><span>📊 <b>Average</b> · ' + O.length + ' buys at <b>' + inr(ov / oq, 2) + '</b> a share<br><span class="hint">' + oq + ' shares · ' + inr(ov, 0) + ' paid' + (og != null ? ' · ' + pct(og / ov * 100, 2) : '') + '</span></span><span class="r ' + (og == null ? 'mut' : cls(og)) + '">' + (og == null ? '…' : sgn(og, 0) + '<br><span class="hint">now</span>') + '</span></div>'; }
   if (P.length) h += (O.length ? '<b style="font-size:13px;display:block;margin-top:6px">💵 Sold before</b>' : '') + P.map(row).join('');
   return h + '<p class="hint" style="margin:6px 0 0">🛒 = the day you bought, 💵 = the day you sold, on the price line. A new buy or sale shows here by itself once its contract note comes in.</p></div>';
 }
@@ -4163,6 +4215,7 @@ function pracDetail(kind, id) {
     '<p class="hint" style="margin:8px 0 0">' + esc(o.mode) + '. Pretend money - never added to your savings.</p></div>';
   if (kind === 'us') h += uaBox(b, L) + palBox(b.sym, 'us');   /* v2.27 verdict, chart since the buy, explanation */
   if (kind === 'crypto' && b.coin) h += palBox(b.coin, 'cr');
+  if (kind === 'shares') { try { var mb = msPrac().filter(function (x) { return x.sym === b.sym; })[0]; if (mb) h += msBox('p:' + b.sym, b.sym, msLv('p', mb)); } catch (e) { appLog('milestones: ' + e.message); } }
   if (kind === 'shares') { try { h += sprPerShare(b, L); } catch (e) { appLog('per share card: ' + e.message); } h += pastCard(o.key) + palBox(o.key); }
   var pmk = L.map(function (x) { var q = +x[o.q] || 0, c = +x.amount || (kind === 'us' ? 0 : q * o.bp(x)); return q > 0 && c > 0 ? { d: x.date, q: q, c: c } : x.date; }); /* ● with cost incl. charges (user 10-Dec-2026) */
   if (n > 2) h += '<div class="card"><h2>PRICE LINE</h2>' + rngBtns('render()') + lineChart(o.unit === 'share' ? tipCut(a, S.rng, o.key) : cut(a, S.rng), o.unit === 'share' ? (kind === 'shares' ? withLvl(tipChartOpt(o.key, { marks: pmk }), { b: o.b }) : tipChartOpt(o.key, { marks: pmk })) : { marks: pmk }) + '<p class="hint">● = your practice buy days, with your cost ' + (o.unit === 'share' ? 'a share' : o.unit === 'g' ? 'a gram' : 'a coin') + ' (price + charges); buys close together show their average.</p></div>' + (o.unit === 'share' ? tipMarksCard(o.key) : '');
@@ -4194,6 +4247,7 @@ function detail0(sym) {
     '<div class="grid2" style="margin-top:8px"><div><span>Shares</span><b>' + c.qty + '</b></div><div><span>Worth now</span><b>' + inr(c.val, 2) + '</b></div><div><span>Invested</span><b>' + inr(c.inv, 2) + '</b></div><div><span>' + plL(c.pl, 'Profit') + '</span><b class="' + cls(c.pl) + '">' + inr(Math.abs(c.pl), 2) + '</b><span class="hint" style="display:block">after selling ' + sgn(c.bank - c.inv, 2) + '</span></div>' +
     '<div><span>Held since ' + esc(fmtD(c.first)) + '</span><b>' + (c.held < 1 ? 'today' : c.held.toLocaleString('en-IN') + ' day' + (c.held === 1 ? '' : 's')) + '</b></div><div><span>Growth</span><b class="' + cls(c.plp) + '">' + (c.val / c.inv).toFixed(2) + '× · ' + (c.cagr != null ? pct(c.cagr) + '/yr' : '—') + '</b></div>' + shTg(s, c) + '</div>' +
     '<p class="hint" style="margin:8px 0 0">' + esc(inr(c.inv, 0)) + ' became <b>' + esc(inr(c.val, 0)) + '</b> in ' + esc(dur(c.held)) + '. An FD at 7% would be about ' + esc(inr(c.inv * Math.pow(1.07, c.held / 365.25), 0)) + '.</p>' + buysTop(s) + '</div>';
+  try { h += msBox('r:' + s.sym + ':' + (s.acct || 'harsh'), s.sym, msLv('r', s)); } catch (e) { appLog('milestones: ' + e.message); }
   h += sellPlan(s, c);
   if (window.ADV && !/^(MF|OT|PR|FT):/.test(sym)) { advNeed(['^NSEI', '^INDIAVIX'], [], true); advNeed([sym], [sym]); /* user 10-Dec-2026: "app suggest details are not showing here" - the 🔍 answer for this share, right on its page */
     h += '<div class="dlh" style="padding:4px 2px 0"><h2>🔍 WHAT THE APP SAYS · HOLD / ADD / SELL</h2></div>' + advCard(sym, { held: true, k: 'd' }); }
