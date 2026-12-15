@@ -73,7 +73,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <div class="wrap" id="app"><div class="card" style="margin-top:14px">Loading…</div></div>
 <nav id="nav" hidden></nav>
 <script>
-var MM_VER = '3.18', MM_DATE = '15 Dec 2026, 4:20 PM';
+var MM_VER = '3.19', MM_DATE = '15 Dec 2026, 4:22 PM';
 /* v2.62 (user 14-Dec-2026: "with a new build I must close and open, then it is stuck on Loading for a few seconds - why not instant"):
    the last screen is painted at once from mm_snap (saved by render) while the big script below loads; with a PIN / fingerprint the lock
    screen shows at once instead of "Loading…". A version swap within 2 minutes of using the app (mm_pinAt) needs no fingerprint again. */
@@ -1472,7 +1472,7 @@ async function ordPlace(sym, btn) {
   var till = f.till === 'day' ? 'day' : (function () { var d = D(todayIso()); d.setFullYear(d.getFullYear() + 1); return iso(d); })();
   if (!await ask('⏳ Practice limit order (no real money): buy ' + o.qty + ' ' + sym + ' at ' + inr(o.lim, 2) + ' or lower (now ' + inr(p, 2) + ').\n' + (till === 'day' ? 'Today only - cancelled at 3:30 PM if not reached.' : 'Till you cancel, up to ' + fmtD(till) + '.') + '\n' + inr(cost, 2) + ' with charges is set aside from practice cash.')) return;
   var m = { t: 'sord', id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), sym: sym, qty: o.qty, lim: o.lim, date: todayIso(), till: till, pxAt: Math.round(p * 100) / 100, brk: o.brk, by: localStorage.getItem('mm_who') || '', at: Date.now() };
-  btn.disabled = true;
+  btn.disabled = true; webAsk();
   try { await send(m); sordPend(m); delete S.ordF[sym]; if (S.ordOpen) S.ordOpen[sym] = false; toast('⏳ Order placed - see ⏳ Waiting orders in 🧪 Practice → Shares'); render(); } catch (e) { toast('⚠️ ' + (e.message || e), 4000); btn.disabled = false; }
 }
 async function ordCancel(id) {
@@ -1629,6 +1629,33 @@ function msBox(key, sym, lv) {
   return '<div class="card"><h2>🕒 PRICE MILESTONES</h2>' + row('b', '🛒', 'Your buy price') + row('e', '⚖️', 'No-loss price') + row('t', '🎯', '10% profit price') +
     '<p class="hint" style="margin:6px 0 0">Times come from the phone app\'s check every 15 min in market hours' + (first ? '' : ' (from app m27)') + '; days before that from the closing price (date only) - a one-day touch does not count.</p></div>';
 }
+/* v3.19 (user 15-Dec-2026: "do I get a notification with sound when the order price is touched - laptop and 2 mobiles"; build all three):
+   1. every open practice order goes to both phones as a 🔔 price alert (church bell till ✅ I understood, voice) - PAlert m24, no new data;
+   2. a filled order -> money_job writes DB2 mm/of {at, n} (count only) -> app m28 notification "🧪 order bought";
+   3. laptop / browser: while the page is open, price alerts and orders ring here too (sound + browser notification), once each. */
+function ordEven() {
+  var O = []; try { O = sOrders().filter(function (o) { return o.st === 'open' && +o.lim > 0; }); } catch (e) {} if (!O.length) return [];
+  return O.map(function (o) { var nm = String(advName(o.sym) || o.sym);
+    return { id: 'pa:o' + o.id + ':' + (o.at || 0), k: 'in', sym: o.sym, nm: '🧪 order ' + o.qty + ' × ' + o.sym, vo: (/\(([^)]+)\)/.exec(nm) || [0, nm.replace(/ (Ltd|Limited|India)\.?$/i, '')])[1] + ' order price', pa: o.lim, pd: 'below', at: o.at || Date.now() }; }).concat([{ id: 'of', k: 'of' }]);
+}
+var _webRang = null;
+function webRing() {   /* 3. browser only: ring here for price alerts and waiting orders while the page is open */
+  if (IN_APP || !S.L || !S.L.hold) return;
+  try { if (!_webRang) _webRang = JSON.parse(localStorage.getItem('mm_webRang') || '{}'); } catch (e) { _webRang = {}; }
+  var L = []; try { L = palEven().concat(ordEven()); } catch (e) {} var hit = [];
+  L.forEach(function (x) { if (!(x.pa > 0) || _webRang[x.id]) return; var px = x.k === 'cr' ? 0 : palPx(x.sym, x.k); if (!(px > 0)) return;
+    if (x.pd === 'below' ? px <= x.pa : px >= x.pa) { _webRang[x.id] = Date.now(); hit.push('🔔 ' + x.nm + (x.pd === 'below' ? ' came down to ' : ' went up to ') + palF(x.pa, x.k) + ' (now ' + palF(px, x.k) + ')'); } });
+  if (!hit.length) return;
+  try { localStorage.setItem('mm_webRang', JSON.stringify(_webRang)); } catch (e) {}
+  webBell(); var t = hit.join('\n'); toast(t, 15000);
+  try { if (window.Notification && Notification.permission === 'granted') new Notification('My Money', { body: t, requireInteraction: true }); } catch (e) {}
+}
+function webBell() {   /* three bell strokes with WebAudio (no sound file) */
+  try { var C = new (window.AudioContext || window.webkitAudioContext)(); [0, 1.4, 2.8].forEach(function (t0) { [523, 1046, 1568].forEach(function (f, i) { var o = C.createOscillator(), g = C.createGain(); o.frequency.value = f; o.connect(g); g.connect(C.destination);
+    var t = C.currentTime + t0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35 / (i + 1), t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.3); o.start(t); o.stop(t + 1.35); }); }); } catch (e) {}
+}
+function webAsk() { try { if (!IN_APP && window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {} }
+setInterval(function () { try { webRing(); } catch (e) {} }, 60000);
 function evenList() {
   var a = [], r2 = function (v) { return Math.round(v * 10000) / 10000; };
   try { (S.L.hold.shares || []).forEach(function (s) { var c = shareCalc(s); if (c.qty > 0 && c.be > 0) { var lv = alvOf(s, c), nm = s.name || s.sym;
@@ -1645,7 +1672,8 @@ function evenList() {
   try { ['gold', 'silver'].forEach(function (kd) { xprac(kd).forEach(function (b) { if (b.sold || b.pend || !(+b.grams > 0)) return; a.push({ id: 'x' + kd[0] + ':' + b.id, k: kd, nm: kd, q: r2(+b.grams), pf: kd === 'gold' && b.form === 'jewel' ? 0.916 : 1, real: 0 }); }); }); } catch (e) {}
   try { var g24 = (S.L.live.GOLD24 || {}).p; myOthers().forEach(function (o) { if (o.type !== 'gold' || !(+o.grams > 0)) return; var c = otherCalc(o); a.push({ id: 'og:' + (o.id || o.name), k: 'gold', nm: o.name || 'gold', q: r2(+o.grams), pf: g24 && c.p ? r2(c.p / g24) : 0.916, real: 1 }); }); } catch (e) {}
   try { a = a.concat(palEven()); } catch (e) {}   /* v2.83: 🔔 price alerts */
-  try { a = a.concat(msEven()); } catch (e) {}   /* v3.17: 🕒 price milestones (app m27 logs the crosses) */
+  try { a = a.concat(msEven()); } catch (e) {}
+  try { a = a.concat(ordEven()); } catch (e) {}   /* v3.19: ⏳ waiting orders ring like price alerts; "of" = the app checks for filled orders (m28) */   /* v3.17: 🕒 price milestones (app m27 logs the crosses) */
   return a;
 }
 /* v2.67 (user 14-Dec-2026: "when I reach stop loss send notification and voice note; also when it hits 10%"): each real share's 🛑 stop (sell plan)
@@ -3004,6 +3032,7 @@ async function palAdd(sym, name, k) {
   var dir = now ? (px < now ? 'below' : 'above') : 'below';
   if (!now) { var up = await ask('Ring when ' + sym + ' goes ABOVE ' + cu + px + '? (Cancel = when it comes BELOW)', 'Above'); if (up) dir = 'above'; }
   var a = { id: 'pa' + Date.now().toString(36), k: k, sym: sym, name: name || sym, dir: dir, px: px, pxAt: now || null, acct: S.acct === 'all' ? '' : S.acct, by: localStorage.getItem('mm_who') || '', at: Date.now() };
+  webAsk();
   try { await send(Object.assign({ t: 'palert' }, a)); } catch (e) { return toast('⚠️ ' + (e.message || e), 4000); }
   var L = palL(); a.on = a.at; L[a.id] = { add: a }; palSetL(L); palKick(); S.evenJ = ''; evenPush0();
   toast('🔔 Alert set: ' + sym + (dir === 'below' ? ' comes down to ' : ' goes up to ') + palF(px, k) + ' - both phones will ring', 4000); render();
@@ -4853,6 +4882,7 @@ function mmNoteGo(g) {
   g = String(g || ''); var m, open = function (tab, sel) { S.tab = tab; S.sel = sel || null; try { localStorage.setItem('mm_tab', tab); } catch (e) {} render(); scrollTo(0, 0); };
   if (/^(rates|adv|tax|prac|shares|us|crypto|funds|others|set|home)$/.test(g)) return go(g);
   if (g === 'nlog') { S.nlogAll = 0; open('set'); setTimeout(function () { var e = $('nlogc'); if (e) e.scrollIntoView(); }, 120); return; }
+  if (/^pa:o/.test(g)) return go('prac');   /* v3.19: a ⏳ waiting order's bell */
   if ((m = /^pa:([^:]+)/.exec(g))) { var a = palAll().filter(function (x) { return x.id === m[1]; })[0]; if (!a) return go('home'); var k = a.k || 'in';
     if (k === 'in') { var own = (S.L.hold.shares || []).filter(function (s) { return s.sym === a.sym && shareCalc(s).qty > 0 && (!a.acct || (s.acct || 'harsh') === a.acct); })[0];
       if (own) return mmNoteGo('r:' + a.sym + ':' + (own.acct || 'harsh')); return open('adv', 'PW:shares:' + a.sym); }
