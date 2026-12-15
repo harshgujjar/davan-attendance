@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v3.04 (15-Dec-2026): user: "in the middle one segment shows, beside it empty, below another" - CSS columns (v3.02) cannot split a card, so columns ended very unevenly. Back to flex columns: each card goes to the shortest column by the cards' own heights, re-packed by a ResizeObserver when a card grows or shrinks. deskLay, .dcols.
 - v3.03 (15-Dec-2026): user (laptop screenshot, still Lakshmi's 4 shares): the Advisor always works on both accounts (he handles both): advTab draws with S.acct = 'all' and puts the switch back; the v3.01 switch on the Advisor is replaced by "👫 Both accounts"; each held card starts with 👤 owner · 🏦 broker. advTab, advTab0, advWhose.
 - v3.02 (15-Dec-2026): user: "still the same, no change" (laptop Advisor: big empty gap, cards seemed missing). deskLay's fixed columns were filled once by height, then cards grew (advisor data, past buys, news) and left gaps; now CSS columns (column-count 2 / 3, break-inside avoid) re-flow by themselves. All laptop pages. deskLay, .dcols.
 - v3.01 (15-Dec-2026): user: "YOUR SHARES in Advisor shows only 4, still missing" - the Advisor had no account switch, so it kept the last choice (Lakshmi, 4 shares). acctBar() added on top of the Advisor's India view. advisor tab.
