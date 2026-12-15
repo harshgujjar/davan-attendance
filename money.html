@@ -73,7 +73,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <div class="wrap" id="app"><div class="card" style="margin-top:14px">Loading…</div></div>
 <nav id="nav" hidden></nav>
 <script>
-var MM_VER = '2.82', MM_DATE = '15 Dec 2026, 7:44 AM';
+var MM_VER = '2.83', MM_DATE = '15 Dec 2026, 8:23 AM';
 /* v2.62 (user 14-Dec-2026: "with a new build I must close and open, then it is stuck on Loading for a few seconds - why not instant"):
    the last screen is painted at once from mm_snap (saved by render) while the big script below loads; with a PIN / fingerprint the lock
    screen shows at once instead of "Loading…". A version swap within 2 minutes of using the app (mm_pinAt) needs no fingerprint again. */
@@ -894,7 +894,7 @@ function render() {
   if (S.tab === 'rates' && !S.sel && $('rif')) return; /* 🥇 keep the rates page loaded: a price refresh must not reload it */
   if (S.tab === 'rates' && !S.sel) { $('app').innerHTML = '<div class="top" style="margin:0 0 6px"><button class="btn" onclick="go(\'home\')">‹ Back</button><a class="hint" href="rates.html" target="_blank" rel="noopener" style="margin-left:auto">open full page ↗</a></div><iframe id="rif" src="rates.html" title="Gold, Silver &amp; Currency" style="width:100%;height:calc(100vh - 150px);border:1px solid var(--border);border-radius:10px;background:#fff"></iframe>'; return; }
   var h; try { h = S.sel ? detail(S.sel) : S.tab === 'shares' ? sharesTab() : S.tab === 'crypto' ? cryptoTab() : S.tab === 'funds' ? fundsTab() : S.tab === 'others' ? othersTab() : S.tab === 'set' ? '<button class="btn" onclick="go(\'home\')">‹ Back</button>' + setTab() : S.tab === 'prac' ? practiceTab() : S.tab === 'adv' ? advTab() : S.tab === 'us' ? usCoachTab() : S.tab === 'tax' ? taxTab() : homeTab(); } catch (e) { appLog('❌ page ' + (S.sel || S.tab) + ': ' + (e.message || e)); h = '<div class="card"><p style="margin:0">⚠️ This page could not be drawn: ' + esc(e.message || String(e)) + '</p><div style="display:flex;gap:8px;margin-top:8px"><button class="btn y" style="flex:1" onclick="S.sel=null;go(\'home\')">🏠 Overview</button><button class="btn" style="flex:1" onclick="location.reload()">🔄 Reload</button></div></div>'; } /* one broken card never leaves the app on Loading… */
-  h = updBanner() + mktStrip() + h;
+  h = updBanner() + palBanner() + mktStrip() + h;
   $('app').innerHTML = h + '<p class="foot">💰 My Money ' + verLine() + '<br>Only you two can open this · not financial advice<br>Built by <b>Harsha Gujjar</b> with the support of <b>Vijayalakshmi</b> 💛</p>';
   deskLay(); posBack(); if (!S.posUntil || Date.now() > S.posUntil) posSave(); snapSave();
 }
@@ -1442,6 +1442,7 @@ function evenList() {
   /* v2.46: gold / silver grams for the 🥇 IBJA notification (app m14) - pf = purity against 24K (22K jewellery ≈ 0.916) */
   try { ['gold', 'silver'].forEach(function (kd) { xprac(kd).forEach(function (b) { if (b.sold || b.pend || !(+b.grams > 0)) return; a.push({ id: 'x' + kd[0] + ':' + b.id, k: kd, nm: kd, q: r2(+b.grams), pf: kd === 'gold' && b.form === 'jewel' ? 0.916 : 1, real: 0 }); }); }); } catch (e) {}
   try { var g24 = (S.L.live.GOLD24 || {}).p; myOthers().forEach(function (o) { if (o.type !== 'gold' || !(+o.grams > 0)) return; var c = otherCalc(o); a.push({ id: 'og:' + (o.id || o.name), k: 'gold', nm: o.name || 'gold', q: r2(+o.grams), pf: g24 && c.p ? r2(c.p / g24) : 0.916, real: 1 }); }); } catch (e) {}
+  try { a = a.concat(palEven()); } catch (e) {}   /* v2.83: 🔔 price alerts */
   return a;
 }
 /* v2.67 (user 14-Dec-2026: "when I reach stop loss send notification and voice note; also when it hits 10%"): each real share's 🛑 stop (sell plan)
@@ -2739,6 +2740,86 @@ function tipAdvLine(sym) {
   var m = tipMarks(sym)[0]; if (!m) return '';
   return '<div class="hint" style="margin:4px 0 0">' + m.ic + ' ' + esc(m.src) + ' ' + esc(fmtD(m.d)) + (m.tgt ? ': target ' + inr(m.tgt) : '') + ' · ' + esc(tipStatusLine(m, price(sym))) + '</div>';
 }
+/* ---------- 🔔 PRICE ALERTS (v2.83 + app m24, user 15-Dec-2026: "a share in practice / watch at 2000 - tell me when it comes to 1000: a
+   notification and an in-app alert with a bell that rings till I switch it off and say I understood"; E church bell; not on silent; both phones).
+   Data: holdings palerts [{id, sym, name, dir below|above, px, pxAt, acct, by, at, on, hit}] through mm/in (palert / palertx / palerthit /
+   palerton, money_job.py); this phone's changes show at once from mm_palL until the job has them; the job is started so the other phone gets
+   them in a few minutes. Each active alert goes to the app in the Even list (pa, pd, at) - Even.check (15 min, 5 with the app open) rings
+   PAlert (FLAG_INSISTENT, "✅ I understood"); the page shows a red banner for a rung alert and marks it hit for both phones. */
+function palL() { try { return JSON.parse(localStorage.getItem('mm_palL') || '{}'); } catch (e) { return {}; } }
+function palSetL(o) { try { localStorage.setItem('mm_palL', JSON.stringify(o)); } catch (e) {} }
+function palAll() {
+  var srv = (S.L && S.L.hold.palerts) || [], L = palL(), byId = {}, out = [], ch = 0;
+  srv.forEach(function (a) { byId[a.id] = JSON.parse(JSON.stringify(a)); });
+  Object.keys(L).forEach(function (id) { var o = L[id], a = byId[id];
+    if (o.add && !a) { byId[id] = Object.assign({}, o.add); return; }
+    if (o.add && a && !o.del && !o.hit && !o.on) { delete L[id]; ch = 1; return; }   /* the job has it */
+    if (o.del) { if (a) delete byId[id]; else { delete L[id]; ch = 1; } return; }
+    if (o.hit && a) { if (a.hit) { delete L[id]; ch = 1; } else a.hit = o.hit; }
+    if (o.on && a) { if (a.on === o.on.at && !a.hit) { delete L[id]; ch = 1; } else { delete a.hit; a.on = o.on.at; a.px = o.on.px || a.px; a.dir = o.on.dir || a.dir; } }
+  });
+  if (ch) palSetL(L);
+  Object.keys(byId).forEach(function (k) { out.push(byId[k]); });
+  return out.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+}
+function palKick() { setTimeout(function () { fetch('https://davan-release.harshgujjar.workers.dev/?money=1').catch(function () {}); }, 4000); }   /* the job takes it, the other phone gets it */
+function palPx(sym) { return pxNow(sym) || price(sym) || 0; }
+async function palAdd(sym, name) {
+  sym = String(sym || '').toUpperCase(); var now = palPx(sym);
+  var v = await askIn('🔔 Price alert for ' + (name || sym) + (now ? ' (now ' + inr(now, 2) + ')' : '') + '.\nRing when it comes to ₹:', ''); if (!v) return;
+  var px = +String(v).replace(/[^0-9.]/g, ''); if (!(px > 0)) return toast('⚠️ Type a price, e.g. 1000');
+  var dir = now ? (px < now ? 'below' : 'above') : 'below';
+  if (!now) { var up = await ask('Ring when ' + sym + ' goes ABOVE ₹' + px + '? (Cancel = when it comes BELOW)', 'Above'); if (up) dir = 'above'; }
+  var a = { id: 'pa' + Date.now().toString(36), sym: sym, name: name || sym, dir: dir, px: px, pxAt: now || null, acct: S.acct === 'all' ? '' : S.acct, by: localStorage.getItem('mm_who') || '', at: Date.now() };
+  try { await send(Object.assign({ t: 'palert' }, a)); } catch (e) { return toast('⚠️ ' + (e.message || e), 4000); }
+  var L = palL(); a.on = a.at; L[a.id] = { add: a }; palSetL(L); palKick(); S.evenJ = ''; evenPush0();
+  toast('🔔 Alert set: ' + sym + (dir === 'below' ? ' comes down to ' : ' goes up to ') + inr(px, 2) + ' - both phones will ring', 4000); render();
+}
+async function palDel(id) { var a = palAll().filter(function (x) { return x.id === id; })[0]; if (!a) return;
+  if (!await ask('Delete the alert ' + a.sym + ' ' + (a.dir === 'below' ? '≤ ' : '≥ ') + inr(a.px, 2) + '?', 'Delete')) return;
+  try { await send({ t: 'palertx', id: id }); } catch (e) { return toast('⚠️ ' + (e.message || e), 4000); }
+  var L = palL(); L[id] = Object.assign(L[id] || {}, { del: 1 }); palSetL(L); palKick(); S.evenJ = ''; evenPush0(); render(); }
+async function palOn(id) { var a = palAll().filter(function (x) { return x.id === id; })[0]; if (!a) return; var now = palPx(a.sym);
+  var v = await askIn('🔁 Ring again for ' + a.sym + (now ? ' (now ' + inr(now, 2) + ')' : '') + ' at ₹:', String(a.px)); if (!v) return; var px = +String(v).replace(/[^0-9.]/g, ''); if (!(px > 0)) return;
+  var dir = now ? (px < now ? 'below' : 'above') : a.dir, at = Date.now();
+  try { await send({ t: 'palerton', id: id, px: px, dir: dir, at: at }); } catch (e) { return toast('⚠️ ' + (e.message || e), 4000); }
+  var L = palL(); L[id] = Object.assign(L[id] || {}, { on: { at: at, px: px, dir: dir } }); delete L[id].hit; palSetL(L); palKick(); S.evenJ = ''; evenPush0(); render(); }
+function palRow(a) {
+  var now = palPx(a.sym), gap = now ? (a.px / now - 1) * 100 : null, who = a.by ? ' · set by ' + a.by : '';
+  return '<div class="row" style="align-items:center"><span>' + (a.hit ? '✅' : '🔔') + ' <b>' + esc(a.name || a.sym) + '</b> ' + (a.dir === 'below' ? 'comes down to' : 'goes up to') + ' <b>' + inr(a.px, 2) + '</b><br><span class="hint">' +
+    (a.hit ? 'Rang ' + esc(new Date(a.hit.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })) + (a.hit.px ? ' at ' + inr(a.hit.px, 2) : '')
+      : 'now ' + (now ? inr(now, 2) + ' · ' + Math.abs(gap).toFixed(1) + '% to go' : '—')) + esc(who) + '</span></span><span style="white-space:nowrap">' +
+    (a.hit ? '<button class="btn" style="padding:3px 8px" onclick="palOn(\'' + a.id + '\')">🔁</button> ' : '') + '<button class="btn" style="padding:3px 8px" onclick="palDel(\'' + a.id + '\')">✕</button></span></div>';
+}
+function palBox(sym) {
+  sym = String(sym || '').toUpperCase(); if (!sym) return ''; var A = palAll().filter(function (a) { return a.sym === sym; });
+  return '<div class="card" style="padding:10px 14px"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">🔔 PRICE ALERT' + (A.length ? 'S · ' + A.length : '') + '</b><button class="btn y" style="padding:5px 10px" onclick="palAdd(\'' + esc(sym) + '\',\'' + esc(String(advName(sym) || sym).replace(/'/g, '')) + '\')">➕ Price alert</button></div>' +
+    A.map(palRow).join('') + (A.length ? '' : '<p class="hint" style="margin:4px 0 0">Tell the app a price - both phones ring with the ⛪ church bell, again and again, until you press ✅ I understood.</p>') + '</div>';
+}
+function palList() {   /* all alerts, in the 🔔 bells card */
+  var A = palAll(); return '<p class="hint" style="margin:10px 0 2px"><b>🔔 Price alerts</b> · 🎵 ⛪ big church bell (E), rings again and again till ✅ I understood · checked every 15 min in market hours (5 with the app open)' +
+    (window.GROCAPP && GROCAPP.paTest ? ' <button class="btn" style="padding:2px 8px" onclick="try{GROCAPP.paTest()}catch(e){}">▶ Test</button>' : '') + '</p>' +
+    (A.length ? A.map(palRow).join('') : '<p class="hint" style="margin:0">None yet - open any share (Advisor, watch list, practice) and tap ➕ Price alert.</p>');
+}
+function palEven() {   /* active alerts for the phone app (Even list) */
+  return palAll().filter(function (a) { return !a.hit && a.px > 0; }).map(function (a) { var nm = a.name || a.sym;
+    return { id: 'pa:' + a.id + ':' + (a.on || a.at), k: 'in', sym: a.sym, nm: nm, vo: (/\(([^)]+)\)/.exec(nm) || [0, nm.replace(/ (Ltd|Limited|India)\.?$/i, '')])[1], pa: a.px, pd: a.dir, at: a.on || a.at }; });
+}
+function palHits() { try { return window.GROCAPP && GROCAPP.paHits ? JSON.parse(GROCAPP.paHits()) : {}; } catch (e) { return {}; } }
+function palSync() {   /* a rung alert -> hit for both phones (once) */
+  var H = palHits(), sent = {}; try { sent = JSON.parse(localStorage.getItem('mm_palSent') || '{}'); } catch (e) {}
+  Object.keys(H).forEach(function (k) { var m = /^pa:([^:]+):/.exec(k); if (!m || sent[k]) return; sent[k] = 1; var h = H[k];
+    send({ t: 'palerthit', id: m[1], at: h.at, px: h.px, by: localStorage.getItem('mm_who') || '' }).catch(function () {});
+    var L = palL(); L[m[1]] = Object.assign(L[m[1]] || {}, { hit: { at: h.at, px: h.px } }); palSetL(L); palKick(); });
+  try { localStorage.setItem('mm_palSent', JSON.stringify(sent)); } catch (e) {}
+}
+function palBanner() {
+  var H = palHits(), ks = Object.keys(H).filter(function (k) { return !H[k].ack; }); if (!ks.length) return '';
+  return ks.map(function (k) { var h = H[k]; return '<div class="card" style="border:2px solid var(--danger);background:rgba(239,68,68,.12)"><b style="font-size:15px">' + esc(h.t) + '</b><p style="margin:4px 0 8px">' + esc(h.x) + '</p>' +
+    '<button class="btn" style="width:100%;background:#1E7B3A;border-color:#1E7B3A;color:#fff;font-weight:800" onclick="palAck(\'' + esc(k) + '\')">✅ I understood - stop the bell</button></div>'; }).join('');
+}
+function palAck(k) { try { GROCAPP.paAck(k); } catch (e) {} palSync(); render(); }
+setInterval(function () { if (!S.L || document.hidden || !(window.GROCAPP && GROCAPP.paHits)) return; var j = GROCAPP.paHits(); if (j !== S.palJ) { S.palJ = j; palSync(); render(); } }, 15000);
 /* v2.81 (user, 15-Dec-2026: "I took this share once and sold it - when I open the same share in practice or the advisor, show when I bought and sold,
    and mark it on the chart"): pastTrades = your sold trades of that share (hold.closed, this account view); pastCard lists them (tap = clDetail:
    landing / sale price, times, price now, if you had kept it); the price line gets 🛒 buy and 💵 sell dots (tipChartOpt) */
@@ -2811,7 +2892,7 @@ function watchDetail(kind, sym) {
   if (kind === 'shares') { try { h += spBuyCard(sym); } catch (e) { appLog('before-buy card: ' + e.message); } }
   if (n > 2) h += '<div class="card"><h2>PRICE LINE</h2>' + rngBtns('render()') + lineChart(us || cr ? cut(a, S.rng) : tipCut(a, S.rng, sym), us || cr ? {} : tipChartOpt(sym, {})) + (cr ? '<p class="hint">Now = CoinDCX sell price; past days = the coin\'s ₹ closing price each day.</p>' : '') + '</div>';
   else { h += '<div class="card"><p class="hint" style="margin:0">📈 Getting the price history of ' + esc(sym) + '… (tap 🔄 if it does not come)</p></div>'; if (!S.pwTry || S.pwTry !== sym) { S.pwTry = sym; if (cr) coinHist(sym); else liveNow(us ? [] : [sym], true); } }
-  var tmc = !us && !cr ? tipMarksCard(sym) : ''; h += tmc; if (!us && !cr) h += pastCard(sym);
+  var tmc = !us && !cr ? tipMarksCard(sym) : ''; h += tmc; if (!us && !cr) h += pastCard(sym) + palBox(sym);
   if (!us && !cr && kind === 'shares' && !tmc) { try { advNeed([sym], [sym]); h += advCard(sym, { canWatch: true, k: 'c' }); } catch (e) { appLog('before-buy advisor: ' + e.message); } }
   h += moveCheck(key, sym, null, 'share');
   if (n > 2) h += last15(key, 'share');
@@ -3216,13 +3297,13 @@ function advTab() {
   h += '<div class="card"><h2>➕ ANALYSE A SHARE</h2><div style="display:flex;gap:6px"><input id="advin" placeholder="Symbol or name, e.g. TCS or Sai Life" autocapitalize="characters" style="flex:1" onkeydown="if(event.key===\'Enter\')advGo()"><button class="btn y" onclick="advGo()">Check</button></div>' +
     '<p class="hint" style="margin:6px 0 0">🇮🇳 Indian shares: an NSE symbol (HDFCBANK, BEL) or the company name (Sai Life Sciences) - the app finds the symbol. Gets 2 years of prices + the company numbers and answers in a few seconds. ⭐ Watch keeps it here.</p>' +
     '<button class="btn" style="width:100%;margin-top:6px" onclick="var e=$(\'ftbox\');if(e)e.scrollIntoView({behavior:\'smooth\'})">📩 Paste a friend\'s tip ↓</button></div>';
-  if (cur) h += '<div id="advc_' + esc(cur) + '">' + advCard(cur, { canWatch: true, k: 'c' }) + pastCard(cur) + '</div>';
-  if (held.length) h += '<div class="card" style="border:0;background:none;padding:4px 2px 0;box-shadow:none"><h2>📈 YOUR SHARES · HOLD / ADD / SELL</h2></div>' + held.map(function (s) { return '<div id="advc_' + esc(s) + '">' + advCard(s, { held: true }) + pastCard(s) + '</div>'; }).join('');
+  if (cur) h += '<div id="advc_' + esc(cur) + '">' + advCard(cur, { canWatch: true, k: 'c' }) + pastCard(cur) + palBox(cur) + '</div>';
+  if (held.length) h += '<div class="card" style="border:0;background:none;padding:4px 2px 0;box-shadow:none"><h2>📈 YOUR SHARES · HOLD / ADD / SELL</h2></div>' + held.map(function (s) { return '<div id="advc_' + esc(s) + '">' + advCard(s, { held: true }) + pastCard(s) + palBox(s) + '</div>'; }).join('');
   h += '<div class="card" style="border:0;background:none;padding:4px 2px 0;box-shadow:none"><h2>⭐ YOUR WATCH LIST</h2>' + (wl.length ? '' : '<p class="hint" style="margin:0">Empty - check a share above and tap ⭐ Watch.</p>');
   var wrows = wl.map(function (s) { return { v: tfV(s) }; }), wf = tfGet('watch'), WF = wl.filter(function (s, i) { return tfPass(wf, wrows[i]); });
   if (wl.length > 1) h += tfChips('watch', wrows, TF_V);
   if (wl.length && !WF.length) h += '<p style="margin:6px 0">' + esc(TF_EMPTY_W[wf] || '') + '</p>';
-  h += '</div>' + WF.map(function (s) { return '<div id="advc_' + esc(s) + '">' + advCard(s, { watch: true }) + pastCard(s) + '</div>'; }).join('');
+  h += '</div>' + WF.map(function (s) { return '<div id="advc_' + esc(s) + '">' + advCard(s, { watch: true }) + pastCard(s) + palBox(s) + '</div>'; }).join('');
   h += tipsCard() + ftCard() + advRecordCard();
   return h + advTestCard();
 }
@@ -3762,7 +3843,7 @@ function pracDetail(kind, id) {
     '<div><span>Held since ' + esc(fmtD(b.date)) + '</span><b>' + held.toLocaleString('en-IN') + ' day' + (held === 1 ? '' : 's') + '</b></div><div><span>Average price</span><b>' + o.pf(b[o.q] ? L.reduce(function (t, x) { return t + +x[o.q] * o.bp(x); }, 0) / b[o.q] : 0) + '</b></div></div>' +
     '<p class="hint" style="margin:8px 0 0">' + esc(o.mode) + '. Pretend money - never added to your savings.</p></div>';
   if (kind === 'us') h += uaBox(b, L);   /* v2.27 verdict, chart since the buy, explanation */
-  if (kind === 'shares') { try { h += sprPerShare(b, L); } catch (e) { appLog('per share card: ' + e.message); } h += pastCard(o.key); }
+  if (kind === 'shares') { try { h += sprPerShare(b, L); } catch (e) { appLog('per share card: ' + e.message); } h += pastCard(o.key) + palBox(o.key); }
   var pmk = L.map(function (x) { var q = +x[o.q] || 0, c = +x.amount || (kind === 'us' ? 0 : q * o.bp(x)); return q > 0 && c > 0 ? { d: x.date, q: q, c: c } : x.date; }); /* ● with cost incl. charges (user 10-Dec-2026) */
   if (n > 2) h += '<div class="card"><h2>PRICE LINE</h2>' + rngBtns('render()') + lineChart(o.unit === 'share' ? tipCut(a, S.rng, o.key) : cut(a, S.rng), o.unit === 'share' ? tipChartOpt(o.key, { marks: pmk }) : { marks: pmk }) + '<p class="hint">● = your practice buy days, with your cost ' + (o.unit === 'share' ? 'a share' : o.unit === 'g' ? 'a gram' : 'a coin') + ' (price + charges); buys close together show their average.</p></div>' + (o.unit === 'share' ? tipMarksCard(o.key) : '');
   else h += '<div class="card"><p class="hint" style="margin:0">📈 Price history for ' + esc(o.name) + ' comes with the next price update (tap 🔄).</p></div>';
@@ -3796,7 +3877,7 @@ function detail0(sym) {
   if (window.ADV && !/^(MF|OT|PR|FT):/.test(sym)) { advNeed(['^NSEI', '^INDIAVIX'], [], true); advNeed([sym], [sym]); /* user 10-Dec-2026: "app suggest details are not showing here" - the 🔍 answer for this share, right on its page */
     h += '<div class="card" style="border:0;background:none;padding:4px 2px 0;box-shadow:none"><h2>🔍 WHAT THE APP SAYS · HOLD / ADD / SELL</h2></div>' + advCard(sym, { held: true, k: 'd' }); }
   h += shRealBox(s);
-  h += pastCard(sym, true) + '<div class="card"><h2>PRICE LINE</h2>' + rngBtns('render()') + lineChart(tipCut(series(sym), S.rng, sym), tipChartOpt(sym, { marks: buyMarks(s) })) + '<p class="hint">● = your buy days, with your cost a share (price + brokerage + taxes); buys close together show their average. Buys before a bonus count the bonus shares too. Prices are adjusted for bonus shares, so old prices look lower.</p></div>';
+  h += pastCard(sym, true) + palBox(sym) + '<div class="card"><h2>PRICE LINE</h2>' + rngBtns('render()') + lineChart(tipCut(series(sym), S.rng, sym), tipChartOpt(sym, { marks: buyMarks(s) })) + '<p class="hint">● = your buy days, with your cost a share (price + brokerage + taxes); buys close together show their average. Buys before a bonus count the bonus shares too. Prices are adjusted for bonus shares, so old prices look lower.</p></div>';
   h += tipMarksCard(sym);
   h += moveCheck(sym, s.name, function (d) { return s.lots.filter(function (l) { return !l.bonus && l.date <= d; }).reduce(function (x, l) { return x + l.qty * bonusF(s, l); }, 0); }, 'share');
   h += last15(sym, 'share');
@@ -4370,7 +4451,7 @@ function bellCard() {
   /* v2.71 (user, 14-Dec-2026: "make this show or hide, default hide"): folded shut until tapped; remembered in mm_bellOpen */
   var hd = '<h2 style="cursor:pointer;margin-bottom:0" onclick="bellOpenTog()">🔔 MARKET BELLS &amp; ALERTS <span class="hint" style="float:right;font-weight:400">' + (bad.length ? '⚠️ ' + bad.length + ' to fix · ' : '') + (S.bellOpen ? '▾ Hide' : '▸ Show') + '</span></h2>';
   if (!S.bellOpen) return '<div class="card">' + hd + '</div>';
-  return '<div class="card">' + hd.replace('margin-bottom:0', 'margin-bottom:8px') + sw + ot + bellWatch() + (b.chk ? '<p class="hint" style="margin:4px 0">Prices last checked by the phone at ' + esc(new Date(b.chk).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })) + ' (every 15 min while NSE is open, every 5 min while the app is open; after the close once more for 🛑 “closed below”).</p>' : '') +
+  return '<div class="card">' + hd.replace('margin-bottom:0', 'margin-bottom:8px') + sw + palList() + ot + bellWatch() + (b.chk ? '<p class="hint" style="margin:4px 0">Prices last checked by the phone at ' + esc(new Date(b.chk).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })) + ' (every 15 min while NSE is open, every 5 min while the app is open; after the close once more for 🛑 “closed below”).</p>' : '') +
     (b.next ? '<div class="row"><span>Next bell<br><span class="hint">' + esc(nm[b.nextK] || b.nextK) + '</span></span><span class="r"><b>' + esc(when) + '</b><br><span class="hint">' + (b.exact ? '✅ on time' : '⚠️ may be late') + '</span></span></div>' : '<p class="hint">No bell planned yet - open the app once more.</p>') +
     (bad.length ? bad.join('') : '<p class="up" style="margin:4px 0">✅ Nothing on this phone blocks the bells (notifications on, sound on, no Do Not Disturb, volume ' + b.vol + ' of ' + b.volMax + ').</p>') +
     (b.on_open == null ? '<div style="display:flex;gap:8px;margin:6px 0"><button class="btn" style="flex:1" onclick="bellTest(\'open\')">▶ Test opening bell</button><button class="btn" style="flex:1" onclick="bellTest(\'close\')">▶ Test closing bell</button></div>' : '') +

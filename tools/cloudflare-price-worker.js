@@ -42,7 +42,7 @@ async function yahoo1(sym, hist, sfx) {
       const pt = m.regularMarketTime || Math.floor(Date.now() / 1000), pday = day(pt), dp = sym.includes('=') ? 4 : 2;   /* dates in the exchange's own time zone; prev = last close BEFORE the price's day */
       (x.timestamp || []).forEach((t, i) => { const c = ((x.indicators.quote[0] || {}).close || [])[i]; if (c != null && day(t) < pday) h[day(t)] = Math.round(c * 10 ** dp) / 10 ** dp; });
       const ks = Object.keys(h).sort();
-      if (m.regularMarketPrice) return { v: { p: m.regularMarketPrice, prev: ks.length ? h[ks[ks.length - 1]] : (m.chartPreviousClose || null), t: pt, src: 'yahoo' }, h: hist ? h : null };
+      if (m.regularMarketPrice) return { v: { p: m.regularMarketPrice, prev: ks.length ? h[ks[ks.length - 1]] : (m.chartPreviousClose || null), t: pt, src: 'yahoo', lo: m.regularMarketDayLow || null, hi: m.regularMarketDayHigh || null }, h: hist ? h : null };   /* lo / hi (15-Dec-2026): today's low / high for the My Money price alerts (app m24) */
     } catch (e) { /* next */ }
   }
   return null;
