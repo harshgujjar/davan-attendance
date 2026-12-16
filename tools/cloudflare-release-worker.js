@@ -1183,9 +1183,10 @@ export default {
       ctx.waitUntil(newsTimer(env, d).catch(e => console.log('news timer', e && e.message)));   // v36: gold / silver / IBJA rates job every 15 min
       // v37 (user, 14-Dec-2026: "MY PICKS still says ready 2:20 pm" at 6:55 pm - GitHub ran money.yml's 6:47 pm timer hours late, at night):
       // the worker starts My Money's job on time. Mon-Fri 9:35 am, 3:35 pm and 6:50 pm IST (no 12:35: money v2.76 dropped the midday run to save GitHub minutes) (My Picks ~7 pm); Sat / Sun 11:50 am.
+      // v38 (16-Dec-2026, money v3.50 🏦 Dhan token lasts 24 h): Sat / Sun also 9:50 pm IST, so no gap is longer than ~17 h.
       // GitHub's own timers in money.yml stay as a late backup (a second run only refreshes the same data).
       { const wd = d.getUTCDay(), wk = wd >= 1 && wd <= 5;
-        if ((wk && ['04:05', '10:05', '13:20'].includes(hm)) || (!wk && hm === '06:20')) { _moneyLast = 0; ctx.waitUntil(startMoney(env).then(r => { if (!r.ok) return saEvent({ kind: 'money', color: 'red', title: '❌ My Money job did not start', body: r.msg }); }).catch(e => console.log('money timer', e && e.message))); } }
+        if ((wk && ['04:05', '10:05', '13:20'].includes(hm)) || (!wk && ['06:20', '16:20'].includes(hm))) { _moneyLast = 0; ctx.waitUntil(startMoney(env).then(r => { if (!r.ok) return saEvent({ kind: 'money', color: 'red', title: '❌ My Money job did not start', body: r.msg }); }).catch(e => console.log('money timer', e && e.message))); } }
       if (d.getUTCMinutes() !== 5) return;   // v20: the same hourly timer - 📲 widget-update alert every hour, Instagram 5:35 am - 11:35 pm IST as before
       ctx.waitUntil(wupdHourly().catch(e => console.log('wupd hourly', e && e.message)));
       ctx.waitUntil(labHourly(env).catch(e => console.log('lab hourly', e && e.message)));   // v18: 🖥️ PC Doctor
