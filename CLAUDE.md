@@ -17,6 +17,12 @@ repeat anything. At the end of every session update the ONE topic file you worke
 - Claude cannot run /compact or /clear itself and cannot see the exact token count. So: when a task is finished (committed, merged,
   HANDOFF updated) and the session has become long (about 3+ separate tasks, or big builds / big file reads), end the reply with ONE line:
   "💡 Good point to start a new session - HANDOFF is saved." (or "type /compact" if the user wants to continue the same topic).
+- **Save first, then say it (user, 16-Dec-2026 - STRICT):** never write "start a new session" / "HANDOFF is saved" / "everything is saved"
+  unless, in that SAME turn and BEFORE the line, Claude has updated + pushed the topic file (e.g. davan-scraper money/MONEY.md, NOTES-*.md:
+  what was built, versions, open items on top) AND the one HANDOFF.md line. The changelog alone does not count.
+- **Every fix / build reply shows the new version (user, 16-Dec-2026):** end it with one line naming the new live version(s) so the user can
+  check the phone has it, e.g. "✅ Now live: My Money **v3.44** · app m28" (staff app CODE_BUILD, portal APP_VERSION, widget w<nn>, Home Class
+  kids vNN · core vNN · app hNN ...). If nothing was published, say "No new version - nothing changed".
 - Model: switching model in the MIDDLE of a session re-reads the whole conversation (cache lost) - it can cost more than it saves.
   So suggest it only as the FIRST reply of a NEW session: small job (text change, small fix, question, release step) ->
   "💡 Small job - Sonnet is enough (pick it before you start next time)". Never suggest switching mid-session.
