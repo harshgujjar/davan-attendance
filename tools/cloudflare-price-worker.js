@@ -1,6 +1,8 @@
 // davan-price - live prices for My Money (money.html), on demand, 0 GitHub minutes (user, 07-Dec-2026: "fetch present data without waiting").
 // GET /?s=WIPRO,TCS&h=WIPRO&c=SOLINR,BTCINR  ->  { t, sh: { WIPRO: { p, prev, t, src } }, hist: { WIPRO: { 'yyyy-mm-dd': close } }, cx: { SOLINR: { l, a, b, chg } } }
 // h = up to 5 symbols that also get 2 years of daily closes (for 'last at this price').
+// v16 (16-Dec-2026, money.html v3.49 💰 Dividend): dv=ITC,TCS (up to 10 NSE symbols) -> dv: { ITC: { p, d: [[yyyy-mm-dd, ₹ per share], ...], c: [[yyyy-mm, close], ...] } }
+//   10 years of dividends + monthly closes from Yahoo (cached 6 h at Cloudflare).
 // v15 (14-Dec-2026, money.html v2.52): cxi=BTC,ETH -> cxi: { BTC: [[unix, ₹ close], ...] } last 24 h, 15-min CoinDCX candles (I-BTC_INR).
 // v14 (14-Dec-2026, money.html v2.51 "show graph"): ixi=NIFTY,SPX -> ixi: { NIFTY: [[unix, price], ...] } today's 5-minute line (last market day when closed).
 // v13 (14-Dec-2026, app m13 market bells "like Dhan"): ix=1 -> ix: { NIFTY: { n, p, prev, o, hi, lo, t }, BANKNIFTY, SENSEX, VIX, SPX, NASDAQ, DOW }
@@ -147,6 +149,19 @@ async function scrPx(sym, dd) {
     P.values.forEach((x) => { const c = Math.round(+x[1] * 100) / 100; if (!(c > 0)) return; o.d.push(String(x[0]).slice(0, 10)); o.o.push(c); o.h.push(c); o.l.push(c); o.c.push(c); o.v.push(vol[x[0]] || 0); });
     return o.c.length ? o : null;
   } catch (e) { return null; }
+}
+async function divHist(sym) {
+  for (const host of ['query1', 'query2']) {
+    try {
+      const r = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}.NS?range=10y&interval=1mo&events=div`, { headers: UA, cf: { cacheTtl: 21600 } });
+      if (!r.ok) continue;
+      const x = (await r.json()).chart.result[0], m = x.meta, off = m.gmtoffset != null ? m.gmtoffset : 19800, day = (t) => new Date((t + off) * 1000).toISOString().slice(0, 10), q = (x.indicators.quote || [])[0] || {};
+      const d = Object.values((x.events || {}).dividends || {}).filter((v) => v && v.amount > 0).sort((a, b) => a.date - b.date).map((v) => [day(v.date), Math.round(v.amount * 100) / 100]);
+      const c = []; (x.timestamp || []).forEach((t, i) => { if (q.close && q.close[i] != null) c.push([day(t).slice(0, 7), Math.round(q.close[i] * 100) / 100]); });
+      return { p: m.regularMarketPrice || (c.length ? c[c.length - 1][1] : null), d, c };
+    } catch (e) { /* next */ }
+  }
+  return null;
 }
 async function ohlc1(sym, rng, raw) {
   for (const host of ['query1', 'query2']) {
@@ -366,6 +381,8 @@ export default {
     if (ixi.length) { out.ixi = {}; await Promise.all(ixi.map(async (k) => { const v = await intra(IX.find((x) => x[0] === k)[1]); if (v) out.ixi[k] = v; })); }
     const ch = list(u, 'ch').slice(0, 3); if (ch.length) { out.chist = {}; await Promise.all(ch.map(async (x) => { const y = await yahoo(x + '-INR', true, ''); if (y && y.h) out.chist[x] = y.h; })); }
     const xl = (u.searchParams.get('x') || '').split(',').map((x) => x.trim()).filter((x) => /^[A-Za-z0-9&\-_.^=]{1,20}$/.test(x)).slice(0, 10), xr = ['1y', '2y', '5y', '10y'].includes(u.searchParams.get('xr')) ? u.searchParams.get('xr') : '2y', xraw = !!u.searchParams.get('xs');
+    const dvl = (u.searchParams.get('dv') || '').split(',').map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z0-9&\-_.]{1,20}$/.test(x)).slice(0, 10);
+    if (dvl.length) { out.dv = {}; await Promise.all(dvl.map(async (x) => { const y = await divHist(x); if (y) out.dv[x] = y; })); }
     if (xl.length) { out.ohlc = {}; await Promise.all(xl.map(async (x) => { const y = await ohlc(xraw ? x : x.toUpperCase(), xr, xraw); if (y) out.ohlc[x] = y; })); }
     const fq2 = (u.searchParams.get('q') || '').slice(0, 60).trim(); if (fq2) out.find = await find(fq2);
     const uf = list(u, 'uf').slice(0, 2); if (uf.length) { out.uf = {}; await Promise.all(uf.concat(['SPY']).filter((x, i, A) => A.indexOf(x) === i).map(async (x) => { out.uf[x] = await usFacts(x); })); }
