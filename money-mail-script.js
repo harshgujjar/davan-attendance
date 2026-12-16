@@ -9,7 +9,7 @@
    v5: extra / changed searches come from My Money's data (mm/mcfg.q), so new banks or senders never need a new paste;
    a search it has not run before looks back 400 days once (the whole tax year).
    Stop: Triggers (clock icon) -> delete. */
-var ACCT = '__ACCT__', KEY = '__KEY__', TAXDIR = '__TAXDIR__', VER = 5;
+var ACCT = '__ACCT__', KEY = '__KEY__', TAXDIR = '__TAXDIR__', VER = 6;
 var DB = 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app';
 var API = 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w';
 /* g = kind the job reads; pdf = send PDF attachments; on = always on, else only when My Money switched it on (mm/mcfg) */
@@ -91,6 +91,8 @@ function run() {
   P.setProperty('done', JSON.stringify(done.slice(-1500)));
   P.setProperty('first', '1');
   P.setProperty('qs', JSON.stringify(qs));
+  /* v6 (money.html v3.56, quick read): new mail -> start the money job now (Cloudflare davan-release ?money=1), so it is in the app ~5 min later */
+  if (n > 0) { try { UrlFetchApp.fetch('https://davan-release.harshgujjar.workers.dev/?money=1', { muteHttpExceptions: true }); } catch (e) {} }
   var url = ''; try { url = ScriptApp.getService().getUrl() || ''; } catch (e) {}
   try { fb_('PUT', 'mm/ms/' + ACCT, { at: Date.now(), n: n, err: err, ver: VER, url: url }, tok); } catch (e) {}
   return n;
