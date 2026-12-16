@@ -131,6 +131,7 @@ Not checked live: whether the 2023 batch's May/June 2026 Sem VI file (with CGPA)
   claude-pulse.keystore (alias claudepulse) - user to upload it to davan-scraper/claude-pulse/ (ask for it + its password). Not phone-tested.
   v2.7 (15-Oct, source pushed, compiled, signed v2.9 LIVE via ClaudePulse.apk + claude-pulse-version.json, self-updating): fixes repeated alerts (week-key jitter), alerts only while Claude is open, notification
   settings + weekly graph. Release: copy APK to ClaudePulse.apk + raise apkVersion in claude-pulse-version.json. Keystore password: ask the user.
+  v3.4 (16-Dec-2026, LIVE, apkVersion 21): bar grey "⚠ 2 h old" / "⚠ sign in again" when fetches fail (user saw Week 51% vs real 91%), widget "Updated" amber, sign-in-expired notification (Fresh.kt). Not phone-tested.
   v3.1 (22-Oct, IST everywhere, sound at fresh start; signed + LIVE, apkVersion 18; signing password: see davan-scraper claude-pulse/DAVAN-NOTES.md "SIGNING" line - never ask the user): LimitAlert.kt - countdown in bar when a limit is 100%, repeating chime when used up, exact-alarm buzz at reset.
   v3.2 (03-Dec, apkVersion 19, LIVE): bar chip "budget 15%/day" (was "today 15%", read as usage); reset time with minutes ("lasts till Thu 8:30 am").
   v3.3 (03-Dec, apkVersion 20, LIVE): bar fits one line - "Session 2% · Week 0% 🟢 · 15%/day".
