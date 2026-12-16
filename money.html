@@ -79,7 +79,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <div class="wrap" id="app"><div class="card" style="margin-top:14px">Loading…</div></div>
 <nav id="nav" hidden></nav>
 <script>
-var MM_VER = '3.45', MM_DATE = '16 Dec 2026, 9:35 AM';
+var MM_VER = '3.46', MM_DATE = '16 Dec 2026, 11:00 AM';
 /* v2.62 (user 14-Dec-2026: "with a new build I must close and open, then it is stuck on Loading for a few seconds - why not instant"):
    the last screen is painted at once from mm_snap (saved by render) while the big script below loads; with a PIN / fingerprint the lock
    screen shows at once instead of "Loading…". A version swap within 2 minutes of using the app (mm_pinAt) needs no fingerprint again. */
@@ -1533,7 +1533,7 @@ function sOrders() {
     if (m.t === 'sord') { if (x) return false; var n = Object.assign({ st: 'open', pend: true }, m); delete n.t; O.push(n); ids[m.id] = n; return true; }
     if (!x) return Date.now() - (m.at || 0) < 864e5;
     if (m.t === 'sordx') { if (!x.pend && x.st !== 'open') return false; x.st = 'cancel'; x.end = m.date; return true; }
-    if (m.t === 'sordp') { if (!x.pend && +x.lim === +m.lim) return false; if (x.st === 'open') x.lim = m.lim; return true; }
+    if (m.t === 'sordp') { if (!x.pend && +x.lim === +m.lim && (!m.qty || +x.qty === +m.qty)) return false; if (x.st === 'open') { x.lim = m.lim; if (m.qty) x.qty = m.qty; } return true; }
     return true;
   });
   try { localStorage.setItem('mm_sop', JSON.stringify(keep)); } catch (e) {}
@@ -1595,9 +1595,11 @@ async function ordCancel(id) {
 }
 async function ordEdit(id) {
   var o = sOrders().filter(function (x) { return x.id === id; })[0]; if (!o || o.st !== 'open') return;
-  var v = await askIn('✏️ New price for ' + o.qty + ' ' + o.sym + ' (now ' + inr(pxNow(o.sym) || 0, 2) + '):', String(o.lim)); if (!v) return; v = Math.round((+v || 0) * 20) / 20; if (!(v > 0)) return;
-  if (ordCost({ lim: v, qty: o.qty, brk: o.brk }) - ordCost(o) > sprFree() + 0.5) { toast('🧪 Not enough free practice cash for that price'); return; }
-  try { var m = { t: 'sordp', id: id, lim: v, at: Date.now() }; await send(m); sordPend(m); toast('✏️ Order price now ' + inr(v, 2)); render(); } catch (e) { toast('⚠️ ' + (e.message || e), 4000); }
+  var v = await askIn('✏️ New price for ' + o.sym + ' (now ' + inr(pxNow(o.sym) || 0, 2) + '):', String(o.lim)); if (!v) return; v = Math.round((+v || 0) * 100) / 100; if (!(v > 0)) return;
+  /* v3.46 (user: "7 shares not 12 - change it"): ✏️ also asks how many */
+  var qv = await askIn('How many ' + o.sym + ' shares? (now ' + o.qty + ')', String(o.qty)); if (qv === null || qv === false) return; var nq = Math.max(1, Math.round(+qv || o.qty));
+  if (ordCost({ lim: v, qty: nq, brk: o.brk }) - ordCost(o) > sprFree() + 0.5) { toast('🧪 Not enough free practice cash for that'); return; }
+  try { var m = { t: 'sordp', id: id, lim: v, qty: nq, at: Date.now() }; await send(m); sordPend(m); toast('✏️ Order now ' + nq + ' × ' + inr(v, 2)); render(); } catch (e) { toast('⚠️ ' + (e.message || e), 4000); }
 }
 /* while the app is open and NSE is open: a fresh live price at or below the order price buys at that price (same id as the job's fill, so never twice) */
 function ordAuto() {
@@ -1611,6 +1613,9 @@ function ordAuto() {
     send(m).then(function () { sprPend(m); toast('✅ Limit order filled: ' + o.qty + ' ' + o.sym + ' at ' + inr(px, 2), 5000); render(); }).catch(function () { S.ordBusy[o.id] = 0; });
   });
 }
+function ordLowL() { try { return JSON.parse(localStorage.getItem('mm_ordlow') || '{}'); } catch (e) { return {}; } }
+function ordLowSet(o) { try { localStorage.setItem('mm_ordlow', JSON.stringify(o)); } catch (e) {} }
+function nseOpenNow() { try { return nseState().open; } catch (e) { return false; } }
 function ordersCard() {
   var O = sOrders(); if (!O.length) return '';
   var op = O.filter(function (o) { return o.st === 'open'; }), dn = O.filter(function (o) { return o.st !== 'open'; }).slice(0, 15);
@@ -1625,13 +1630,21 @@ function ordersCard() {
     var p = pxNow(o.sym) || price(o.sym), need = p ? (o.lim - p) / p * 100 : null, away = p && (p - o.lim) / o.lim > 0.10, there = need != null && need >= 0,
       nc = there ? ['#16a34a', '✅ at your price'] : need != null ? near(-need) : ['#6b7280', ''],
       done = p && o.pxAt && o.pxAt > o.lim ? Math.max(0, Math.min(100, (o.pxAt - p) / (o.pxAt - o.lim) * 100)) : null;
+    /* v3.46 (user: "if it reaches 65% on a day, mark it on the bar and say the date and time of the lowest"): job's low + lowAt, or a lower live price seen here */
+    var LL = ordLowL(), ll = LL[o.id], lowP = o.low || 0, lowT = o.lowAt ? o.lowAt * 1000 : 0;
+    if (p && (!lowP || p < lowP) && nseOpenNow()) { ll = { p: p, t: Date.now() }; LL[o.id] = ll; ordLowSet(LL); }
+    if (ll && ll.p > 0 && (!lowP || ll.p < lowP)) { lowP = ll.p; lowT = ll.t; }
+    var best = lowP && o.pxAt && o.pxAt > o.lim ? Math.max(0, Math.min(100, (o.pxAt - lowP) / (o.pxAt - o.lim) * 100)) : null;
     h += '<div class="row" style="align-items:flex-start;border-left:4px solid ' + nc[0] + ';padding-left:8px"><span><b>' + esc(o.sym) + '</b> <span class="hint">' + o.qty + ' shares</span>' + (o.pend ? ' <span class="tag wn">sending</span>' : '') +
       '<br><span style="display:inline-block;margin-top:3px;padding:1px 7px;border-radius:9px;background:#2563eb;color:#fff;font-size:12px;font-weight:800">🛒 BUY AT</span> <b style="color:#2563eb;font-size:15px">' + inr(o.lim, 2) + '</b>' +
       (p ? '<br><span style="font-size:12.5px">Now <b>' + inr(p, 2) + '</b> · ' + (there ? '<b style="color:#16a34a">✅ at your price - buys at the next check</b>'
         : '<b style="color:' + nc[0] + '">' + nc[1] + '</b> · needs to fall <b style="color:' + nc[0] + '">' + Math.abs(need).toFixed(1) + '%</b> more (' + inr(p - o.lim, 2) + ')') + '</span>' : '') +
-      (done != null && !there ? '<br><span style="display:inline-block;width:150px;height:6px;border-radius:3px;background:rgba(128,128,128,.25);vertical-align:middle"><span style="display:block;height:6px;border-radius:3px;width:' + done.toFixed(0) + '%;background:' + nc[0] + '"></span></span> <span class="hint">' + done.toFixed(0) + '% of the way' + (p > o.pxAt ? ' (moved the other way)' : '') + '</span>' : '') +
+      (done != null && !there ? '<br><span style="position:relative;display:inline-block;width:150px;height:6px;border-radius:3px;background:rgba(128,128,128,.25);vertical-align:middle"><span style="display:block;height:6px;border-radius:3px;width:' + done.toFixed(0) + '%;background:' + nc[0] + '"></span>' +
+        (best != null && best > done + 0.5 ? '<span style="position:absolute;left:calc(' + best.toFixed(0) + '% - 5px);top:-9px;font-size:10px;line-height:1;color:#1d4ed8">▼</span><span style="position:absolute;left:' + best.toFixed(0) + '%;top:-2px;width:2px;height:10px;background:#1d4ed8"></span>' : '') +
+        '</span> <span class="hint">' + done.toFixed(0) + (best != null && best > done + 0.5 ? '% now · <b style="color:#1d4ed8">best ' + best.toFixed(0) + '% ▼</b>' : '% of the way') + (p > o.pxAt ? ' (moved the other way)' : '') + '</span>' : '') +
       '<br><span class="hint">placed ' + esc(fmtD(o.date)) + (o.pxAt ? ' at ' + inr(o.pxAt, 2) : '') + ' · ' + esc(ordTill(o)) + ' · ' + inr(ordCost(o), 0) + ' set aside</span>' +
-      (o.low ? '<br><span class="hint">lowest since the order: ' + inr(o.low, 2) + '</span>' : '') +
+      (lowP ? '<br><span class="hint">📉 lowest since the order: <b>' + inr(lowP, 2) + '</b> · ' + (lowT ? esc(new Date(lowT).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })) : 'time coming') +
+        (best != null ? ' · ' + best.toFixed(0) + '% of the way' : '') + (lowP > o.lim ? ' (' + inr(lowP - o.lim, 2) + ' from your price)' : '') + '</span>' : '') +
       (away ? '<br><span class="wn" style="font-size:12.5px">⚠️ Price moved away (' + pct((p - o.lim) / o.lim * 100) + ' above your price) - it may never fill. Keep, change the price, or cancel?</span>' : '') +
       '</span><span class="r" style="display:flex;flex-direction:column;gap:4px"><button class="btn" style="padding:4px 10px" onclick="ordEdit(\'' + o.id + '\')">✏️ Price</button><button class="btn" style="padding:4px 10px" onclick="ordCancel(\'' + o.id + '\')">✖ Cancel</button></span></div>';
   });
