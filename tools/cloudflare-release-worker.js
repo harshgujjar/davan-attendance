@@ -129,11 +129,13 @@ async function newsTimer(env, d) {
 }
 // v35 (user, 11-Dec-2026: "check mail now" in My Money): start davan-scraper money.yml once the Gmail scripts have sent the new mails.
 // Same pattern as Instagram: refuses a second start within 45 s; the job's concurrency group queues a double start.
-let _moneyLast = 0;
-async function startMoney(env) {
+let _moneyLast = 0, _moneyFin = 0;
+// v40: fin = a Dhan order reached a final status - it has its own 45 s guard, so a fill seconds after the "new order" start still
+// starts a run (the job's concurrency group queues it after the running one, which may have read the book before the fill).
+async function startMoney(env, fin) {
   if (!env.GH_TOKEN) return { ok: false, msg: 'GH_TOKEN secret is not set' };
-  if (Date.now() - _moneyLast < 45000) return { ok: true, msg: 'already started a moment ago' };
-  _moneyLast = Date.now();
+  if (Date.now() - (fin ? _moneyFin : _moneyLast) < 45000) return { ok: true, msg: 'already started a moment ago' };
+  if (fin) _moneyFin = Date.now(); else _moneyLast = Date.now();
   const r = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/money.yml/dispatches', { method: 'POST', headers: GH_HDR(env), body: JSON.stringify({ ref: 'main' }) });
   return { ok: r.status === 204, msg: r.status === 204 ? 'money.yml started' : 'GitHub said ' + r.status };
 }
@@ -1235,8 +1237,11 @@ export default {
       let b = {}; try { b = JSON.parse(await request.text()); } catch (e) {}
       const d = b && (b.Data || b.data || b), st = String((d && (d.orderStatus || d.status)) || '').toUpperCase();
       if (!d || !(d.orderId || d.orderNo) || !d.dhanClientId) return new Response('{"ok":false}', { status: 400, headers: CORS });
-      if (!/TRADED|REJECTED|CANCELLED|EXPIRED/.test(st)) return new Response('{"ok":true,"msg":"noted"}', { headers: CORS });
-      return new Response(JSON.stringify(await startMoney(env)), { headers: CORS });
+      // v40 (user, 17-Dec-2026: "show new order in app at once"): a new or changed waiting order (PENDING, also after a modify) starts the job
+      // too, so it shows in My Money within ~2 min (the page refreshes every minute). TRANSIT (the step before PENDING) is skipped: one run per order.
+      if (/TRADED|REJECTED|CANCELLED|EXPIRED/.test(st)) return new Response(JSON.stringify(await startMoney(env, true)), { headers: CORS });
+      if (/PENDING|TRIGGER/.test(st)) return new Response(JSON.stringify(await startMoney(env)), { headers: CORS });
+      return new Response('{"ok":true,"msg":"noted"}', { headers: CORS });
     }
     if (u.searchParams.get('money') === '1') return new Response(JSON.stringify(await startMoney(env)), { headers: CORS });   // v35: My Money 📬 Check mail now
     if (u.searchParams.get('ig') === '1') return new Response(JSON.stringify(await startIg(env)), { headers: CORS });   // v10: the staff app's Instagram page - Run now / after a command
