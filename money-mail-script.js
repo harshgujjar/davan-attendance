@@ -9,7 +9,7 @@
    v5: extra / changed searches come from My Money's data (mm/mcfg.q), so new banks or senders never need a new paste;
    a search it has not run before looks back 400 days once (the whole tax year).
    Stop: Triggers (clock icon) -> delete. */
-var ACCT = '__ACCT__', KEY = '__KEY__', TAXDIR = '__TAXDIR__', VER = 6;
+var ACCT = '__ACCT__', KEY = '__KEY__', TAXDIR = '__TAXDIR__', VER = 7;
 var DB = 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app';
 var API = 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w';
 /* g = kind the job reads; pdf = send PDF attachments; on = always on, else only when My Money switched it on (mm/mcfg) */
@@ -43,6 +43,9 @@ function run() {
   done.forEach(function (x) { seen[x] = 1; });
   var days = P.getProperty('first') ? 7 : 45, tok = token_(P), flags = {};
   try { flags = fb_('GET', 'mm/mcfg', null, tok) || {}; } catch (e) {}
+  /* v7 (17-Dec-2026): the job / the app's 🔁 Send again asks for the last 3 days once more (mm/mcfg.resend[ACCT] newer than rsAt) */
+  var rsT = +(((flags.resend || {})[ACCT]) || 0), rsOn = rsT > (+P.getProperty('rsAt') || 0), rsDone = {};
+  if (rsOn) P.setProperty('rsAt', String(rsT));
   var list = GROUPS.slice(), qs = JSON.parse(P.getProperty('qs') || '{}');
   if (!P.getProperty('qs')) GROUPS.forEach(function (G) { qs[G.q] = 1; });   /* v4 -> v5: the built-in searches are not new */
   (flags.q || []).forEach(function (X) {   /* v5: searches from data; same g + q replaces, else added */
@@ -55,7 +58,7 @@ function run() {
     try {
       GmailApp.search(G.q + ' newer_than:' + d + 'd in:anywhere -in:trash', 0, d > 45 ? 100 : 40).forEach(function (th) {
         th.getMessages().forEach(function (m) {
-          var id = m.getId(); if (seen[id]) return;
+          var id = m.getId(); if (rsDone[id] || (seen[id] && !(rsOn && Date.now() - m.getDate().getTime() < 3 * 864e5))) return;
           if (Date.now() - m.getDate().getTime() > d * 864e5) return;
           var it = { t: 'mail', g: G.g, acct: ACCT, mid: id, from: m.getFrom(), to: m.getTo(), subj: m.getSubject(),
             date: m.getDate().getTime(), body: (m.getPlainBody() || '').slice(0, 30000), atts: [], v: VER };
@@ -64,7 +67,7 @@ function run() {
             if ((/\.pdf$/i.test(nm) || ty.indexOf('pdf') >= 0) && a.getSize() < 4e6) it.atts.push({ n: nm, b64: Utilities.base64Encode(a.getBytes()) });
           });
           fb_('POST', 'mm/in', enc_(it), tok);
-          seen[id] = 1; done.push(id); n++;
+          if (!seen[id]) done.push(id); seen[id] = 1; rsDone[id] = 1; n++;
         });
       });
     } catch (e) { err = G.g + ': ' + e; }
