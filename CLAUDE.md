@@ -188,6 +188,7 @@ write W<nn>_CHANGES.md, build, then release as above. Do NOT send the user the A
   only when the Super Admin taps them; the Super Admin laptop runs no fix by itself. Never weaken PD-FixAllowed / PD-Fix's locks.
 
 ## PC Doctor 🩺 Fixes - every PC's fix book (user, 07-Nov-2026 - standing rule)
+**DB5 reads (user, 17-Dec-2026 - GitHub minutes): use `bash /home/user/davan-scraper/tools/peek5.sh "<paths>" "<filter>" <maxc>` (worker /peek5, free, instant) - NEVER the "DB5 peek" Action.**
 Before working on ANY PC (or when the user says "check PC Doctor"), read its fix book first: davan-scraper Action "DB5 book" (op list, pcs) or DB5 peek
 `lab/book/<hwid>` - open problems (❌ / 🆘 with choice, words, photo), waiting fixes, what was tried and whether it worked; the logs at report time are in
 `lab/evid/<hwid>/<id>`, settings changes in `lab/chg/<hwid>`. Never try a fix that already failed there. Every fix Claude finds goes INTO that PC's book as a
