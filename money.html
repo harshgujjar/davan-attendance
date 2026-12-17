@@ -79,7 +79,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <div class="wrap" id="app"><div class="card" style="margin-top:14px">Loading…</div></div>
 <nav id="nav" hidden></nav>
 <script>
-var MM_VER = '3.73', MM_DATE = '17 Dec 2026, 11:07 AM';
+var MM_VER = '3.74', MM_DATE = '17 Dec 2026, 11:18 AM';
 /* v2.62 (user 14-Dec-2026: "with a new build I must close and open, then it is stuck on Loading for a few seconds - why not instant"):
    the last screen is painted at once from mm_snap (saved by render) while the big script below loads; with a PIN / fingerprint the lock
    screen shows at once instead of "Loading…". A version swap within 2 minutes of using the app (mm_pinAt) needs no fingerprint again. */
@@ -1663,6 +1663,7 @@ function ordOpenRow(o) { var near = ORD_NEAR;
     if (p && p < cur && nseOpenNow()) { ll = { p: p, t: Date.now(), s: ll && ll.s }; LL[o.id] = ll; ordLowSet(LL); }
     if (ll && ll.p > 0 && (!lowP || ll.p < lowP)) { lowP = ll.p; lowT = ll.t; here = 1;
       if (!o.pend && (!ll.s || ll.p < ll.s - 0.001) && Date.now() - (ll.sAt || 0) > 300000) { ll.s = ll.p; ll.sAt = Date.now(); LL[o.id] = ll; ordLowSet(LL); try { sendQ({ t: 'sordlow', id: o.id, low: ll.p, lowAt: ll.t, at: Date.now() }); } catch (e) {} } }
+    if (o.at && Date.now() - o.at < 5 * 864e5) i5Get(o.sym);   /* v3.74: 5-minute prices since the order -> best / worst */
     var wo = p && o.at ? extSince(o.sym, 'in', o.at, true, p, 'ow:' + o.id) : null;
     var best = lowP && o.pxAt && o.pxAt > o.lim ? Math.max(0, Math.min(100, (o.pxAt - lowP) / (o.pxAt - o.lim) * 100)) : null;
     return '<div class="row" style="align-items:flex-start;border-left:4px solid ' + nc[0] + ';padding-left:8px"><span><b>' + esc(o.sym) + '</b> <span class="hint">' + o.qty + (o.qty == 1 ? ' share' : ' shares') + '</span>' + (o.pend ? ' <span class="tag wn">sending</span>' : '') +
@@ -1764,11 +1765,12 @@ function ordPins(sym, t0) { var P = [];
 function i5Get(sym) { var z = S.i5 = S.i5 || {}, o = z[sym]; if (o && (o.busy || Date.now() - o.at < 120000)) return o;
   z[sym] = { busy: 1, at: Date.now(), pts: o && o.pts };
   fetch(PX_URL + '?i5=' + encodeURIComponent(sym)).then(function (r) { return r.json(); }).then(function (j) { var v = j.i5 && j.i5[sym];
-    z[sym] = { at: Date.now(), pts: v && v.length > 1 ? v.map(function (q) { return [q[0] * 1000, q[1]]; }) : (o && o.pts) || null, err: v ? '' : 'no data from the price service' }; if (S.rt) render(); })
+    z[sym] = { at: Date.now(), pts: v && v.length > 1 ? v.map(function (q) { return [q[0] * 1000, q[1]]; }) : (o && o.pts) || null, err: v ? '' : 'no data from the price service' }; render(); })
     .catch(function (e) { z[sym] = { at: Date.now(), pts: o && o.pts, err: e.message }; appLog('today chart ' + sym + ': ' + e.message); if (S.rt) render(); });
   return z[sym]; }
 function pxChart(sym, pts, opt) { return sym && S.rt ? todayChart(sym, opt || {}) : lineChart(pts, opt); }
 function todayChart(sym, base) { var z = i5Get(sym), pts = (z.pts || []).slice();
+  if (pts.length) { var ld = new Date(pts[pts.length - 1][0] + 19800000).toISOString().slice(0, 10); pts = pts.filter(function (q) { return new Date(q[0] + 19800000).toISOString().slice(0, 10) === ld; }); }   /* v3.74: i5 = 5 days, Today = the last one */
   if (pts.length < 2) return '<p class="hint">' + (z.busy ? '⏳ Getting today\'s 5-minute prices…' : '😕 Today\'s 5-minute prices are not available right now' + (z.err ? ' (' + esc(z.err) + ')' : '') + ' - try again in a few minutes.') + '</p>';
   var now = pxNow(sym); if (now > 0 && nseOpenNow() && Date.now() - pts[pts.length - 1][0] > 60000) pts.push([Date.now(), now]);
   var lo = Math.min.apply(null, pts.map(function (q) { return q[1]; })), hi = Math.max.apply(null, pts.map(function (q) { return q[1]; })), m = (hi - lo) * 0.6 + hi * 0.004, far = 0;
@@ -3509,6 +3511,7 @@ function twoSum(at, tgt, now, best, worst, F) { var span = tgt - at; if (!span |
 function palExt(a, now) { try {
   var dn = a.dir === 'below', better = function (x, y) { return dn ? x < y : x > y; }, best = null, d0 = new Date((a.on || a.at) + 19800000).toISOString().slice(0, 10);
   if ((a.k || 'in') === 'in') { var o = advStore().bars[a.sym], b = o && o.b; if (b && b.d) for (var i = 0; i < b.d.length; i++) { if (String(b.d[i]).slice(0, 10) < d0) continue; var v = dn ? (b.l[i] || b.c[i]) : (b.h[i] || b.c[i]); if (v > 0 && (!best || better(v, best.p))) best = { p: v, d: String(b.d[i]).slice(0, 10) }; } }
+  if ((a.k || 'in') === 'in') { var t0 = a.on || a.at, z = S.i5 && S.i5[a.sym]; if (Date.now() - t0 < 5 * 864e5) i5Get(a.sym); if (z && z.pts) z.pts.forEach(function (q) { if (q[0] > t0 && q[1] > 0 && (!best || better(q[1], best.p))) best = { p: q[1], t: q[0] }; }); }
   var L = {}; try { L = JSON.parse(localStorage.getItem('mm_palx') || '{}'); } catch (e) {} var k = a.id + ':' + (a.on || a.at), l = L[k];
   if (now > 0 && (!l || better(now, l.p))) { l = L[k] = { p: now, t: Date.now() }; try { localStorage.setItem('mm_palx', JSON.stringify(L)); } catch (e) {} }
   if (l && (!best || !better(best.p, l.p))) best = { p: l.p, t: l.t };
@@ -5460,7 +5463,13 @@ function appLog(t) { try { var a = appLogs(); a.push(new Date(Date.now() + 330 *
 window.addEventListener('error', function (e) { appLog('❌ ' + (e.message || 'error') + ' @' + (e.lineno || '')); });
 window.addEventListener('unhandledrejection', function (e) { appLog('❌ ' + ((e.reason && e.reason.message) || e.reason || 'promise')); });
 function appDev() { try { return IN_APP && window.GROCAPP ? GROCAPP.dev() + ' · app ' + GROCAPP.ver() : navigator.userAgent.replace(/.*\((.*?)\).*/, '$1').slice(0, 60) + ' · browser'; } catch (e) { return 'unknown'; } }
+/* v3.74 (user 17-Dec-2026: "check the background log on both phones"): the app's 🔁 background-check log (app m31+, times + counts only)
+   goes into this app log, so it reaches money/data/applog.json with the next send */
+function bgLogPull() { try { if (!(IN_APP && window.GROCAPP && GROCAPP.bell)) return; var b = JSON.parse(GROCAPP.bell() || '{}'), W = b.wLog || [], at = +(localStorage.getItem('mm_wlAt') || 0), mx = at;
+  W.forEach(function (x) { if (x.at > at) { appLog('🔁 bg ' + new Date(x.at + 19800000).toISOString().slice(5, 16).replace('T', ' ') + ' · ' + x.t); mx = Math.max(mx, x.at); } });
+  if (mx > at) { localStorage.setItem('mm_wlAt', mx); appLog('🔁 bg state: battery ' + (b.wBatt ? 'allowed' : 'SAVER ON') + ' · bucket ' + b.wBucket + ' · next ' + (b.wNext ? new Date(b.wNext + 19800000).toISOString().slice(5, 16).replace('T', ' ') : '-') + (b.wExact ? '' : ' (not exact)') + ' · watching ' + b.wItems); } } catch (e) {} }
 async function appLogSend() {
+  bgLogPull();
   try { if (!S.key) return; var a = appLogs(), sent = +(localStorage.getItem('mm_logSent') || 0); if (sent > a.length) sent = 0; var nw = a.slice(sent); if (!nw.length) return;
     var last = +(localStorage.getItem('mm_logAt') || 0); if (Date.now() - last < 20 * 60000 && !nw.some(function (l) { return /❌/.test(l); })) return;
     await send({ t: 'log', who: localStorage.getItem('mm_who') || '?', dev: appDev(), lines: nw }); localStorage.setItem('mm_logSent', a.length); localStorage.setItem('mm_logAt', Date.now()); } catch (e) {}
@@ -5728,7 +5737,7 @@ function bgChecks(b) {
     how = { alarm: '⏰ 5-min alarm', job: '🔁 Android job', app: '📱 app open' }, bk = { 5: '✅ active', 10: '✅ working set', 20: '🟡 frequent', 30: '🟠 rare - checks get delayed', 40: '❌ restricted', 45: '❌ restricted', 50: '❌ never' }[b.wBucket] || '',
     L = (b.wLog || []).slice(-12).reverse(), txt = L.map(function (x) { return T(x.at) + ' · ' + x.t; }).join('\n');
   return '<div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--border)"><b>🔁 BACKGROUND CHECKS</b> <span class="hint">(alerts while the app is closed)</span>' +
-    '<div class="hint" style="margin-top:4px;line-height:1.5">' + (b.wItems ? b.wItems + (b.wItems === 1 ? ' price' : ' prices') + ' watched (alerts, orders, no-loss) · every 5 min, 9:10 am - 3:35 pm on market days' : 'Nothing to watch now - add a price alert or order') +
+    '<div class="hint" style="margin-top:4px;line-height:1.5">' + (b.wItems ? b.wItems + (b.wItems === 1 ? ' price' : ' prices') + ' watched (alerts, orders, no-loss) · every 5 min, 9:10 am - 3:35 pm on market days' : 'No price alerts or orders to watch') + '<br>Other notifications (🔔 advisor, 🥇 gold, ⭐ picks, 📬 mails, 🏦 Dhan, 🧾 tax, 📲 updates): every 15 min, 7 am - 11 pm (app m32+)' +
     '<br>Last: <b>' + (b.wLast ? esc(T(b.wLast)) + ' · ' + (how[b.wLastHow] || esc(b.wLastHow)) : 'not yet') + '</b>' + (b.wNext ? ' · next <b>' + esc(T(b.wNext)) + '</b>' + (b.wExact ? '' : ' (may be late)') : '') +
     '<br>Battery: ' + (b.wBatt ? '<b style="color:var(--ok)">✅ allowed in the background</b>' : '<b class="dn">⚠️ battery saver on</b>') + (bk ? ' · Android: ' + bk : '') + '</div>' +
     (L.length ? '<details><summary class="hint">📒 Check log (last ' + L.length + ')</summary><pre id="bgl">' + esc(txt) + '</pre><button class="btn" onclick="copyText($(\'bgl\').textContent, this)">📋 Copy</button></details>' : '') + '</div>'; }

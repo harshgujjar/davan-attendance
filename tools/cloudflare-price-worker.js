@@ -26,6 +26,7 @@
 // v6 (08-Dec-2026): q= company name search (Screener.in); f= adds reserves, ttmProfit / ttmSales, qYoY.
 // v5 (08-Dec-2026): x= daily open/high/low/close/volume up to 10 years, f= company numbers (Screener.in) for the 🔍 Advisor.
 // v27 (17-Dec-2026, money.html v3.71 ⏱ Today chart): i5=DLF,TCS (up to 3 NSE symbols) -> i5: { DLF: [[unix sec, close], ...] } - today's 5-minute line (Yahoo, cached 60 s).
+// v28 (17-Dec-2026, money.html v3.74): i5 gives the last 5 market days of 5-minute closes (Today chart uses the last day; 'the other way' since an alert was set uses all).
 // Sees only symbol names, never amounts. Each answer is cached 60 s so taps never hammer the sources.
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36', 'Accept': '*/*' };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' };
@@ -76,10 +77,10 @@ async function idx1(ys) {
   }
   return null;
 }
-async function intra(ys) {
+async function intra(ys, rng) {
   for (const host of ['query1', 'query2']) {
     try {
-      const r = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=1d&interval=5m`, { headers: UA, cf: { cacheTtl: 60 } });
+      const r = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ys)}?range=${rng || '1d'}&interval=5m`, { headers: UA, cf: { cacheTtl: 60 } });
       if (!r.ok) continue;
       const x = (await r.json()).chart.result[0], c = ((x.indicators.quote || [])[0] || {}).close || [], o = [];
       (x.timestamp || []).forEach((t, i) => { if (c[i] != null) o.push([t, Math.round(c[i] * 100) / 100]); });
@@ -379,7 +380,7 @@ export default {
     if (u.searchParams.get('ix')) out.ix = await indices();
     const ixi = (u.searchParams.get('ixi') || '').toUpperCase().split(',').filter((k) => IX.some((x) => x[0] === k)).slice(0, 7);
     const cxi = list(u, 'cxi').slice(0, 7); if (cxi.length) { out.cxi = {}; await Promise.all(cxi.map(async (k) => { const v = await cxLine(k); if (v) out.cxi[k] = v; })); }
-    const i5 = (u.searchParams.get('i5') || '').split(',').map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z0-9&\-_.]{1,20}$/.test(x)).slice(0, 3); if (i5.length) { out.i5 = {}; await Promise.all(i5.map(async (x) => { const v = await intra(x.includes('.') ? x : x + '.NS'); if (v) out.i5[x] = v; })); }
+    const i5 = (u.searchParams.get('i5') || '').split(',').map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z0-9&\-_.]{1,20}$/.test(x)).slice(0, 3); if (i5.length) { out.i5 = {}; await Promise.all(i5.map(async (x) => { const v = await intra(x.includes('.') ? x : x + '.NS', '5d'); if (v) out.i5[x] = v; })); }
     if (ixi.length) { out.ixi = {}; await Promise.all(ixi.map(async (k) => { const v = await intra(IX.find((x) => x[0] === k)[1]); if (v) out.ixi[k] = v; })); }
     const ch = list(u, 'ch').slice(0, 3); if (ch.length) { out.chist = {}; await Promise.all(ch.map(async (x) => { const y = await yahoo(x + '-INR', true, ''); if (y && y.h) out.chist[x] = y.h; })); }
     const xl = (u.searchParams.get('x') || '').split(',').map((x) => x.trim()).filter((x) => /^[A-Za-z0-9&\-_.^=]{1,20}$/.test(x)).slice(0, 10), xr = ['1y', '2y', '5y', '10y'].includes(u.searchParams.get('xr')) ? u.searchParams.get('xr') : '2y', xraw = !!u.searchParams.get('xs');
