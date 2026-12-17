@@ -132,12 +132,62 @@ async function newsTimer(env, d) {
 let _moneyLast = 0, _moneyFin = 0;
 // v40: fin = a Dhan order reached a final status - it has its own 45 s guard, so a fill seconds after the "new order" start still
 // starts a run (the job's concurrency group queues it after the running one, which may have read the book before the fill).
-async function startMoney(env, fin) {
+// v41 (user, 17-Dec-2026: "how lower this" - money.yml was ~18 runs a day, ~1,100 GitHub minutes a month, mostly 2-5 starts within a few minutes
+// from the two phones, both Gmail scripts and price alerts): how = 'fin' (Dhan fill / reject), 'now' (📬 Check mail now found mails, a new Dhan
+// order), 'timer' (the worker's own times) start at once; a plain start (soft) runs at once only when no money run started in the last 10 min -
+// otherwise it is remembered (DB5 worker/money_kick) and the 15-min timer starts ONE run for all of them (moneyPending). Any start is skipped
+// while a run is still waiting in the queue (it reads everything new). GitHub not reachable = start as before.
+const MONEY_GAP = 10 * 60000;
+async function moneyRuns(env) {
+  try { const r = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/money.yml/runs?per_page=3', { headers: GH_HDR(env) });
+    return r.ok ? ((await r.json()).workflow_runs || []) : null; } catch (e) { return null; }
+}
+async function startMoney(env, how) {
   if (!env.GH_TOKEN) return { ok: false, msg: 'GH_TOKEN secret is not set' };
+  const fin = how === 'fin';
   if (Date.now() - (fin ? _moneyFin : _moneyLast) < 45000) return { ok: true, msg: 'already started a moment ago' };
+  const runs = await moneyRuns(env);
+  if (runs && runs.some(x => /queued|pending|waiting|requested/.test(x.status))) return { ok: true, msg: 'a money run is already waiting - it reads this too' };
+  const age = runs && runs[0] ? Date.now() - Date.parse(runs[0].created_at) : 1e12;
+  if (!how && age < MONEY_GAP) {
+    try { await db5(env, 'PUT', 'worker/money_kick', { at: Date.now() }); } catch (e) { console.log('money kick save', e && e.message); return startMoney(env, 'now'); }
+    return { ok: true, msg: 'a money run started ' + Math.round(age / 60000) + ' min ago - this one runs within 15 min', later: true };
+  }
   if (fin) _moneyFin = Date.now(); else _moneyLast = Date.now();
   const r = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/money.yml/dispatches', { method: 'POST', headers: GH_HDR(env), body: JSON.stringify({ ref: 'main' }) });
   return { ok: r.status === 204, msg: r.status === 204 ? 'money.yml started' : 'GitHub said ' + r.status };
+}
+// v41: the 15-min timer - one run for the starts remembered above (none when a run started after the last of them)
+async function moneyPending(env) {
+  const k = await db5(env, 'GET', 'worker/money_kick').catch(() => null);
+  if (!k || !k.at) return;
+  const runs = await moneyRuns(env); if (!runs) return;
+  if (runs[0] && Date.parse(runs[0].created_at) > k.at + 20000) { await db5(env, 'DELETE', 'worker/money_kick').catch(() => {}); return; }
+  if (runs[0] && Date.now() - Date.parse(runs[0].created_at) < 5 * 60000) return;   // let a fresh run finish; next timer
+  const r = await startMoney(env, 'timer'); if (r.ok) await db5(env, 'DELETE', 'worker/money_kick').catch(() => {});
+}
+// v41 (user, 17-Dec-2026: GitHub minutes): GET /peek5?paths=a,b?shallow&filter=x|y&maxc=n - the same read-only DB5 print as davan-scraper's
+// "DB5 peek" Action (tools/db5_peek.py), free and at once, for Claude. Key: header x-peek-key, checked against its SHA-256 (the key itself
+// is only in the private repo davan-scraper, tools/peek.key). Never writes; ".settings/rules" via @rules.
+const PEEK_HASH = 'ddeefcc53a2dda0e53fd9795564b2e7fed5c154be77c823be077a41a9f5df59f';
+async function peek5(env, u, key) {
+  if (!key || (await sha256(key)) !== PEEK_HASH) return { status: 403, text: 'no' };
+  const flt = String(u.searchParams.get('filter') || '').toLowerCase().split('|').filter(Boolean), maxc = +u.searchParams.get('maxc') || 20000;
+  let names = {}; try { const p = await db5(env, 'GET', 'lab/pcs') || {}; for (const h in p) names[h] = (p[h] || {}).name || (p[h] || {}).win || ''; } catch (e) {}
+  const out = [];
+  for (const raw of String(u.searchParams.get('paths') || 'lab/now').split(',').map(x => x.trim()).filter(Boolean)) {
+    try {
+      if (raw === '@rules') { const r = await fetch(DB5 + '/.settings/rules.json?access_token=' + (await db5Tok(env))); out.push('=== rules ===\n' + await r.text()); continue; }
+      const sh = raw.endsWith('?shallow'), path = raw.replace('?shallow', '');
+      const v = await db5(env, 'GET', path, undefined, sh ? 'shallow=true' : '');
+      out.push('=== ' + path + (sh ? ' (shallow)' : '') + ' ===');
+      if (flt.length && v && typeof v === 'object') {
+        for (const k of Object.keys(v)) { const s = JSON.stringify(v[k]);
+          if (flt.some(f => (k + ' ' + (names[k] || '') + ' ' + s).toLowerCase().includes(f))) out.push(k + (names[k] ? ' (' + names[k] + ')' : '') + ' => ' + s.slice(0, 6000)); }
+      } else out.push(JSON.stringify(v, null, 1));
+    } catch (e) { out.push('=== ' + raw + ' === ERROR ' + (e.message || e)); }
+  }
+  return { status: 200, text: out.join('\n').slice(0, maxc) };
 }
 // v16 (user, 31-Oct-2026: "new post is on Instagram but not showing"): GitHub ran the hourly ig-posts.yml only ~3 times a day, so a new post
 // waited up to 7 h. The worker's own timer IG_CRON now starts it every hour, 5:35 am - 11:35 pm IST (00:05-18:05 UTC); GitHub's own
@@ -1182,13 +1232,14 @@ export default {
       return;
     }
     if (c === IG_CRON || c === IG_CRON_OLD) {
+      ctx.waitUntil(moneyPending(env).catch(e => console.log('money pending', e && e.message)));   // v41: one run for remembered starts
       ctx.waitUntil(newsTimer(env, d).catch(e => console.log('news timer', e && e.message)));   // v36: gold / silver / IBJA rates job every 15 min
       // v37 (user, 14-Dec-2026: "MY PICKS still says ready 2:20 pm" at 6:55 pm - GitHub ran money.yml's 6:47 pm timer hours late, at night):
       // the worker starts My Money's job on time. Mon-Fri 9:35 am, 3:35 pm and 6:50 pm IST (no 12:35: money v2.76 dropped the midday run to save GitHub minutes) (My Picks ~7 pm); Sat / Sun 11:50 am.
       // v38 (16-Dec-2026, money v3.50 🏦 Dhan token lasts 24 h): Sat / Sun also 9:50 pm IST, so no gap is longer than ~17 h.
       // GitHub's own timers in money.yml stay as a late backup (a second run only refreshes the same data).
       { const wd = d.getUTCDay(), wk = wd >= 1 && wd <= 5;
-        if ((wk && ['04:05', '10:05', '13:20'].includes(hm)) || (!wk && ['06:20', '16:20'].includes(hm))) { _moneyLast = 0; ctx.waitUntil(startMoney(env).then(r => { if (!r.ok) return saEvent({ kind: 'money', color: 'red', title: '❌ My Money job did not start', body: r.msg }); }).catch(e => console.log('money timer', e && e.message))); } }
+        if ((wk && ['04:05', '10:05', '13:20'].includes(hm)) || (!wk && ['06:20', '16:20'].includes(hm))) { _moneyLast = 0; ctx.waitUntil(startMoney(env, 'timer').then(r => { if (!r.ok) return saEvent({ kind: 'money', color: 'red', title: '❌ My Money job did not start', body: r.msg }); }).catch(e => console.log('money timer', e && e.message))); } }
       if (d.getUTCMinutes() !== 5) return;   // v20: the same hourly timer - 📲 widget-update alert every hour, Instagram 5:35 am - 11:35 pm IST as before
       ctx.waitUntil(wupdHourly().catch(e => console.log('wupd hourly', e && e.message)));
       ctx.waitUntil(labHourly(env).catch(e => console.log('lab hourly', e && e.message)));   // v18: 🖥️ PC Doctor
@@ -1239,11 +1290,12 @@ export default {
       if (!d || !(d.orderId || d.orderNo) || !d.dhanClientId) return new Response('{"ok":false}', { status: 400, headers: CORS });
       // v40 (user, 17-Dec-2026: "show new order in app at once"): a new or changed waiting order (PENDING, also after a modify) starts the job
       // too, so it shows in My Money within ~2 min (the page refreshes every minute). TRANSIT (the step before PENDING) is skipped: one run per order.
-      if (/TRADED|REJECTED|CANCELLED|EXPIRED/.test(st)) return new Response(JSON.stringify(await startMoney(env, true)), { headers: CORS });
-      if (/PENDING|TRIGGER/.test(st)) return new Response(JSON.stringify(await startMoney(env)), { headers: CORS });
+      if (/TRADED|REJECTED|CANCELLED|EXPIRED/.test(st)) return new Response(JSON.stringify(await startMoney(env, 'fin')), { headers: CORS });
+      if (/PENDING|TRIGGER/.test(st)) return new Response(JSON.stringify(await startMoney(env, 'now')), { headers: CORS });
       return new Response('{"ok":true,"msg":"noted"}', { headers: CORS });
     }
-    if (u.searchParams.get('money') === '1') return new Response(JSON.stringify(await startMoney(env)), { headers: CORS });   // v35: My Money 📬 Check mail now
+    if (u.searchParams.get('money') === '1') return new Response(JSON.stringify(await startMoney(env, u.searchParams.get('now') === '1' ? 'now' : '')), { headers: CORS });   // v41: &now=1 = at once
+    if (request.method === 'GET' && u.pathname === '/peek5') { const r = await peek5(env, u, request.headers.get('x-peek-key')); return new Response(r.text, { status: r.status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }); }   // v35: My Money 📬 Check mail now
     if (u.searchParams.get('ig') === '1') return new Response(JSON.stringify(await startIg(env)), { headers: CORS });   // v10: the staff app's Instagram page - Run now / after a command
     if (u.searchParams.get('meshnames') === '1') return new Response(JSON.stringify(await startMeshNames(env, 'sync')), { headers: CORS });   // v34
     if (request.method === 'GET' && u.pathname === '/lab/wall') {   // v34: the desktop logo (Cloudinary) for PCs that cannot reach Cloudinary themselves
