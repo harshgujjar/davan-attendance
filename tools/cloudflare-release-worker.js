@@ -1228,6 +1228,16 @@ export default {
     if (u.searchParams.get('marks')) return new Response(JSON.stringify(await startMarks(env, String(u.searchParams.get('marks')).trim(), u.searchParams.get('cls') || '')), { headers: CORS });
     if (u.searchParams.get('log')) return new Response(JSON.stringify(await logRequest(env, String(u.searchParams.get('log')).trim().toUpperCase())), { headers: CORS });
     if (u.searchParams.get('news') === '1') return new Response(JSON.stringify(await startNews(env)), { headers: CORS });   // v36: start the rates job now (test / Rates page)
+    // v39 (user, 17-Dec-2026: "live order alert"): Dhan postback - Lakshmi's Dhan token is made with the Postback URL https://davan-release.harshgujjar.workers.dev/dhan,
+    // Dhan POSTs every order update here; on a final status the money job starts at once (it reads the order book, adds the fill, rings the phones via mm/df).
+    // Nothing from the body is stored or answered back. Only bodies that look like a Dhan order update count.
+    if (request.method === 'POST' && u.pathname === '/dhan') {
+      let b = {}; try { b = JSON.parse(await request.text()); } catch (e) {}
+      const d = b && (b.Data || b.data || b), st = String((d && (d.orderStatus || d.status)) || '').toUpperCase();
+      if (!d || !(d.orderId || d.orderNo) || !d.dhanClientId) return new Response('{"ok":false}', { status: 400, headers: CORS });
+      if (!/TRADED|REJECTED|CANCELLED|EXPIRED/.test(st)) return new Response('{"ok":true,"msg":"noted"}', { headers: CORS });
+      return new Response(JSON.stringify(await startMoney(env)), { headers: CORS });
+    }
     if (u.searchParams.get('money') === '1') return new Response(JSON.stringify(await startMoney(env)), { headers: CORS });   // v35: My Money 📬 Check mail now
     if (u.searchParams.get('ig') === '1') return new Response(JSON.stringify(await startIg(env)), { headers: CORS });   // v10: the staff app's Instagram page - Run now / after a command
     if (u.searchParams.get('meshnames') === '1') return new Response(JSON.stringify(await startMeshNames(env, 'sync')), { headers: CORS });   // v34
