@@ -79,7 +79,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <div class="wrap" id="app"><div class="card" style="margin-top:14px">Loading…</div></div>
 <nav id="nav" hidden></nav>
 <script>
-var MM_VER = '3.76', MM_DATE = '17 Dec 2026, 11:24 AM';
+var MM_VER = '3.77', MM_DATE = '17 Dec 2026, 11:29 AM';
 /* v2.62 (user 14-Dec-2026: "with a new build I must close and open, then it is stuck on Loading for a few seconds - why not instant"):
    the last screen is painted at once from mm_snap (saved by render) while the big script below loads; with a PIN / fingerprint the lock
    screen shows at once instead of "Loading…". A version swap within 2 minutes of using the app (mm_pinAt) needs no fingerprint again. */
@@ -1741,6 +1741,7 @@ function ordChart(sym, opt) { opt = opt || {};
     try { var D = dhData(); (D && D.orders || []).filter(function (o) { return o.sym === sym && /PEND|PART|TRANS/.test(o.st) && o.lim > 0; }).forEach(function (o) { H.push({ v: +o.lim, col: '#1d4ed8', lab: '🏦 Dhan ' + (o.side === 'BUY' ? 'buy' : 'sell') + ' ' + inr(o.lim, 2) }); }); } catch (e) {}
     if (!opt.intra) P.push.apply(P, ordPins(sym));
     opt.hlines = H; opt.pins = P;
+    if (!opt.intra && palAll().filter(function (a) { return !a.hit && a.sym === sym; }).concat(sOrders().filter(function (o) { return o.sym === sym && o.st === 'open'; })).some(function (x) { var t = x.on || x.at; return t && Date.now() - t < 5 * 864e5; })) opt.todayHint = 1;   /* v3.77 */
   } catch (e) { appLog('order chart marks: ' + e.message); }
   return opt; }
 /* v3.71: dots on a share's chart for each open alert / order - 🔔 / 🛒 when set, ⭐ best towards your price, ⚫ worst the other way;
@@ -1763,13 +1764,18 @@ function ordPins(sym, t0) { var P = [];
       if (wo && wo.p > o.pxAt * 1.00005) pin(wo, 0, '#6b7280', '⚫', '⚫ worst ' + inr(wo.p, 2)); });
   } catch (e) { appLog('chart dots: ' + e.message); }
   return P; }
+/* v3.77: Today chart - a grey line at the price when each alert / order was set, so a dip below it (the other way) shows */
+function setLines(sym) { var H = [];
+  try { palAll().filter(function (a) { return !a.hit && a.sym === sym && (a.k || 'in') === 'in' && a.pxAt > 0; }).forEach(function (a) { H.push({ v: +a.pxAt, col: '#9ca3af', lab: '│ set ' + inr(a.pxAt, 2) }); });
+    sOrders().filter(function (o) { return o.sym === sym && o.st === 'open' && o.pxAt > 0; }).forEach(function (o) { H.push({ v: +o.pxAt, col: '#9ca3af', lab: '│ placed ' + inr(o.pxAt, 2) }); }); } catch (e) {}
+  return H; }
 function i5Get(sym) { var z = S.i5 = S.i5 || {}, o = z[sym]; if (o && (o.busy || Date.now() - o.at < 120000)) return o;
   z[sym] = { busy: 1, at: Date.now(), pts: o && o.pts };
   fetch(PX_URL + '?i5=' + encodeURIComponent(sym)).then(function (r) { return r.json(); }).then(function (j) { var v = j.i5 && j.i5[sym];
     z[sym] = { at: Date.now(), pts: v && v.length > 1 ? v.map(function (q) { return [q[0] * 1000, q[1], q[2] || q[1], q[3] || q[1]]; }) : (o && o.pts) || null, err: v ? '' : 'no data from the price service' }; render(); })
     .catch(function (e) { z[sym] = { at: Date.now(), pts: o && o.pts, err: e.message }; appLog('today chart ' + sym + ': ' + e.message); if (S.rt) render(); });
   return z[sym]; }
-function pxChart(sym, pts, opt) { return sym && S.rt ? todayChart(sym, opt || {}) : lineChart(pts, opt); }
+function pxChart(sym, pts, opt) { return sym && S.rt ? todayChart(sym, opt || {}) : lineChart(pts, opt) + (opt && opt.todayHint ? '<p class="hint" style="margin:2px 0 0">⏱ Tap <b>Today</b> to see the move since your alert / order: the other way = below the grey “set” line, ⚫ worst, ⭐ best. This chart has one point a day.</p>' : ''); }
 function todayChart(sym, base) { var z = i5Get(sym), pts = (z.pts || []).slice();
   if (pts.length) { var ld = new Date(pts[pts.length - 1][0] + 19800000).toISOString().slice(0, 10); pts = pts.filter(function (q) { return new Date(q[0] + 19800000).toISOString().slice(0, 10) === ld; }); }   /* v3.74: i5 = 5 days, Today = the last one */
   if (pts.length < 2) return '<p class="hint">' + (z.busy ? '⏳ Getting today\'s 5-minute prices…' : '😕 Today\'s 5-minute prices are not available right now' + (z.err ? ' (' + esc(z.err) + ')' : '') + ' - try again in a few minutes.') + '</p>';
@@ -1781,7 +1787,7 @@ function todayChart(sym, base) { var z = i5Get(sym), pts = (z.pts || []).slice()
     today = new Date(pts[0][0] + 19800000).toISOString().slice(0, 10) === new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   var o = pts[0][1], c = pts[pts.length - 1][1], ch = (c / o - 1) * 100;
   return '<p class="hint" style="margin:0 0 4px">⏱ ' + (today ? 'Today' : 'Last market day') + ' · ' + esc(day) + ' · every 5 minutes · ' + esc(T(pts[0][0])) + ' ' + inr(o, 2) + ' → ' + esc(T(pts[pts.length - 1][0])) + ' <b>' + inr(c, 2) + '</b> <b class="' + cls(ch) + '">' + pct(ch) + '</b></p>' +
-    lineChart(pts, { fx: T, hlines: H, pins: ordPins(sym, pts[0][0]) }) +
+    lineChart(pts, { fx: T, hlines: H.concat(setLines(sym)), pins: ordPins(sym, pts[0][0]) }) +
     '<p class="hint">🔔 / 🛒 = when you set it · ⭐ = best towards your price · ⚫ = worst the other way' + (far ? ' · ' + far + (far === 1 ? ' line is' : ' lines are') + ' far from today\'s prices - see 30d' : '') + (z.busy ? ' · ⏳ updating' : '') + '</p>'; }
 function sprPends() { try { return JSON.parse(localStorage.getItem('mm_spp') || '[]'); } catch (e) { return []; } }
 function sprPend(m) { var a = sprPends(); a.push(m); localStorage.setItem('mm_spp', JSON.stringify(a.slice(-100))); }
@@ -3499,7 +3505,9 @@ function twoBar(at, tgt, now, best, worst, col) { var span = tgt - at; if (!span
   if (fn < 0) s += '<span style="position:absolute;left:' + pos(now) + '%;width:' + (-50 * fn).toFixed(1) + '%;height:8px;border-radius:4px 0 0 4px;background:#dc2626"></span>';
   s += '<span style="position:absolute;left:calc(50% - 1px);top:-4px;width:2px;height:16px;background:var(--text)"></span>';
   if (fb != null && fb > 0 && fb > fn + 0.005) s += '<span style="position:absolute;left:calc(' + pos(best.p) + '% - 5px);top:-11px;font-size:10px;line-height:1;color:#1d4ed8">▼</span><span style="position:absolute;left:' + pos(best.p) + '%;top:-2px;width:2px;height:12px;background:#1d4ed8"></span>';
-  if (fw != null && fw < 0 && fw < Math.min(fn, 0) - 0.005) s += '<span style="position:absolute;left:calc(' + pos(worst.p) + '% - 5px);top:-11px;font-size:10px;line-height:1;color:#6b7280">▼</span><span style="position:absolute;left:' + pos(worst.p) + '%;top:-2px;width:2px;height:12px;background:#6b7280"></span>';
+  /* v3.77 (user: "where is the other way showing"): the stretch it went the other way = red shaded from the middle to the worst, with a red ▼ */
+  if (fw != null && fw < 0 && fw < Math.min(fn, 0) - 0.005) s += '<span style="position:absolute;left:' + pos(worst.p) + '%;width:' + (-50 * fw).toFixed(1) + '%;height:8px;border-radius:4px 0 0 4px;background:repeating-linear-gradient(135deg,rgba(220,38,38,.6) 0 3px,rgba(220,38,38,.25) 3px 6px)"></span>' +
+    '<span style="position:absolute;left:calc(' + pos(worst.p) + '% - 5px);top:-11px;font-size:10px;line-height:1;color:#dc2626">▼</span><span style="position:absolute;left:' + pos(worst.p) + '%;top:-2px;width:2px;height:12px;background:#dc2626"></span>';
   s += '<span style="position:absolute;right:-3px;top:-5px;font-size:11px;line-height:1">🎯</span></span>' +
     '<br><span style="display:inline-flex;justify-content:space-between;width:190px;font-size:10px;color:var(--muted)"><span style="color:#dc2626">◀ other way</span><span>│ when set</span><span style="color:#16a34a">your price ▶</span></span>';
   return s; }
@@ -3507,11 +3515,11 @@ function twoSum(at, tgt, now, best, worst, F) { var span = tgt - at; if (!span |
   var f = (now - at) / span, a = [];
   a.push(f < 0 ? '<b style="color:#dc2626">' + F(Math.abs(now - at)) + ' the other way</b>' : '<b>' + Math.min(100, f * 100).toFixed(0) + '% of the way</b>');
   if (best && (best.p - at) / span > Math.max(f, 0) + 0.005) a.push('<b style="color:#1d4ed8">best was ' + Math.min(100, (best.p - at) / span * 100).toFixed(0) + '%</b> (' + F(best.p) + ', ' + esc(extWhen(best)) + ')');
-  if (worst && (worst.p - at) / span < Math.min(f, 0) - 0.005) a.push('<span style="color:#6b7280">worst ' + F(worst.p) + ' (' + esc(extWhen(worst)) + ')</span>');
+  if (worst && (worst.p - at) / span < Math.min(f, 0) - 0.005) a.push('<b style="color:#dc2626">◀ went ' + F(Math.abs(worst.p - at)) + ' the other way</b> (' + F(worst.p) + ', ' + esc(extWhen(worst)) + ')');
   return '<br><span class="hint">' + a.join(' · ') + '</span>'; }
 function palExt(a, now) { try {
   var dn = a.dir === 'below', better = function (x, y) { return dn ? x < y : x > y; }, best = null, d0 = new Date((a.on || a.at) + 19800000).toISOString().slice(0, 10);
-  if ((a.k || 'in') === 'in') { var o = advStore().bars[a.sym], b = o && o.b; if (b && b.d) for (var i = 0; i < b.d.length; i++) { if (String(b.d[i]).slice(0, 10) < d0) continue; var v = dn ? (b.l[i] || b.c[i]) : (b.h[i] || b.c[i]); if (v > 0 && (!best || better(v, best.p))) best = { p: v, d: String(b.d[i]).slice(0, 10) }; } }
+  if ((a.k || 'in') === 'in') { var o = advStore().bars[a.sym], b = o && o.b; if (b && b.d) for (var i = 0; i < b.d.length; i++) { if (String(b.d[i]).slice(0, 10) <= d0) continue; var v = dn ? (b.l[i] || b.c[i]) : (b.h[i] || b.c[i]); if (v > 0 && (!best || better(v, best.p))) best = { p: v, d: String(b.d[i]).slice(0, 10) }; } }
   if ((a.k || 'in') === 'in') { var t0 = a.on || a.at, z = S.i5 && S.i5[a.sym]; if (Date.now() - t0 < 5 * 864e5) i5Get(a.sym); if (z && z.pts) z.pts.forEach(function (q) { var v = (dn ? q[2] : q[3]) || q[1]; if (q[0] > t0 && v > 0 && (!best || better(v, best.p))) best = { p: v, t: q[0] }; }); }
   var L = {}; try { L = JSON.parse(localStorage.getItem('mm_palx') || '{}'); } catch (e) {} var k = a.id + ':' + (a.on || a.at), l = L[k];
   if (now > 0 && (!l || better(now, l.p))) { l = L[k] = { p: now, t: Date.now() }; try { localStorage.setItem('mm_palx', JSON.stringify(L)); } catch (e) {} }
