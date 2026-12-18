@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v4.23 (18-Dec-2026): user: "+₹20,000 · −₹19,548 - the 19,548 shows in red, still the same". dhLedCard: the month row reads '+₹20,000 in · ₹19,548 used' and money out on each ledger entry is no longer red (buying shares is not a loss); charges stay red. No new reads.
 - v4.22 (18-Dec-2026): user (ledger screenshot): "it's not showing here". dhPLRows 'Where it comes from': '→ price a share ±₹ gain per share' (green / red), same words as In her demat. No new reads.
 - v4.21 (18-Dec-2026): user: "KALYANKJIL 14 sh · ₹697.50 → ₹726.65 a share 29.15 - show like this". dhCard 'In her demat' rows: qty sh · average → live price a share, gain / loss per share in ₹ and % (green / red). No new reads.
 - v4.20 (18-Dec-2026): user: "put serial number; summary report on top; each share shows only its summary, tap to show all". dhDoneSum (new): 📋 orders · ✅ bought (₹) · ⌛ not bought · ❌ rejected; dhDoneRows: numbered one-line result per order, folded (open state mm_secShut dd:<order id>), details + 📄 Card › when opened. No new reads.
