@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v4.25 (18-Dec-2026): user (GROWW practice card): "don't show this here, make it as it was" + remove the falls box too. sprCard: dayLines and fallBox removed from open 🧪 practice shares (undoes v4.03 / v4.04 there); alerts and Dhan orders keep both. No new reads.
 - v4.24 (18-Dec-2026): user: "tapping a share in the Dhan tab should open it in Shares, both places, and back comes back". dhPLRows rows open dhOpen (In her demat already did, v4.18); back returns to the same spot (navMark). No new reads.
 - v4.23 (18-Dec-2026): user: "+₹20,000 · −₹19,548 - the 19,548 shows in red, still the same". dhLedCard: the month row reads '+₹20,000 in · ₹19,548 used' and money out on each ledger entry is no longer red (buying shares is not a loss); charges stay red. No new reads.
 - v4.22 (18-Dec-2026): user (ledger screenshot): "it's not showing here". dhPLRows 'Where it comes from': '→ price a share ±₹ gain per share' (green / red), same words as In her demat. No new reads.
