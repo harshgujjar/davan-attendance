@@ -4,8 +4,8 @@ Tools to read PCs: davan-scraper Actions DB5 cmd / peek / book / remove PC (CLAU
 
 ## ⏭️ 18-Dec-2026: NUTANA1 (hwid dbc3caab1a11e42d) restarts by itself + "Printer ?: ?"
 - RESTARTS = POWER, not Windows: crash_info 18-Dec: 12 Kernel-Power 41 in 14 days, all code 0, no power button, no blue screen, no minidump, 0 WHEA, 0 disk errors. 17 Dec 14:37, 14:46, 14:51, 14:58, 15:04, 16:47, 17:25; 18 Dec 15:04, 15:10 - each back up in 1-2 min. Only 17 Dec 14:33 was a mains cut (ASHOK cut at 14:34 too); all the others ONLY on NUTANA1 => its own power path: power cable / socket / extension board / its UPS, or the old SMPS (H61 board, i3-2120). Board temp 28 C fixed value (fake on H61, no real CPU temp on Win7). User to check cable + socket first, then swap SMPS.
-- PRINTER: 7 errors = event 315 "failed to share Canon LBP2900, error 2114" (Server service off) once per start - printing works. Agent 1.131 stops calling it a Printer error; book has "🖨️ Stop sharing Canon LBP2900" (printer_unshare, st wait - Super Admin ✅). share_diag fails on Win7 ("The parameter is incorrect") - open.
-- 5050x event 7023 "WMI Performance Adapter terminated" on NUTANA1 (Win7 + PC Doctor perf reads) - noise, not the restart cause; open: stop counting / reading it on Win7.
+- PRINTER: 7 errors = event 315 "failed to share Canon LBP2900, error 2114" (Server service off) once per start - printing works. Agent 1.131 stops calling it a Printer error; printer_unshare DONE 18-Dec (WMI, verified not shared; ↩ Undo in the book). share_diag fails on Win7 ("The parameter is incorrect") - open.
+- 5050x event 7023 "WMI Performance Adapter terminated" on NUTANA1 (Win7 + PC Doctor perf reads) gave a false "Windows damaged" once the printer verdict cleared - agent 1.132 counts it as harmless (PD-ScmOther). Open: stop the agent's perf reads causing it on Win7.
 
 ## ⏭️ 12-Dec-2026: NEESHA (HP Pavilion 15-cs3xxx, hwid ed45ad657076070f, new PC, grp SA, user lokes)
 - 17-Dec-2026: read DB5 with `bash /home/user/davan-scraper/tools/peek5.sh "paths" "filter" maxc` (Cloudflare worker v41 /peek5, same output as the DB5 peek Action, no GitHub minutes). DB5 cmd / book / DB2 peek are still Actions.

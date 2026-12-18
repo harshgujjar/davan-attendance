@@ -126,7 +126,10 @@ $PD_EVENTS = @(
 # 1.91: a service-start failure of another program (leftover Office licence service, Oracle, updaters ...) or a harmless boot driver ("dam") is not
 # damaged Windows. The name list is data: lab/cfg scmOther (regex words), else this default.
 function PD-ScmOther([string]$Msg) {
-  $c = PD-Cfg; $w = if ($c -and $c.scmOther) { @($c.scmOther) } else { @('Office Software Protection', 'osppsvc', 'ClickToRun', 'Oracle', 'MySQL', 'SQL Server', 'MSSQL', 'Edge Update', 'edgeupdate', 'Google Update', 'gupdate', 'Adobe', 'TeamViewer', 'AnyDesk', 'Mesh Agent', 'VMware', 'VirtualBox', 'Intel\(R\)', 'Realtek', 'NVIDIA', 'AMD ', 'driver\(s\) did not load') }
+  # 1.131 (18-Dec-2026, NUTANA1 Win7 "Windows damaged" from 4506x "WMI Performance Adapter terminated" - PC Doctor's own performance reads, harmless;
+  # Win7's "failed to load: cdrom" boot driver too): these always count as other, also when the Console's list (lab/cfg scmOther) is set
+  $base = @('WMI Performance Adapter', 'wmiApSrv', 'failed to load:\s+cdrom\s*$')
+  $c = PD-Cfg; $w = $base + $(if ($c -and $c.scmOther) { @($c.scmOther) } else { @('Office Software Protection', 'osppsvc', 'ClickToRun', 'Oracle', 'MySQL', 'SQL Server', 'MSSQL', 'Edge Update', 'edgeupdate', 'Google Update', 'gupdate', 'Adobe', 'TeamViewer', 'AnyDesk', 'Mesh Agent', 'VMware', 'VirtualBox', 'Intel\(R\)', 'Realtek', 'NVIDIA', 'AMD ', 'driver\(s\) did not load') })
   foreach ($x in $w) { if ($Msg -match $x) { return $true } }; $false
 }
 function PD-WheaKind([int]$Id, [string]$Msg) {
