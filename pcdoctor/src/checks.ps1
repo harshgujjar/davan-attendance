@@ -326,9 +326,17 @@ function PD-NetCheck {
 function PD-PrintCheck {
   $sp = Get-Service Spooler -ErrorAction SilentlyContinue
   $jobs = @(Get-Printer -ErrorAction SilentlyContinue | ForEach-Object { $n = $_.Name; Get-PrintJob -PrinterName $n -ErrorAction SilentlyContinue | Where-Object { $_.SubmittedTime -lt (Get-Date).AddMinutes(-10) } | ForEach-Object { @{ prn = $n; doc = $_.DocumentName; st = [string]$_.JobStatus; at = $_.SubmittedTime.ToString('s') } } })
-  $err = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-PrintService/Admin'; StartTime = (Get-Date).AddDays(-7) } -MaxEvents 30 -ErrorAction SilentlyContinue | Where-Object Level -le 3)
+  $all = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-PrintService/Admin'; StartTime = (Get-Date).AddDays(-7) } -MaxEvents 30 -ErrorAction SilentlyContinue | Where-Object Level -le 3)
+  # 1.131 (user, 18-Dec-2026, NUTANA1 "Printer ?: ?"): event 315 "failed to share printer X ... Error 2114" comes once at every start when this PC
+  # shares a printer but its Server service is off - printing on this PC still works, so it is counted apart (shareErr) and is not a printing error
+  $shr = @($all | Where-Object { $_.Id -eq 315 }); $err = @($all | Where-Object { $_.Id -ne 315 })
   $code = ''; foreach ($e in $err) { if ($e.Message -match '0x0*(11b|709|bcb|bc4|5|3e3|6ba)\b') { $code = '0x' + $Matches[1]; break } }
-  @{ spooler = [string]$sp.Status; stuck = $jobs.Count; jobs = $jobs; err = $err.Count; code = $code; last = @($err | Select-Object -First 5 | ForEach-Object { $_.TimeCreated.ToString('s') + ' ' + (($_.Message -split "`n")[0]) }) }
+  if (!$code -and $err.Count) { $code = 'event ' + $err[0].Id }
+  $name = ''; if ($jobs.Count) { $name = [string]$jobs[0].prn } elseif ($err.Count -and $err[0].Message -match 'printer (.+?) (with|could|was|failed|because|on)\b') { $name = $Matches[1] }
+  if (!$name -and ($err.Count -or $jobs.Count)) { $name = '(name not in the error)' }
+  $shrName = ''; if ($shr.Count -and $shr[0].Message -match 'share printer (.+?) with') { $shrName = $Matches[1] }
+  @{ spooler = [string]$sp.Status; stuck = $jobs.Count; jobs = $jobs; err = $err.Count; code = $code; name = $name; shareErr = $shr.Count; shareName = $shrName
+     last = @($all | Select-Object -First 5 | ForEach-Object { $_.TimeCreated.ToString('s') + ' ' + (($_.Message -split "`n")[0]) }) }
 }
 function PD-SfcState {
   # read-only: the last sfc / DISM results from CBS.log + pending reboot flags
