@@ -643,7 +643,7 @@ function A-Do([string]$kind, $a, [string]$by, [string]$id) {
     '^(startup)$'    { $S.startup = PD-Startup; @{ ok = $true; txt = "Startup $($S.startup.sec) s. $($S.startup.stuck)"; data = $S.startup } }
     '^(bsod)$'       { $S.bsod = PD-Bsod 90; @{ ok = $true; txt = "$($S.bsod.list.Count) blue screen(s) in 90 days. $($S.bsod.note)"; data = $S.bsod } }
     '^(disk_scan)$'  { $d = PD-Smart; @{ ok = $true; txt = (($d | ForEach-Object { "$($_.model): $($_.health), bad $([int]$_.realloc)/$([int]$_.pending), $($_.hours) h" }) -join '; '); data = $d } }
-    '^(printers)$'   { $S.prn = PD-PrintCheck; @{ ok = $true; txt = "Spooler $($S.prn.spooler), $($S.prn.stuck) stuck job(s), $($S.prn.err) error(s) $($S.prn.code)"; data = $S.prn } }
+    '^(printers)$'   { $S.prn = PD-PrintCheck; @{ ok = $true; txt = "Spooler $($S.prn.spooler), $($S.prn.stuck) stuck job(s), $($S.prn.err) error(s) $($S.prn.code)$(if ($S.prn.shareErr) { ', sharing failed at start ' + $S.prn.shareErr + 'x (' + $S.prn.shareName + ' - Server service off)' })"; data = $S.prn } }
     '^(snapshot)$'   { @{ ok = $true; txt = 'Last 10 minutes sent'; data = @($S.ring) } }
     '^(clean_plan)$' { $p = PD-AndroidPlan; $S.cleanGB = $p.gb; @{ ok = $true; txt = "Clean now will free ≈ $($p.gb) GB ($($p.items.Count) folders)"; data = @{ gb = $p.gb; items = @($p.items | Select-Object -First 60) } } }
     '^(undo)$'       { @{ ok = $true; txt = (PD-Undo $a.undo) } }
