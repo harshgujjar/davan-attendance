@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v4.27 (18-Dec-2026): user (MANKIND · BEFORE YOU BUY screenshot): "take it here". bpNm opens spOpen (📈 Before you buy page, PW:shares:<sym>) instead of the Advisor card. No new reads.
 - v4.26 (18-Dec-2026): user: "open its share card when clicked" (Buy Plan watch list + spare money shares). bpNm (new): the share name (dotted underline + ›) opens advPickOpen in the 🎯 watch list, 💰 spare money, 🚫 skip list and 📒 last month; back returns to the same spot. No new reads.
 - v4.25 (18-Dec-2026): user (GROWW practice card): "don't show this here, make it as it was" + remove the falls box too. sprCard: dayLines and fallBox removed from open 🧪 practice shares (undoes v4.03 / v4.04 there); alerts and Dhan orders keep both. No new reads.
 - v4.24 (18-Dec-2026): user: "tapping a share in the Dhan tab should open it in Shares, both places, and back comes back". dhPLRows rows open dhOpen (In her demat already did, v4.18); back returns to the same spot (navMark). No new reads.
