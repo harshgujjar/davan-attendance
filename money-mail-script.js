@@ -1,14 +1,18 @@
-/* My Money - Gmail auto-read, STARTER v8 (Google Apps Script). Copied from My Money -> Settings -> 📬 Gmail auto-read (the app fills in
+/* My Money - Gmail auto-read, STARTER v9 (Google Apps Script). Copied from My Money -> Settings -> 📬 Gmail auto-read (the app fills in
    ACCT and KEY), pasted ONCE at script.google.com in that person's own Google login. This is the last paste: at every run it downloads the
    mail-reading code (money-mail-core.js) from My Money's own GitHub Pages and runs it, keeping the last good copy if the download fails.
    Fixes, new senders and the check timer (every 10 minutes, set in My Money's data) come by themselves.
    Run setup() once (Allow the permissions), then Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone)
    so 📬 Check mail now and ⬆️ Update mail script now can wake it; the link only works with a code made from the My Money key.
    Stop: Triggers (clock icon) -> delete. */
-var ACCT = '__ACCT__', KEY = '__KEY__', TAXDIR = '__TAXDIR__', LV = 8;
+var ACCT = '__ACCT__', KEY = '__KEY__', TAXDIR = '__TAXDIR__', LV = 9;
 var CORE = 'https://harshgujjar.github.io/davan-attendance/money-mail-core.js';
 
 function setup() { timer_(10, true); run(); }
+
+/* v9 (18-Dec-2026): Google asks for permissions by reading THIS text only - the downloaded code's Gmail / Drive calls are not seen, so v8 had
+   no Gmail / Drive permission. These lines are never run; they only make setup() ask for: read Gmail, read Drive, internet, timers. */
+function permissions_() { GmailApp.search('in:inbox', 0, 1); GmailApp.getMessageById('x').getAttachments(); DriveApp.getFolderById('x').getFiles(); DriveApp.getRootFolder(); UrlFetchApp.fetch('https://x'); ScriptApp.getProjectTriggers(); }
 
 /* the 📬 / ⬆️ buttons open this web-app link with ?k=<code>; the code = SHA-256 of the key + "|mailnow" (first 24 hex) */
 function code_() { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, KEY + '|mailnow').map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('').slice(0, 24); }
