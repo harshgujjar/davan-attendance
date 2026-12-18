@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v4.17 (18-Dec-2026): user: "tapping the WIPRO order should open the WIPRO card, back comes back here". dhOrdRows: the whole order row opens advPickOpen (📄 Card ›); navMark makes back return to the exact spot (falls box keeps its own tap). No new reads.
 - v4.16 (18-Dec-2026): user: "show total 5 days report". dayLines: 'Before you set / placed it / bought' fills up to 5 day lines in all (was 3). No new reads.
 - v4.15 (18-Dec-2026): user (laptop, Dhan order WIPRO): "where is the chart and the data". dhOrdRows: the 🧪-order bar for real buy orders - wayLine + twoBar + twoSum from the price when placed (5-minute prices at the placing time via i5Get, else that day's close), best / worst since (extSince), and 'Since placed' measured from that price. Price worker ?i5 once per share per 2 min while shown (orders under 5 days old).
 - v4.14 (18-Dec-2026): user: "tapping Free to buy now should take me to the SPARE MONEY IN DHAN NOW spot". dhCard: the 💰 Free to buy now row is tappable ('💡 where to put it ›' when the cash is at least spareMin) -> bpSpareGo (new) opens 📅 Buy Plan and scrolls to the spare card (id bpspare, highlighted 2 s). No new reads.
