@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v4.67 (21 Dec 2026) -- The 📲 tab is "UPI" on both phones (user: "change to UPI only on both phones"); her tab heading says UPI too. Functions: CTABS, LTABS, lUpi.
 - v4.66 (21 Dec 2026) -- Lakshmi's 9 tabs in 2 rows (user): Coach Day Month Spends Accounts / Savings Income To do Phone. Harsha keeps 3 rows of 4. Functions: lCoachPage (tabs2 t5).
 - v4.65 (21 Dec 2026) -- Money in too (user: tapping Davan salary / Vijayalakshmi ₹50,000 still opened "THIS PAYMENT"): the 💚 CAME IN list on 📋 Month now opens the details card under the row (note, original text, ✏️ Change group, 🚫 Not money). Only the "❓ payments to explain" box still opens the group screen directly - that is its job. No new reads / writes. Functions: cMonth came-in list (dTap / dUnder).
 - v4.64 (21 Dec 2026) -- Details card everywhere (user: tapping in 📋 Month still opened the old "THIS PAYMENT" screen): a tap on a payment in Month, Spends, Accounts lists, her lists and search results now opens the same card under it as 📅 Day (time, source, original text, 📝 note, ✏️ Change group, 🚫 Not money, 📅 Day, ✕ Close); the old screen is only behind ✏️ Change group. Notes show in those lists too. No new reads / writes. Functions: dTap, dUnder, dDet, flIt, cLines, lLines, lkMonth, sRes.
