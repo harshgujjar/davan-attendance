@@ -3,7 +3,7 @@
    downloads this file from GitHub Pages at every run, keeps the last good copy and runs it - so a fix, a new sender or a new timer
    never needs a new paste (user, 18-Dec-2026: "can this be made auto"). Given by the starter: ACCT, KEY, TAXDIR, LV (starter version).
    Bump VER with every change: My Money's ⚙️ 📬 card lights "⬆️ Update mail script now" when a Gmail runs an older VER. */
-var VER = 8.0, EVERY_ = 10;
+var VER = 8.1, EVERY_ = 10;
 var DB = 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app';
 var API = 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w';
 /* g = kind the job reads; pdf = send PDF attachments; on = always on, else only when My Money switched it on (mm/mcfg) */
@@ -16,6 +16,8 @@ var GROUPS = [
   { g: 'f16', on: 1, pdf: 1, q: 'subject:("Form 16" OR "Form-16" OR Form16 OR "Form No. 16") has:attachment' },
   { g: 'bank', on: 1, pdf: 1, q: 'from:(bankofbaroda.com OR bankofbaroda.co.in OR bobfinancial.com OR axisbank.com OR axis.bank.in OR hdfcbank.com OR hdfcbank.net OR vijayabank.co.in) subject:(statement OR "interest certificate" OR "tax deduction" OR TDS OR "interest cum") has:attachment' },
   { g: 'cred', on: 1, q: 'from:alerts@axis.bank.in subject:"Credit transaction alert" NEFT' }, /* v3: salary credits -> 💼 Salary received */
+  { g: 'alert', on: 1, days: 25, max: 300, q: '{from:alerts@axis.bank.in from:alerts@dcb.bank.in} {debited credited}' }, /* v8.1: every bank alert -> 💰 this month's lines */
+  { g: 'ccbill', on: 1, q: 'from:protect@cred.club subject:"New bill for your"' }, /* v8.1: 💳 card bills (amount, due date) */
   { g: 'biz', flag: 'biz', pdf: 1, q: 'from:(meesho.com OR gst.gov.in OR gstn.org.in OR gstsystem.gov.in)' }
 ];
 
@@ -36,9 +38,9 @@ function run() {
   });
   list.forEach(function (G) {
     if (!G.on && !flags[G.flag]) return;
-    var d = qs[G.q] || !P.getProperty('first') ? days : 400; qs[G.q] = 1;
+    var d = qs[G.q] || !P.getProperty('first') ? days : (G.days || 400); qs[G.q] = 1;   /* v8.1: a new search looks back G.days (alerts: this month only) */
     try {
-      GmailApp.search(G.q + ' newer_than:' + d + 'd in:anywhere -in:trash', 0, d > 45 ? 100 : 40).forEach(function (th) {
+      GmailApp.search(G.q + ' newer_than:' + d + 'd in:anywhere -in:trash', 0, G.max && d > 7 ? G.max : d > 45 ? 100 : 40).forEach(function (th) {
         th.getMessages().forEach(function (m) {
           var id = m.getId(); if (rsDone[id] || (seen[id] && !(rsOn && Date.now() - m.getDate().getTime() < 3 * 864e5))) return;
           if (Date.now() - m.getDate().getTime() > d * 864e5) return;
