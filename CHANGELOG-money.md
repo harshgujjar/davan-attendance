@@ -1,5 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+- v4.95 (22 Dec 2026) -- Cards (user: "no need minimum due, minimum information is missing"): limit, bill, spent since, pending, free, due date, next bill and free days on the front; minimum due removed; tap for period, % used, bill history, benefits.
 - v4.94 (22 Dec 2026) -- Cards (user: "card limit not mentioned, minimum missing"): limit, free and minimum due on the closed card. Function wCardsTop.
 - v4.93 (22 Dec 2026) -- Cards (user: "minimalistic ... add coach here"): one coach line (overdue / due soon / BoB short / above 30% / bill tomorrow / best card today), three lines a card, tap for bill period, next bill, limit, bill history with fees, benefits. Reminders: day before the bill date and daily from 3 days before the due date until paid or Seen (job card_watch, op cseen). Benefits in davan-scraper money/cards_info.json. Functions kCyc, kCoach, kMore, wCardsTop.
 - v4.92 (22 Dec 2026) -- Year totals: space between the year and the count. Job: card line ids no longer change with the number type (a note fell off). Also repaired the app data after a temporary job check had overwritten it (job now refuses to write a broken payload).
