@@ -114,7 +114,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <div class="wrap" id="app"><div class="card" style="margin-top:14px">Loading…</div></div>
 <nav id="nav" hidden></nav>
 <script>
-var MM_VER = '4.86', MM_DATE = '22 Dec 2026';
+var MM_VER = '4.87', MM_DATE = '22 Dec 2026';
 /* v2.62 (user 14-Dec-2026: "with a new build I must close and open, then it is stuck on Loading for a few seconds - why not instant"):
    the last screen is painted at once from mm_snap (saved by render) while the big script below loads; with a PIN / fingerprint the lock
    screen shows at once instead of "Loading…". A version swap within 2 minutes of using the app (mm_pinAt) needs no fingerprint again. */
@@ -2513,15 +2513,52 @@ function cLoanPaid(x, mm) {   /* what went to this loan in a month: OD = its int
   var R = flRows(mm); if (x.kind === 'od') return -flSum(R, function (y) { return y.g === 'loan' && /OD|INT/i.test(y.l + ' ' + y.n) && y.ac === '5084' && !/BoB/i.test(y.n); });
   if (x.kind === 'emi') return x.emi; var w = (x.lab || '').split(/\s+/)[1] || x.lab; return -flSum(R, function (y) { return y.g === 'loan' && (y.n + ' ' + y.l).indexOf(w) >= 0; });
 }
+/* v4.87 (user 22-Dec: "per loan how much interest and principal I paid, per month and year"): totals from the BoB loan statements
+   (job: loan.hist = month -> [paid, interest]; est months = worked out ≈), family loans from the Axis lines + what was taken */
+function lhFy(m) { var y = +m.slice(0, 4), a = m.slice(5, 7) >= '04' ? y : y - 1; return a + '-' + String(a + 1).slice(2); }
+function lhData(x) {
+  var r = { paid: 0, int: 0, y: {} }, add = function (m, p, i, est, lab) { var k = lhFy(m), Y = r.y[k] = r.y[k] || { paid: 0, int: 0, L: [] }; r.paid += p; r.int += i; Y.paid += p; Y.int += i; Y.L.push({ m: m, p: p, i: i, est: est, lab: lab }); };
+  var h = x.hist;
+  if (h) { Object.keys(h.m).forEach(function (m) { add(m, h.m[m][0], h.m[m][1], (h.est || []).indexOf(m) >= 0); });
+    if (h.gap) add(h.gap.to, h.gap.paid, h.gap.int, 1, flNm(h.gap.from, 1) + ' – ' + flNm(h.gap.to, 1));
+    r.taken = h.taken; r.owe = h.bal; }
+  else { flTM().forEach(function (m) { var v = cLoanPaid(x, m); if (v) add(m, v, v); });
+    r.taken = (x.took || []).reduce(function (s, t) { return s + t[1]; }, 0) || null; r.owe = x.now; }
+  return r;
+}
+function lhTog(k) { S.lh = S.lh || {}; S.lh[k] = !S.lh[k]; render(); }
+function lhCard(x) {
+  var r = lhData(x), id = String(x.id), o = (S.lh || {})[id], emi = x.kind === 'emi', pr = r.paid - r.int;
+  var h = '<div class="card seg ' + (emi ? 's-out' : 's-card') + '"><div style="display:flex;justify-content:space-between;gap:8px;cursor:pointer" data-k="' + esc(id) + '" onclick="lhTog(this.dataset.k)"><span><b>' + (emi ? '🏠 ' : '🤝 ') + esc(x.lab) + '</b><div class="hint">paid ' + inr(r.paid, 0) + ' · interest <b class="cr">' + inr(r.int, 0) + '</b></div></span><span class="r" style="text-align:right;white-space:nowrap">' + inr(r.owe, 0) + ' ' + (o ? '▴' : '▾') + '<div class="hint">still owe</div></span></div>';
+  if (!o) return h + '</div>';
+  if (r.taken) h += cRow('', 'Taken', '', inr(r.taken, 0));
+  (x.took || []).forEach(function (t) { h += cRow('', '<span class="hint">↳ ' + flDay(t[0]) + ' ' + t[0].slice(0, 4) + (t[2] ? ' · ' + t[2] + '%' : '') + '</span>', '', inr(t[1], 0)); });
+  h += cRow('', 'Paid so far', '', inr(r.paid, 0)) + cRow('', '🔴 Interest', '', inr(r.int, 0), 'cr') + (emi ? cRow('', '🟢 Principal (loan reduced)', '', inr(pr, 0), 'cg') : '') + cRow('', '<b>Still owe</b>', '', '<b>' + inr(r.owe, 0) + '</b>');
+  if (emi && r.paid > 0) h += '<div class="bkbar"><i style="width:' + Math.min(100, r.int / r.paid * 100).toFixed(1) + '%;background:#ef4444"></i><i style="width:' + Math.max(0, pr / r.paid * 100).toFixed(1) + '%;background:#22c55e"></i></div><div class="hint">Of every ₹100 paid, ₹' + Math.round(r.int / r.paid * 100) + ' was interest.</div>';
+  h += '<div class="hint" style="margin-top:8px">YEAR BY YEAR (April - March) · tap a year for its months</div>';
+  Object.keys(r.y).sort().reverse().forEach(function (k) { var Y = r.y[k], yk = id + '|' + k, yo = (S.lh || {})[yk];
+    h += '<div class="flcat"><div class="hd" data-k="' + esc(yk) + '" onclick="lhTog(this.dataset.k)"><span><b>' + k + '</b><div class="hint">interest <span class="cr">' + inr(Y.int, 0) + '</span>' + (emi ? ' · principal <span class="cg">' + inr(Y.paid - Y.int, 0) + '</span>' : '') + '</div></span><span class="r">' + inr(Y.paid, 0) + ' ' + (yo ? '▴' : '▾') + '</span></div>' +
+      (yo ? '<div class="items">' + Y.L.slice().sort(function (a, b) { return a.m < b.m ? 1 : -1; }).map(function (z) { return '<div class="flit" style="cursor:default"><span><span>' + (z.est ? '≈ ' : '') + esc(z.lab || flNm(z.m, 1)) + '</span><div class="hint">' + (emi ? 'interest ' + inr(z.i, 0) + ' · principal ' + inr(z.p - z.i, 0) : 'interest') + '</div></span><span class="r">' + inr(z.p, 0) + '</span></div>'; }).join('') + '</div>' : '') + '</div>'; });
+  var note = x.hist ? (x.hist.gap ? '≈ ' + flNm(x.hist.gap.from, 1) + ' – ' + flNm(x.hist.gap.to, 1) + ' is worked out from the balances before and after (no statement for those months). ' : '') + ((x.hist.est || []).length ? '≈ months after the last statement are estimates. ' : '') + 'From the BoB loan statement' + (x.id === '1420' ? '; payments before Aug 2020 (old bank system) are not in it' : '') + '.'
+    : 'Counted from the Axis statement lines the app has' + (flTM().length ? ' (from ' + flNm(flTM()[0], 1) + ')' : '') + '; cash or other-bank payments are not in it.';
+  return h + '<div class="hint" style="margin-top:6px">' + note + '</div></div>';
+}
+function lhAll() {
+  var F = flD(), B = F.loans.filter(function (x) { return x.hist; }), O = F.loans.filter(function (x) { return !x.hist && x.kind === 'int'; });
+  var t = { taken: 0, paid: 0, int: 0, owe: 0 }; B.forEach(function (x) { var r = lhData(x); t.taken += r.taken; t.paid += r.paid; t.int += r.int; t.owe += r.owe; });
+  var h = '';
+  if (B.length) h += '<div class="card seg s-lim"><h2>📒 BOB LOANS · PAID SO FAR</h2>' + cRow('', 'Taken', '', inr(t.taken, 0)) + cRow('', 'Paid', '', inr(t.paid, 0)) + cRow('', '🔴 of it interest', '', inr(t.int, 0), 'cr') + cRow('', '🟢 of it principal', '', inr(t.paid - t.int, 0), 'cg') + cRow('', '<b>Still owe</b>', '', '<b>' + inr(t.owe, 0) + '</b>') + '<div class="hint">Tap a loan below for year and month details.</div></div>';
+  return h + B.concat(O).map(lhCard).join('');
+}
 function cLoansTab() {
   var F = flD(), I = [['all', 'All']].concat((F.loans || []).map(function (x) { return [x.id, x.lab.replace(/^Axis /, '')]; })), k = cSubOn(I), h = cSub(I);
-  if (k === 'all') return h + cNoBack(loansTab()) + cHist('PAID TO LOANS', function (mm) { return flPart(mm) ? null : -flSum(flRows(mm), function (x) { return x.g === 'loan'; }); }, true, 'EMIs + interest, every month.');
+  if (k === 'all') return h + lhAll() + cNoBack(loansTab()) + cHist('PAID TO LOANS', function (mm) { return flPart(mm) ? null : -flSum(flRows(mm), function (x) { return x.g === 'loan'; }); }, true, 'EMIs + interest, every month.');
   var x = F.loans.filter(function (y) { return y.id === k; })[0], j = F.loans.indexOf(x);
   var ob = x.kind === 'od' ? cBal('5084', cMs()[cMs().length - 1]) : null, xn = ob ? -ob.v : x.now;
   h += '<div class="card" style="margin-top:10px"><h2>' + (x.kind === 'emi' ? '🏠 ' : x.kind === 'od' ? '🏦 ' : '🤝 ') + esc(x.lab).toUpperCase() + '</h2>' + cTl([[x.kind === 'od' ? '❤️ Used' : '🏠 Left', (ob && ob.est ? '≈' : '') + flL(xn), 'bad'], ['📈 Rate', x.rate + '%', x.rate >= 9 ? 'bad' : ''], [x.kind === 'emi' ? '📅 EMI' : '💸 Interest', x.kind === 'emi' ? inr(x.emi, 0) + ' · ' + x.day + 'th' : '≈' + inr(xn * x.rate / 1200, 0) + '/mo']]) +
     (x.paid != null ? '<div class="flbar"><i style="width:' + x.paid + '%"></i></div><div class="hint">' + x.paid + '% paid' + (x.end ? ' · ends ' + flNm(x.end, 1) : '') + '</div>' : '') +
     cSay(j === 0 ? 'Costliest loan - every extra rupee goes here first.' : j === F.loans.length - 1 ? 'Cheapest loan - pay it last.' : 'Number ' + (j + 1) + ' to close (costliest first).', j === F.loans.length - 1) + '</div>';
-  return h + cHist(x.lab + ' PAID', function (mm) { return cLoanPaid(x, mm); }, true);
+  return h + (x.hist || x.kind === 'int' ? lhCard(x) : '') + cHist(x.lab + ' PAID', function (mm) { return cLoanPaid(x, mm); }, true);
 }
 /* ---------- 🛡️ INSURANCE & ONE-TIME ---------- */
 function cInsTab() {
