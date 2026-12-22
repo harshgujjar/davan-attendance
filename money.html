@@ -114,7 +114,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <div class="wrap" id="app"><div class="card" style="margin-top:14px">Loading…</div></div>
 <nav id="nav" hidden></nav>
 <script>
-var MM_VER = '4.92', MM_DATE = '22 Dec 2026';
+var MM_VER = '4.93', MM_DATE = '22 Dec 2026';
 /* v2.62 (user 14-Dec-2026: "with a new build I must close and open, then it is stuck on Loading for a few seconds - why not instant"):
    the last screen is painted at once from mm_snap (saved by render) while the big script below loads; with a PIN / fingerprint the lock
    screen shows at once instead of "Loading…". A version swap within 2 minutes of using the app (mm_pinAt) needs no fingerprint again. */
@@ -2255,23 +2255,64 @@ function wStand() {
   h += '<div class="wdue"><span>🟡 Must pay in 14 days<div class="hint">' + (W.length ? W.map(function (a) { return esc(a.l.replace(/ \(auto-debit\)/, '')) + ' ' + inr(a.a, 0) + ' (' + flDay(a.d) + ')'; }).join(' · ') : 'nothing due') + '</div></span><b class="cy">' + inr(wt, 0) + '</b></div>';
   return h + '<div class="hint" style="margin-top:6px">Tap a line = that account\'s page. The small tag after each name says how fresh the number is: 🟢 today · ⚪ days old · 🟡 over a month old.</div></div>';
 }
-function wCardsTop() {   /* 💳 Cards tab: total pending + free, pay next, each card's bill / spent since / pending / free / due */
+/* v4.93 (user 22-Dec: "what I'd show for each card we'll build ... minimalistic" + "add coach here to drive me properly"):
+   one coach line, then three lines a card; tap a card for the rest. Dates come from each card's last statement. */
+function kDay(d) { return new Date(d + 'T00:00').toLocaleString('en-IN', { day: 'numeric', month: 'short' }); }
+function kMon(y, m, day) { var t = new Date(Date.UTC(y, m, 1)), Y = t.getUTCFullYear(), M = t.getUTCMonth(), n = new Date(Date.UTC(Y, M + 1, 0)).getUTCDate(); return new Date(Date.UTC(Y, M, Math.min(day, n))).toISOString().slice(0, 10); }
+function kAdd(d, n) { return new Date(Date.parse(d + 'T00:00Z') + n * 864e5).toISOString().slice(0, 10); }
+function kCyc(c) {   /* bill day = the day of the last statement, same number of days to pay; a purchase on the bill day counts in that bill */
+  if (!c.gen || !c.dd) return null;
+  var day = +c.gen.slice(8), g = Math.round((Date.parse(c.dd + 'T00:00Z') - Date.parse(c.gen + 'T00:00Z')) / 864e5); if (g < 10 || g > 35) g = 20;
+  var t = todayIso(), y = +t.slice(0, 4), m = +t.slice(5, 7) - 1, nxt = kMon(y, m, day); if (nxt < t) nxt = kMon(y, m + 1, day);
+  var p = kMon(+nxt.slice(0, 4), +nxt.slice(5, 7) - 2, day), free = flDays(kAdd(nxt, g));
+  if (nxt === t) free = g;
+  return { nxt: nxt, due: kAdd(nxt, g), from: kAdd(p, 1), last: p, free: free, g: g, unread: p > kAdd(c.gen, 5) ? p : null, old: -flDays(c.gen) > 70 };
+}
+function kSeen(k) { var X = flT() || {}; return (X.cseen || {})[k] || (S.csn || {})[k]; }
+function kMark(k) { S.csn = S.csn || {}; S.csn[k] = 1; send({ t: 'flow', op: 'cseen', k: k }).then(function () { toast('✓ Seen'); }).catch(function (e) { toast('Not saved: ' + e.message); }); render(); }
+function kName(c) { return wCName(c).replace(/ \(.*\)$/, ''); }
+function kBest(C) {
+  return C.map(function (c) { return { c: c, y: kCyc(c) }; }).filter(function (o) { return o.y && !o.y.old && o.c.free != null && o.c.free >= 5000 && (o.c.pend || 0) <= 0.3 * o.c.lim && !(!o.c.paid && o.c.due > 0 && flDays(o.c.dd) < 0); })
+    .sort(function (a, b) { return b.y.free - a.y.free || b.c.free - a.c.free; })[0];
+}
+function kCoach(C) {   /* the ONE most important thing today: plain rules on his own numbers (not AI) */
+  var U = C.filter(function (c) { return !c.paid && c.due >= 1 && !kSeen(c.n + '|' + c.dd) && flDays(c.dd) >= -15; }).sort(function (a, b) { return a.dd < b.dd ? -1 : 1; }), x = U[0], b = kBest(C), bob = null;
+  if (x && flDays(x.dd) < 0) return { c: 'flwarn', t: '🔴 ' + kName(x) + ' ' + inr(x.due, 0) + ' was due ' + kDay(x.dd) + ' and I do not see the payment. Pay today.', w: 'Late payment brings a fee and interest. If you already paid, tap Seen.', k: x.n + '|' + x.dd };
+  if (x && flDays(x.dd) <= 3) return { c: 'flwarn', t: '🟡 Pay ' + kName(x) + ' ' + inr(x.due, 0) + ' by ' + kDay(x.dd) + '. Full amount, not the minimum.', w: 'Paying only the minimum (' + inr(x.min || 0, 0) + ') charges heavy interest on the rest.', k: x.n + '|' + x.dd };
+  try { bob = wLive().bob; } catch (e) {}
+  var bc = U.filter(function (c) { return /BOB/i.test(c.b) && flDays(c.dd) <= 14; })[0];
+  if (bc && bob && bob.v < bc.due) return { c: 'flwarn', t: '🟡 Keep ' + inr(bc.due - bob.v, 0) + ' more in BoB before ' + kDay(bc.dd) + ' for the card bill.', w: 'BoB shows ' + inr(bob.v, 0) + ' and the bill of ' + inr(bc.due, 0) + ' is taken from it by itself.' };
+  var hi = C.filter(function (c) { return c.lim && (c.pend || 0) > 0.3 * c.lim; })[0];
+  if (hi) return { c: 'flwarn', t: '🟡 Go slow on ' + kName(hi) + ': ' + Math.round(hi.pend / hi.lim * 100) + '% of the limit is used.' + (b ? ' Use ' + kName(b.c) + '.' : ''), w: 'Staying under 30% of a limit is better for your credit score.' };
+  var tm = C.map(function (c) { return { c: c, y: kCyc(c) }; }).filter(function (o) { return o.y && !o.y.old && flDays(o.y.nxt) === 1; })[0];
+  if (tm) return { c: 'flchk', t: '💡 Big purchase on ' + kName(tm.c) + '? Wait till after ' + kDay(tm.y.nxt) + ' and get about ' + (tm.y.g + 30) + ' days to pay.', w: 'The bill closes on ' + kDay(tm.y.nxt) + '. A spend after it goes into the next bill.' };
+  if (b) return { c: 'flchk', t: '💡 Use ' + kName(b.c) + ' today: about ' + b.y.free + ' days to pay, no interest.', w: 'Its next bill is on ' + kDay(b.y.nxt) + ', due ' + kDay(b.y.due) + '. This holds only when every bill is paid in full.' };
+  return { c: 'flchk', t: '✅ Nothing to do on your cards today.', w: '' };
+}
+function kRow(a, b, cl) { return '<div class="l"><span>' + a + '</span><b class="' + (cl || '') + '">' + b + '</b></div>'; }
+function kMore(c, y) {
+  var X = flT() || {}, ns = c.n.split(' / '), info = (X.cardInfo || {})[ns[0]] || (X.cardInfo || {})[ns[1]] || [], h = '';
+  if (y) h += kRow('This bill period', kDay(y.from) + ' to ' + kDay(y.nxt)) + kRow('Next bill', kDay(y.nxt) + ' · due ' + kDay(y.due)) + (y.unread ? '<div class="hint">The bill of ' + kDay(y.unread) + ' is not read yet.</div>' : '');
+  if (c.lim) { var p = Math.round((c.pend || 0) / c.lim * 100); h += kRow('Limit', inr(c.lim, 0)) + kRow('🔴 Used', inr(c.pend || 0, 0) + ' (' + p + '%)', p > 30 ? 'cr' : '') + kRow('🟢 Free', inr(c.free, 0), 'cg') + (p > 30 ? '<div class="flwarn">Above 30% of the limit. Spend less on this card.</div>' : ''); }
+  h += kRow('🧾 Last bill (' + kDay(c.gen) + ')', inr(Math.max(0, c.due), 0) + (c.due >= 1 ? c.paid ? ' · paid ' + kDay(c.paid) : ' · not paid yet' : '')) + kRow('🛒 Spent since then', inr(c.sp || 0, 0));
+  var st = []; ns.forEach(function (n) { var z = (X.ccst || {})[n]; if (z) Object.keys(z).forEach(function (m) { st.push({ m: m, p: z[m].pur || 0, f: z[m].oth || 0 }); }); });
+  st.sort(function (a, b) { return a.m < b.m ? 1 : -1; });
+  if (st.length) h += '<div class="hint" style="margin-top:8px">📊 EACH BILL · spent · fees and interest</div>' + st.slice(0, 6).map(function (z) { return kRow(flNm(z.m, 1), inr(z.p, 0) + (z.f > 0 ? ' · <span class="cr">' + inr(z.f, 0) + '</span>' : ' · ₹0')); }).join('');
+  if (info.length) h += '<div class="hint" style="margin-top:8px">🎁 BENEFITS · check with the bank</div>' + info.map(function (t) { return '<div class="hint" style="margin-top:2px">' + esc(t) + '</div>'; }).join('');
+  return h;
+}
+function wCardsTop() {   /* 💳 Cards tab: coach line, totals, three lines a card */
   var C = wCards(), T = wCTot(); if (!C.length) return '';
-  var nx = C.filter(function (c) { return !c.paid && c.due > 0; }).sort(function (a, b) { return a.dd < b.dd ? -1 : 1; })[0];
-  var h = '<div class="card" style="margin-top:10px"><h2>💳 MY CARDS · ' + flDay(todayIso()).toUpperCase() + '</h2>' + wLg() + '<div class="wtot"><div class="r"><div class="s">🔴 Pending this month</div><div class="v cr">' + inr(T.p, 0) + '</div></div><div class="g"><div class="s">🟢 Free to use (all cards)</div><div class="v cg">' + inr(T.f, 0) + '</div></div></div>';
-  if (nx) { var dl = flDays(nx.dd); h += '<div class="flwarn">🟡 Pay next: <b>' + esc(wCName(nx).replace(/ \(.*\)$/, '')) + ' ' + inr(nx.due, 0) + ' by ' + new Date(nx.dd + 'T00:00').toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) + '</b> (' + (dl < 0 ? 'overdue ' + (-dl) + ' day' + (dl === -1 ? '' : 's') : dl === 0 ? 'today' : dl + ' day' + (dl === 1 ? '' : 's') + ' left') + ')' + (/BOB/i.test(nx.b) ? ' - taken from BoB …4370 by itself, keep the money there' : '') + '</div>'; }
-  else h += '<div class="flchk">✅ All card bills are paid.</div>';
-  h += C.map(function (c, i) { var due = !c.paid && c.due > 0, nm = wCName(c), two = c.n.indexOf(' / ') > 0, cl = c.lim == null ? 'x' : due && flDays(c.dd) <= 14 ? 'y' : '';
-    return '<div class="wcc ' + cl + '"><div class="hd"><b>' + (i + 1) + '. ' + esc(two ? 'Scapia · Federal' : nm) + '</b><span class="hint">' + (c.lim ? 'limit ' + inr(c.lim, 0) : 'rarely used') + '</span></div>' +
-      (two ? '<div class="hint">One limit shared by 2 cards: 🟩 RuPay …' + c.n.split(' / ')[0] + ' (UPI) · 🟥 Visa …' + c.n.split(' / ')[1] + '</div>' : '') + (c.lim ? wUb(c.pend || 0, c.lim) : '') +
-      (c.lim == null ? '<div class="l"><span>⚪ Limit · bill</span><b class="cx">comes with its next statement</b></div>' :
-      '<div class="l"><span>🧾 ' + (due ? 'Bill (' + flDay(c.gen) + ')' : 'Last bill (' + flDay(c.gen) + ')') + '</span><b class="' + (due ? 'cr' : 'cg') + '">' + (c.due <= 0 ? '₹0' : due ? inr(c.due, 0) : '✅ ' + inr(c.due, 0) + ' paid ' + flDay(c.paid)) + '</b></div>' +
-      '<div class="l"><span>🛒 Spent since the bill</span><b class="' + (c.sp > 0 ? 'cr' : '') + '">' + inr(c.sp || 0, 0) + '</b></div>' +
-      '<div class="l"><span>🔴 Total pending</span><b class="' + (c.pend > 0 ? 'cr' : '') + '">' + inr(c.pend || 0, 0) + '</b></div>' +
-      '<div class="l"><span>🟢 Free to use</span><b class="cg">' + inr(c.free, 0) + '</b></div>' +
-      (due ? '<div class="l"><span>🟡 Due</span><b class="cy">' + flDay(c.dd) + ' ' + c.dd.slice(0, 4) + ' · ' + (flDays(c.dd) < 0 ? 'overdue' : flDays(c.dd) + ' day' + (flDays(c.dd) === 1 ? '' : 's')) + '</b></div>' : '')) +
-      '<div class="hint" style="margin-top:2px">Limit from: ' + esc(c.limSrc || 'not known yet') + '</div></div>'; }).join('');
-  return h + '<div class="hint" style="margin-top:8px">Left stripe: 🟡 bill to pay soon · 🟢 nothing due · ⚪ waiting for data. Tap a card above (the buttons) for its spends, newest on top.</div></div>';
+  var k = kCoach(C);
+  var h = '<div class="card" style="margin-top:10px"><h2>💳 MY CARDS · ' + flDay(todayIso()).toUpperCase() + '</h2>' +
+    '<div class="' + k.c + '" style="cursor:pointer" onclick="S.kW=!S.kW;render()"><b>' + esc(k.t) + '</b>' + (S.kW && k.w ? '<div style="margin-top:4px">' + esc(k.w) + '</div>' : '') + (k.k ? ' <button class="btn" data-k="' + esc(k.k) + '" onclick="event.stopPropagation();kMark(this.dataset.k)">✓ Seen</button>' : '') + '</div>' +
+    '<div class="wtot"><div class="r"><div class="s">🔴 Pending on cards</div><div class="v cr">' + inr(T.p, 0) + '</div></div><div class="g"><div class="s">🟢 Free to use</div><div class="v cg">' + inr(T.f, 0) + '</div></div></div>';
+  h += C.map(function (c) { var y = kCyc(c), due = !c.paid && c.due >= 1, open = S.kO === c.n, cl = due && flDays(c.dd) <= 14 ? 'y' : c.lim == null ? 'x' : '';
+    return '<div class="wcc ' + cl + '" style="cursor:pointer" data-n="' + esc(c.n) + '" onclick="S.kO=S.kO===this.dataset.n?null:this.dataset.n;render()"><div class="hd"><b>' + esc(kName(c)) + '</b><span><b class="' + (c.pend > 0 ? 'cr' : 'cg') + '">' + inr(c.pend || 0, 0) + '</b> ' + (open ? '▴' : '▾') + '</span></div>' +
+      '<div class="l"><span>' + (due ? '🟡 Pay ' + inr(c.due, 0) + ' by ' + kDay(c.dd) : y && y.unread ? '⚪ Bill of ' + kDay(y.unread) + ' not read yet' : '✅ Nothing due') + '</span><b class="cy">' + (due ? flDays(c.dd) < 0 ? 'late' : flDays(c.dd) + ' day' + (flDays(c.dd) === 1 ? '' : 's') : '') + '</b></div>' +
+      (y && !y.old ? '<div class="l"><span>💡 Buy today, pay in</span><b class="cg">' + y.free + ' days</b></div>' : '<div class="hint">No recent statement for this card</div>') +
+      (open ? '<div style="border-top:1px solid var(--border);margin-top:6px;padding-top:4px">' + kMore(c, y) + '</div>' : '') + '</div>'; }).join('');
+  return h + '<div class="hint" style="margin-top:8px">Tap a card for its bill dates, limit and benefits. Days are estimates from the last statement.</div></div>';
 }
 function cCardsTab() {
   var X = flT(), m = cM(), CS = X.cspend || {}, ac = {}; (X.cards || []).forEach(function (c) { c.n.split(/\s*\/\s*/).forEach(function (n) { ac[n] = c; }); }); Object.keys(CS).forEach(function (mm) { CS[mm].forEach(function (x) { ac[x.ac] = ac[x.ac] || null; }); });
