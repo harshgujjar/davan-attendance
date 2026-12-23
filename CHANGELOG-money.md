@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.36 (23-Dec-2026) - OD …5084 month page: a past month no longer shows this month's coach line, running interest or limit note; it shows the interest charged that month and the limit it had then. bkAcc, odLimitFor.
+
 v5.35 (23-Dec-2026) - OD page: "Paid from OD" box at the bottom with month arrows: paid out, came in, OD interest, numbered payments, money in on tap. odMonth.
 
 v5.34 (23-Dec-2026) - Loans: Lakshmi / Mami / Ashwini can be renamed (the job ignored it), Save stays on the person's tab, new name shows at once. Job: Mami's three given dates show again. ppSave; job money_people.
