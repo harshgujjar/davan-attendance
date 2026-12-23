@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.19 (23-Dec-2026) - "Date by date" lists (OD page, each person's card) are closed by default, tap to open. dbdHead, dbdOn.
+
 v5.18 (23-Dec-2026) - OD page, bottom: "If I take today" calculator (amount + days -> interest, give back, new pending, next charge). odCalc.
 
 v5.17 (23-Dec-2026) - Loans: green/yellow/red OD news line, Lakshmi given/paid line, a card per person (yes/no questions, cash, edit, close), ➕ Add person; Lakshmi gets a 🤝 Lent tab (her own money only). Writes mm/in {t:'person'}. Needs the money job of 23-Dec. odLine, ppCard, ppForm, lLent.
