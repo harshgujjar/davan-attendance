@@ -1,6 +1,9 @@
 # NOTES - Meter Tracker (meter.html, electricity meter app)
 Read this for ANY Meter work. File: `meter.html` (title "⚡ Meter Tracker", APP_VERSION v2.10.63 checked 05-Dec-2026), `manifest-meter.json`, icons `icon-meter-*.png`; data in DB `davan-attendance-2026` (settings, readings); Meter widget source in private davan-scraper `widgets/meter`. Rules: CLAUDE.md (PWA rule, changelog, self-working). Moved here from the old HANDOFF.md on 05-Dec-2026.
 
+## ➕ Reading guess (24-Dec-2026): meter.html v2.10.76 + Meter widget w37 (LIVE)
+- The Add reading box opens with the likely reading (whole units, lighter colour, editable). Same maths in meter.html guessReading() and widget Store.guessReading(): 14-day average x hours since the last reading, shaped by 6-hour parts of the day. Electricity only. Not tested on a phone.
+
 ## ⚡ Chetak at the 🏡 Old house + 🗣 Voice length (13-Dec-2026)
 - meter.html v2.10.75 + Meter widget w36 (LIVE): charges carry `place` ('old' = Old house, else home) in DB1 charging/active + sessions. Old house: no meter reading, odometer / range optional, units = % x chgUnitsPerPct, ₹ = chgUnitCost (home rate), left out of house-only units (meter.html chgIsAway filters in the cycle card + chgSmart; widget Chetak.chetakUnitsSince), no Smart advice, no "extra on this month's bill". Start form remembers the place (web localStorage chgPlace, widget P chg_place). Edit form has Where.
 - Widget Settings → 🗣 Voice length (P vlen): short (default) / medium / full (= the w28-w35 lines). Chetak.startSpeech(c,a) / levelSpeech(c,a,level) / unplugSpeech(c,...); LIVE line unchanged. Announce row "🏡 Old house: speak charging alerts" (kind away): No = voices silent for Old house charges, notifications still show (Voice.awayQuiet).
