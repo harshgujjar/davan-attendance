@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.09 (23-Dec-2026) - Her Dhan demat rows and "Last 7 days" trades: paid price blue, current price gold (the earlier colour change was on the other Dhan list).
+
 v5.08 (23-Dec-2026) - Dhan holding rows: bought price blue, current price gold; text and layout unchanged.
 
 v5.07 (23-Dec-2026) - Sell-all rows: the amount column no longer wraps ("after charges" broke into two lines and made rows tall).
