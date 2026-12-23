@@ -3,7 +3,7 @@
    downloads this file from GitHub Pages at every run, keeps the last good copy and runs it - so a fix, a new sender or a new timer
    never needs a new paste (user, 18-Dec-2026: "can this be made auto"). Given by the starter: ACCT, KEY, TAXDIR, LV (starter version).
    Bump VER with every change: My Money's ⚙️ 📬 card lights "⬆️ Update mail script now" when a Gmail runs an older VER. */
-var VER = 8.3, EVERY_ = 10;
+var VER = 8.4, EVERY_ = 10;
 var DB = 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app';
 var API = 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w';
 /* g = kind the job reads; pdf = send PDF attachments; on = always on, else only when My Money switched it on (mm/mcfg) */
@@ -18,6 +18,7 @@ var GROUPS = [
   { g: 'cred', on: 1, q: 'from:alerts@axis.bank.in subject:"Credit transaction alert" NEFT' }, /* v3: salary credits -> 💼 Salary received */
   { g: 'alert', on: 1, own: 1, days: 25, max: 300, q: '{from:alerts@axis.bank.in from:alerts@dcb.bank.in} {debited credited} -in:spam' }, /* v8.1: every bank alert -> 💰 this month's lines; v8.2 own: also mails another group already sent (salary credits) */
   { g: 'ccbill', on: 1, q: 'from:protect@cred.club subject:"New bill for your"' }, /* v8.1: 💳 card bills (amount, due date) */
+  { g: 'tip', on: 1, days: 30, q: 'from:(broking@iiflindia.com OR research@iiflindia.com) subject:Idea2Act' }, /* v8.4: share tips -> the coach's Wait / Skip / Buy */
   { g: 'biz', flag: 'biz', pdf: 1, q: 'from:(meesho.com OR gst.gov.in OR gstn.org.in OR gstsystem.gov.in)' }
 ];
 
