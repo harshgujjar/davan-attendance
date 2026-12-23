@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.35 (23-Dec-2026) - OD page: "Paid from OD" box at the bottom with month arrows: paid out, came in, OD interest, numbered payments, money in on tap. odMonth.
+
 v5.34 (23-Dec-2026) - Loans: Lakshmi / Mami / Ashwini can be renamed (the job ignored it), Save stays on the person's tab, new name shows at once. Job: Mami's three given dates show again. ppSave; job money_people.
 
 v5.33 (23-Dec-2026) - Loans (approved mockup): phone number + editable WhatsApp / SMS statement per person, took more / gave back with interest by days, add a missed payment, given dates, auto-debit, family summary on All, OD limit and rate edit, one matching total everywhere. Phone numbers are stored encrypted. ppCard, ppSendBox, ppForm2, famCard, odEdit, lhData, cLoanPaid; job: money_people.
