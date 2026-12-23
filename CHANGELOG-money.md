@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.08 (23-Dec-2026) - Dhan holding rows: bought price blue, current price gold; text and layout unchanged.
+
 v5.07 (23-Dec-2026) - Sell-all rows: the amount column no longer wraps ("after charges" broke into two lines and made rows tall).
 
 v5.06 (23-Dec-2026) - Share rows: original spacing restored too; only the blue / gold price colour stays.
