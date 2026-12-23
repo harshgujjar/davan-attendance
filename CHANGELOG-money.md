@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.23 (23-Dec-2026) - Mail log: per person, each payment with 📧 💬 🔔 ticks, then Mail / SMS / Notification tabs showing what arrived and what was done with it. Needs the money job of 23-Dec (flow.seen). seenList, seenPays, seenTab, mailLogHtml.
+
 v5.22 (23-Dec-2026) - IIFL tips are numbered (oldest 1, newest on top with the highest number; a number stays the same under any filter). tipsCard.
 
 v5.21 (23-Dec-2026) - OD calculator has a Take / Put money in switch: new pending, interest saved, next charge. odCalc, odCalcHtml.
