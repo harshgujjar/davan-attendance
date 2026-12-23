@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.32 (23-Dec-2026) - Mail log moved out of Gmail auto-read into its own card, always shown (no Show / Hide). Gmail auto-read stays closed. mailLogHtml, mail card.
+
 v5.31 (23-Dec-2026) - Mail log is open by default inside Gmail auto-read; it closes only on Hide. The Gmail auto-read card itself stays closed. mailLogHtml, mailOpen.
 
 v5.30 (23-Dec-2026) - Settings: the Gmail auto-read card is folded by default, and the Mail log inside it too (tap Show). A mail notification still opens both. FOLD_K, mailLogHtml, mailOpen.
