@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.21 (23-Dec-2026) - OD calculator has a Take / Put money in switch: new pending, interest saved, next charge. odCalc, odCalcHtml.
+
 v5.20 (23-Dec-2026) - Calculator, Add person and Cash amount boxes show Indian commas while typing. inrShow, inrType.
 
 v5.19 (23-Dec-2026) - "Date by date" lists (OD page, each person's card) are closed by default, tap to open. dbdHead, dbdOn.
