@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.27 (23-Dec-2026) - Mail log: older list = last 30 days, 10 at a time with Hide on top; 30-90 days by month; Save a copy (share sheet / .txt). mailSave, mailLogHtml.
+
 v5.26 (23-Dec-2026) - Harsha's Mail log SMS / notification lists show without the PIN on his own phone (L.czs, main key; never shown on Lakshmi's). hisPhone, seenList. Needs the money job of 23-Dec.
 
 v5.25 (23-Dec-2026) - Loan page top tile: Used / Left in full rupees (was rounded to lakhs). cLoansTab.
