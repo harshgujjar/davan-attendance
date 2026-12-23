@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.33 (23-Dec-2026) - Loans (approved mockup): phone number + editable WhatsApp / SMS statement per person, took more / gave back with interest by days, add a missed payment, given dates, auto-debit, family summary on All, OD limit and rate edit, one matching total everywhere. Phone numbers are stored encrypted. ppCard, ppSendBox, ppForm2, famCard, odEdit, lhData, cLoanPaid; job: money_people.
+
 v5.32 (23-Dec-2026) - Mail log moved out of Gmail auto-read into its own card, always shown (no Show / Hide). Gmail auto-read stays closed. mailLogHtml, mail card.
 
 v5.31 (23-Dec-2026) - Mail log is open by default inside Gmail auto-read; it closes only on Hide. The Gmail auto-read card itself stays closed. mailLogHtml, mailOpen.

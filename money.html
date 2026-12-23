@@ -118,7 +118,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <div class="wrap" id="app"><div class="card" style="margin-top:14px">Loading…</div></div>
 <nav id="nav" hidden></nav>
 <script>
-var MM_VER = '5.32', MM_DATE = '23 Dec 2026';
+var MM_VER = '5.33', MM_DATE = '23 Dec 2026';
 /* v2.62 (user 14-Dec-2026: "with a new build I must close and open, then it is stuck on Loading for a few seconds - why not instant"):
    the last screen is painted at once from mm_snap (saved by render) while the big script below loads; with a PIN / fingerprint the lock
    screen shows at once instead of "Loading…". A version swap within 2 minutes of using the app (mm_pinAt) needs no fingerprint again. */
@@ -2576,7 +2576,7 @@ function bkCard(o) {
 function cNoBack(h) { return h.replace(/<button class="btn" onclick="pgBack\(1\)">‹ Overview<\/button>/, ''); }
 function cLoanPaid(x, mm) {   /* what went to this loan in a month: OD = its interest lines; EMI = the EMI (paid from BoB by auto-debit); people = their lines */
   var R = flRows(mm); if (x.kind === 'od') return -flSum(R, function (y) { return /OD interest/i.test(y.l); });   /* v5.16: only the bank's OD charges (from either account) - Mami's / Ashwini's interest was counted here too */
-  if (x.kind === 'emi') return x.emi; var w = (x.lab || '').split(/\s+/)[1] || x.lab; return -flSum(R, function (y) { return y.g === 'loan' && (y.n + ' ' + y.l).indexOf(w) >= 0; });
+  if (x.kind === 'emi') return x.emi; if (x.p) return (x.p.paid || []).reduce(function (a, v) { return a + (v[0].slice(0, 7) === mm ? v[1] : 0); }, 0); var w = (x.lab || '').split(/\s+/)[1] || x.lab; return -flSum(R, function (y) { return y.g === 'loan' && (y.n + ' ' + y.l).indexOf(w) >= 0; });
 }
 /* v4.87 (user 22-Dec: "per loan how much interest and principal I paid, per month and year"): totals from the BoB loan statements
    (job: loan.hist = month -> [paid, interest]; est months = worked out ≈), family loans from the Axis lines + what was taken */
@@ -2587,7 +2587,7 @@ function lhData(x) {
   if (h) { Object.keys(h.m).forEach(function (m) { add(m, h.m[m][0], h.m[m][1], (h.est || []).indexOf(m) >= 0); });
     if (h.gap) add(h.gap.to, h.gap.paid, h.gap.int, 1, flNm(h.gap.from, 1) + ' – ' + flNm(h.gap.to, 1));
     r.taken = h.taken; r.owe = h.bal; }
-  else { flTM().forEach(function (m) { var v = cLoanPaid(x, m); if (v) add(m, v, v); });
+  else { if (x.p) (x.p.paid || []).forEach(function (v) { add(v[0].slice(0, 7), v[1], v[1]); }); else flTM().forEach(function (m) { var v = cLoanPaid(x, m); if (v) add(m, v, v); });
     r.taken = (x.took || []).reduce(function (s, t) { return s + t[1]; }, 0) || null; r.owe = x.now; }
   return r;
 }
@@ -2812,35 +2812,137 @@ async function ppSend(o, ok) { try { o.t = 'person'; await send(o); toast('✅ '
 function ppAll() { var F = flD(); return (F.loans || []).concat(F.lent || [], F.closed || []); }
 function ppGet(id) { return ppAll().filter(function (x) { return x.id === id; })[0]; }
 function ppAns(id, line, as) { var x = ppGet(id); if (x && x.p) x.p.ask = x.p.ask.filter(function (a) { return a[0] !== line; }); ppSend({ op: 'ans', id: id, line: line, as: as }); render(); }
-function ppCash(id) {
-  var v = Math.round(+String((document.getElementById('ppCashAmt') || {}).value || '').replace(/[^\d.]/g, '') || 0), as = (document.getElementById('ppCashAs') || {}).value;
-  if (!v) return toast('Type the amount'); S.ppCash = null; ppSend({ op: 'cash', id: id, amt: v, as: as, d: todayIso() }); render();
-}
 function ppClose(id, open) { if (!open && !confirm('Close this? Its history is kept - nothing is deleted.')) return; ppSend({ op: open ? 'open' : 'close', id: id }); }
+/* v5.33 (user 23-Dec, approved mockup): phone + editable WhatsApp / SMS statement, took more / gave back with interest by days,
+   missed payment, given dates, auto-debit, next interest. All figures come from the money job (x.p). */
+function ppPh(n) { return n ? '+91 ' + n.slice(0, 5) + ' ' + n.slice(5) : ''; }
+function ppDm(d) { return d ? flDay(d) + ' ' + d.slice(0, 4) : ''; }
+function ppFirst(x) { return String(x.lab || '').split(' ')[0]; }
+var PPTK = ['Amount and dates', 'Interest rate', 'Total interest paid', 'Principal returned'];
+function ppMsg(x) {
+  var p = x.p, lent = x.kind === 'lent', off = (S.msgOff || {})[x.id] || {}, o = [ppFirst(x) + ', our account as on ' + ppDm(todayIso())];
+  if (!off[0]) { o.push((lent ? 'Amount with you: ' : p.full && p.now < p.full ? 'Received from you: ' : 'Amount with me: ') + inr(p.now, 0));
+    (p.given || []).forEach(function (g) { o.push('• ' + (g[0] ? ppDm(g[0]) + ': ' : '') + inr(g[1], 0) + (g[2] ? ' at ' + g[2] + '%' : '')); });
+    if (p.full && p.now < p.full) o.push('Still to come: ' + inr(p.full - p.now, 0) + ' (full ' + inr(p.full, 0) + ')'); }
+  if (!off[1]) o.push(p.int ? 'Interest: ' + inr(p.int, 0) + ' a month' + (p.full && !p.start ? ', starts after the full amount' : p.day === 31 ? ', on the last day of the month' : ', on the ' + p.day + 'th') : 'Interest: none');
+  if (!off[2]) o.push('Interest paid till date: ' + inr(p.paidSum || 0, 0));
+  if (!off[3]) o.push('Principal returned: ' + inr((p.back || []).reduce(function (a, v) { return a + v[1]; }, 0), 0));
+  if (p.auto && !off[1]) o.push('Auto-debit is set till ' + flNm(p.auto, 1));
+  return o.join('\n');
+}
+function ppSet(k, id, v) { S[k] = S[k] || {}; S[k][id] = v; render(); }
+function ppTick(id, i, on) { S.msgOff = S.msgOff || {}; var o = S.msgOff[id] = S.msgOff[id] || {}; o[i] = !on; (S.msgTxt = S.msgTxt || {})[id] = null; render(); }
+function ppShort(id, on) { S.msgOff = S.msgOff || {}; S.msgOff[id] = on ? { 1: true, 3: true } : {}; (S.msgTxt = S.msgTxt || {})[id] = null; render(); }
+function ppSavePh(id, v) {
+  var n = String(v).replace(/\D/g, '').slice(-10), x = ppGet(id); if (n && n.length < 10) return toast('Type 10 digits');
+  if (x && x.p) x.p.ph = n; ppSend({ op: 'ph', id: id, ph: n }, 'Number saved'); render();
+}
+function ppGo(a, id, k) {
+  var x = ppGet(id), t = ((document.getElementById('ppMsgT') || {}).value) || ppMsg(x), n = x && x.p.ph;
+  if (!n) { toast('Add the phone number first'); var e = document.getElementById('ppPhIn'); if (e) e.focus(); return false; }
+  a.href = k === 'sms' ? 'sms:+91' + n + '?body=' + encodeURIComponent(t) : 'https://wa.me/91' + n + '?text=' + encodeURIComponent(t);
+  return true;
+}
+function ppSendBox(x) {
+  var id = x.id, p = x.p, on = !(S.msgHide || {})[id], txt = (S.msgTxt || {})[id];
+  var head = '<div style="cursor:pointer;margin-top:10px" onclick="ppSet(\'msgHide\',\'' + id + '\',' + on + ')"><b>💬 WhatsApp / SMS message ' + (on ? '▴' : '▾') + '</b></div>';
+  if (!on) return head;
+  return head + '<div class="hint" style="margin-top:6px">Phone number (typed once, kept PIN-locked)</div><input id="ppPhIn" type="tel" inputmode="numeric" style="width:100%" placeholder="10-digit mobile number" value="' + esc(p.ph || '') + '" onchange="ppSavePh(\'' + id + '\',this.value)">' +
+    '<div style="display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0">' + PPTK.map(function (t, i) { return '<label style="display:inline-flex;gap:5px;align-items:center;font-size:13px"><input type="checkbox" style="width:auto" ' + (((S.msgOff || {})[id] || {})[i] ? '' : 'checked') + ' onchange="ppTick(\'' + id + '\',' + i + ',this.checked)">' + t + '</label>'; }).join('') + '</div>' +
+    '<div class="sw"><button onclick="ppShort(\'' + id + '\',1)">Short</button><button onclick="ppShort(\'' + id + '\',0)">Full</button></div>' +
+    '<div class="hint" style="margin-top:6px">Message - edit anything here</div><textarea id="ppMsgT" rows="11" style="width:100%;box-sizing:border-box;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:9px;font:14px/1.45 var(--body)" oninput="S.msgTxt=S.msgTxt||{};S.msgTxt[\'' + id + '\']=this.value">' + esc(txt != null ? txt : ppMsg(x)) + '</textarea>' +
+    '<a class="btn" style="display:block;text-align:center;text-decoration:none;margin-top:6px;background:#1E7B3A;border-color:#1E7B3A;color:#fff;font-weight:800" target="_blank" rel="noopener" href="#" onclick="return ppGo(this,\'' + id + '\',\'wa\')">🟢 Send on WhatsApp</a>' +
+    '<a class="btn" style="display:block;text-align:center;text-decoration:none;margin-top:6px" href="#" onclick="return ppGo(this,\'' + id + '\',\'sms\')">💬 Send SMS</a>' +
+    '<button class="btn" style="width:100%;margin-top:6px" onclick="ppSet(\'msgTxt\',\'' + id + '\',null)">↺ Live figures again</button>';
+}
+/* the next interest by days, the same way the job counts it: more / back = the amount that will move on that date */
+function ppPreview(id) {
+  var x = ppGet(id), p = x.p, k = S.ppF && S.ppF.k, o = document.getElementById('ppPrev'); if (!o) return;
+  var v = +String((document.getElementById('ppAmt') || {}).value || '').replace(/[^\d]/g, '') || 0, d = (document.getElementById('ppDate') || {}).value || todayIso();
+  if (!v || k === 'int') { o.innerHTML = ''; return; }
+  var nw = k === 'more' ? p.now + v : Math.max(0, p.now - v), ref = p.full && nw <= p.full && k === 'more' ? 0 : p.now, ni = ref && p.int ? Math.round(p.int * nw / ref) : p.int;
+  var e = document.getElementById('ppInt'); if (e && !e.dataset.typed) e.value = inrShow(ni); if (e && e.dataset.typed) ni = +e.value.replace(/[^\d]/g, '') || 0;
+  var h = ppRow('You ' + (x.kind === 'lent' ? 'will get back' : 'will owe'), inr(nw, 0));
+  if (p.next && p.int) {
+    var due = p.next[0], st = D(due); st.setMonth(st.getMonth() - 1); var T = Math.round((D(due) - st) / 864e5), a = Math.max(0, Math.min(T, Math.round((D(d) - st) / 864e5)));
+    if (d > todayIso() ? d < due : true) h += ppRow('Next · ' + flDay(due), '≈' + inr((p.int * a + ni * (T - a)) / T, 0), 'by days: ' + a + ' on ' + inr(p.now, 0) + ', ' + (T - a) + ' on ' + inr(nw, 0), 'cy');
+  }
+  o.innerHTML = h + ppRow('After that', inr(ni, 0) + ' a month', 'same rate - change the box if you agreed different');
+}
+function ppForm2(x) {
+  var f = S.ppF; if (!f || f.id !== x.id) return ''; var k = f.k, lent = x.kind === 'lent';
+  var T = k === 'more' ? (lent ? '➕ You gave more' : '➕ Took more') : k === 'back' ? (lent ? '➖ Got back' : '➖ Gave back') : '💵 Interest the app missed';
+  return '<div class="card" style="margin-top:8px"><b>' + T + ' · ' + esc(x.lab) + '</b><div class="hint">Amount</div><input id="ppAmt" type="text" inputmode="numeric" style="width:100%" placeholder="₹ amount" oninput="inrType(this);ppPreview(\'' + x.id + '\')"><div class="hint">Date</div><input id="ppDate" type="date" style="width:100%" value="' + todayIso() + '" onchange="ppPreview(\'' + x.id + '\')">' +
+    (k !== 'int' && x.p.int ? '<div class="hint">Interest a month</div><input id="ppInt" type="text" inputmode="numeric" style="width:100%" value="' + inrShow(x.p.int) + '" oninput="this.dataset.typed=1;inrType(this);ppPreview(\'' + x.id + '\')">' : '') +
+    '<div id="ppPrev"></div><button class="btn y" style="width:100%;margin-top:8px" onclick="ppSaveMove(\'' + x.id + '\')">Confirm</button></div>';
+}
+function ppAct(id, k) { S.ppF = S.ppF && S.ppF.id === id && S.ppF.k === k ? null : { id: id, k: k }; render(); }
+function ppSaveMove(id) {
+  var v = +String((document.getElementById('ppAmt') || {}).value || '').replace(/[^\d]/g, '') || 0, d = (document.getElementById('ppDate') || {}).value || todayIso(), x = ppGet(id), k = S.ppF.k, e = document.getElementById('ppInt'), ni = e && e.dataset.typed ? +e.value.replace(/[^\d]/g, '') || 0 : 0;
+  if (!v) return toast('Type the amount');
+  S.ppF = null; ppSend({ op: 'cash', id: id, amt: v, as: k, d: d }); if (ni) ppSend({ op: 'edit', id: id, itype: 'month', val: ni, day: x.p.day }); render();
+}
 function ppCard(x) {
   var p = x.p, lent = x.kind === 'lent', id = x.id; if (!p) return '';
-  var sum = function (A) { return A.reduce(function (a, v) { return a + v[1]; }, 0); }, btn = function (t, on) { return '<button class="btn" style="flex:1" onclick="' + on + '">' + t + '</button>'; };
-  var ask = p.ask.map(function (a) { return '<div class="flwarn">❓ ' + inr(a[2], 0) + ' on ' + flDay(a[1]) + ' - is it about ' + esc(x.lab) + '?<div class="sw" style="margin-top:6px">' + ['back', 'int', 'no'].map(function (k) { return '<button onclick="ppAns(\'' + id + '\',\'' + a[0] + '\',\'' + k + '\')">' + { back: lent ? 'Returned' : 'Paid back', int: 'Interest', no: 'No' }[k] + '</button>'; }).join('') + '</div></div>'; }).join('');
-  var hist = p.got.map(function (g) { return [g[0], (lent ? '−' : '+') + inr(g[1], 0), lent ? 'you gave' : (x.id === 'lakshmi' ? 'she gave' : 'they gave')]; }).concat(p.paid.map(function (v) { return [v[0], inr(v[1], 0), lent ? 'interest received' : 'interest paid']; }), p.back.map(function (v) { return [v[0], inr(v[1], 0), lent ? 'returned to you' : 'paid back']; })).sort(function (a, b) { return a[0] < b[0] ? 1 : -1; });
-  return cCard('🤝 ' + esc(x.lab).toUpperCase() + (p.closed ? ' · CLOSED' : ''), ask +
-    ppRow(lent ? 'To get back' : 'You owe', inr(p.now, 0), p.full && sum(p.got) < p.full ? 'of about ' + inr(p.full, 0) + ' · still to come ≈' + inr(p.full - sum(p.got), 0) : '') +
-    ppRow(lent ? 'Interest received' : 'Interest you paid', inr(sum(p.paid), 0), p.int ? inr(p.int, 0) + ' a month · ' + (p.start ? (p.day === 31 ? 'last day of the month' : 'on the ' + p.day + 'th') : 'starts after the full amount') : 'no interest') +
+  var sum = function (A) { return (A || []).reduce(function (a, v) { return a + v[1]; }, 0); }, btn = function (t, on) { return '<button class="btn" style="flex:1" onclick="' + on + '">' + t + '</button>'; };
+  var q = function (line, d, a, opts) { return '<div class="flwarn">❓ ' + inr(a, 0) + ' on ' + flDay(d) + ' - is it about ' + esc(x.lab) + '?<div class="sw" style="margin-top:6px">' + opts.map(function (o) { return '<button onclick="ppAns(\'' + id + '\',\'' + line + '\',\'' + o[0] + '\')">' + o[1] + '</button>'; }).join('') + '</div></div>'; };
+  var ask = p.ask.map(function (a) { return q(a[0], a[1], a[2], [['back', lent ? 'Gave more' : 'Paid back'], ['int', 'Interest'], ['no', 'No']]); }).join('') +
+    (p.askIn || []).map(function (a) { return q(a[0], a[1], a[2], [['more', lent ? 'Returned' : 'Gave me more'], ['no', 'No']]); }).join('');
+  if (lent) ask = p.ask.map(function (a) { return q(a[0], a[1], a[2], [['back', 'Returned'], ['int', 'Interest'], ['no', 'No']]); }).join('') + (p.askIn || []).map(function (a) { return q(a[0], a[1], a[2], [['more', 'Gave more'], ['no', 'No']]); }).join('');
+  var mine = function (v) { return v[2] === 'cash' ? ' · added by you' : ''; };
+  var hist = p.got.map(function (g) { return [g[0], (lent ? '−' : '+') + inr(g[1], 0), lent ? 'you gave' : (x.id === 'lakshmi' ? 'she gave' : 'they gave')]; }).concat(p.paid.map(function (v) { return [v[0], inr(v[1], 0), (lent ? 'interest received' : 'interest paid') + mine(v)]; }), p.back.map(function (v) { return [v[0], inr(v[1], 0), (lent ? 'returned to you' : 'paid back') + mine(v)]; })).sort(function (a, b) { return a[0] < b[0] ? 1 : -1; });
+  var fy = Object.keys(p.fy || {}).sort().reverse();
+  return cCard('🤝 ' + esc(x.lab).toUpperCase() + (p.closed ? ' · CLOSED' : '') + ' <span style="font:600 12px system-ui;color:#60a5fa;letter-spacing:0;white-space:nowrap" onclick="S.msgHide=S.msgHide||{};S.msgHide[\'' + id + '\']=false;render();var e=document.getElementById(\'ppPhIn\');if(e){e.scrollIntoView({block:\'center\'});e.focus()}">📞 ' + (p.ph ? ppPh(p.ph) : 'add number') + '</span>', ask +
+    ppRow(lent ? 'To get back' : 'You owe', inr(p.now, 0), p.full && p.now < p.full ? 'of about ' + inr(p.full, 0) + ' · still to come ≈' + inr(p.full - p.now, 0) : '') +
+    ppRow(lent ? 'Interest received' : 'Interest you paid', inr(p.paidSum != null ? p.paidSum : sum(p.paid), 0), p.int ? inr(p.int, 0) + ' a month · ' + (p.start ? (p.day === 31 ? 'last day of the month' : 'on the ' + p.day + 'th') : 'starts after the full amount') : 'no interest') +
     ppRow(lent ? 'Returned to you' : 'You paid back', inr(sum(p.back), 0)) +
+    (p.given || []).map(function (g) { return ppRow('Given · ' + (g[0] ? ppDm(g[0]) : 'date not set'), inr(g[1], 0), g[2] ? 'at ' + g[2] + '%' : ''); }).join('') +
+    (p.next && p.int ? ppRow('Next interest', inr(p.next[1], 0) + ' · ' + flDay(p.next[0]), p.next[1] !== p.int ? 'by days, as the amount changed' : '') : '') +
+    (p.auto ? ppRow('🔁 Axis auto-debit', 'till ' + flNm(p.auto, 1), 'you are reminded a month before') : '') +
+    fy.map(function (k) { return ppRow('April–March ' + k, inr(p.fy[k], 0), lent ? 'received' : 'interest paid'); }).join('') +
+    (p.note ? '<p class="hint">' + esc(p.note) + '</p>' : '') +
     p.miss.map(function (d) { return '<div class="flwarn">⚠️ Interest for ' + flDay(d) + ' is not seen.</div>'; }).join('') +
-    '<div class="sw" style="margin-top:8px">' + btn('✏️ Edit', 'ppEdit(\'' + id + '\')') + btn('💵 Cash', 'S.ppCash=S.ppCash===\'' + id + '\'?null:\'' + id + '\';render()') + btn(p.closed ? '📂 Reopen' : '📁 Close', 'ppClose(\'' + id + '\',' + (p.closed ? 1 : 0) + ')') + '</div>' +
-    (S.ppCash === id ? '<input id="ppCashAmt" type="text" inputmode="numeric" oninput="inrType(this)" placeholder="₹ amount" style="width:100%;margin-top:8px"><select id="ppCashAs" style="width:100%;margin-top:6px"><option value="int">interest</option><option value="back">money returned</option></select><button class="btn" style="width:100%;margin-top:6px" onclick="ppCash(\'' + id + '\')">Save cash payment</button>' : '')) +
-    (hist.length ? cCard('', dbdHead('p' + id, 'Date by date (' + hist.length + ')') + (dbdOn('p' + id) ? hist.slice(0, 40).map(function (v) { return ppRow(flDay(v[0]) + ' ' + v[0].slice(0, 4), v[1], v[2]); }).join('') : '')) : '');
+    '<p class="hint">Bank money is counted after its SMS, notification or mail.</p>' +
+    '<div class="sw" style="margin-top:8px">' + btn(lent ? '➕ Gave more' : '➕ Took more', 'ppAct(\'' + id + '\',\'more\')') + btn(lent ? '➖ Got back' : '➖ Gave back', 'ppAct(\'' + id + '\',\'back\')') + '</div>' +
+    '<button class="btn" style="width:100%;margin-top:6px" onclick="ppAct(\'' + id + '\',\'int\')">💵 Add a missed payment</button>' + ppForm2(x) +
+    '<div class="sw" style="margin-top:8px">' + btn('✏️ Edit', 'ppEdit(\'' + id + '\')') + btn(p.closed ? '📂 Reopen' : '📁 Close', 'ppClose(\'' + id + '\',' + (p.closed ? 1 : 0) + ')') + '</div>' + ppSendBox(x)) +
+    (hist.length ? cCard('', dbdHead('p' + id, 'Date by date (' + hist.length + ')') + (dbdOn('p' + id) ? hist.map(function (v) { return ppRow(ppDm(v[0]), v[1], v[2]); }).join('') : '')) : '');
 }
+/* 🤝 All page: everything owed to family and friends in one card */
+function famCard() {
+  var F = flD(), P = (F.loans || []).filter(function (x) { return x.kind === 'int' && x.p; }); if (!P.length) return '';
+  var on = !S.famHide, sum = function (f) { return P.reduce(function (a, x) { return a + (f(x) || 0); }, 0); };
+  var owe = sum(function (x) { return x.p.now; }), now = sum(function (x) { return x.p.start ? x.p.int : 0; }), all = sum(function (x) { return x.p.int; }), m = todayIso().slice(0, 7);
+  var h = '<div class="card" style="margin-top:10px"><div style="cursor:pointer" onclick="S.famHide=!S.famHide;render()"><h2>🤝 FAMILY LOANS ' + (on ? '▴' : '▾') + '</h2><span class="hint">' + inr(owe, 0) + ' · ' + inr(now, 0) + ' a month</span></div>';
+  if (!on) return h + '</div>';
+  var fys = {}; P.forEach(function (x) { Object.keys(x.p.fy || {}).forEach(function (k) { (fys[k] = fys[k] || []).push(ppFirst(x) + ' ' + inr(x.p.fy[k], 0) + '|' + x.p.fy[k]); }); });
+  h += ppRow('All I owe (principal)', inr(owe, 0), P.map(function (x) { return ppFirst(x) + ' ' + inr(x.p.now, 0); }).join(' · ')) +
+    ppRow('Interest a month', inr(now, 0), all > now ? inr(all, 0) + ' once all of it starts' : '') +
+    ppRow('Interest paid till date', inr(sum(function (x) { return x.p.paidSum; }), 0), P.filter(function (x) { return x.p.paidSum; }).map(function (x) { return ppFirst(x) + ' ' + inr(x.p.paidSum, 0); }).join(' · '), 'cg') +
+    P.map(function (x) { var done = x.p.paid.filter(function (v) { return v[0].slice(0, 7) === m; }), got = done.reduce(function (a, v) { return a + v[1]; }, 0);
+      return ppRow((done.length && got >= x.p.int * 0.95 ? '✅ ' : x.p.start ? '⏳ ' : '') + ppFirst(x) + (x.p.start ? ' · ' + (got >= x.p.int * 0.95 ? flDay(done[done.length - 1][0]) : x.p.next ? flDay(x.p.next[0]) : '') : ''), x.p.start ? inr(got >= x.p.int * 0.95 ? got : x.p.next ? x.p.next[1] : x.p.int, 0) : '–', x.p.start ? (got >= x.p.int * 0.95 ? 'paid' + (x.p.next ? ' · next ' + inr(x.p.next[1], 0) : '') : '') : 'starts after the full amount'); }).join('');
+  var od = (F.loans || []).filter(function (x) { return x.kind === 'od'; })[0], R = P.map(function (x) { return [ppFirst(x), +x.rate || 0, x.p.now]; }).concat(od ? [['Axis OD', +od.rate, 1e12]] : []).sort(function (a, b) { return b[1] - a[1]; });
+  h += ppRow('Costliest first', R[0][0] + ' ' + R[0][1] + '%', R.slice(1).map(function (r) { return r[0] + ' ' + r[1] + '%'; }).join(' · '));
+  h += Object.keys(fys).sort().reverse().map(function (k) { return ppRow('April–March ' + k, inr(fys[k].reduce(function (a, v) { return a + +v.split('|')[1]; }, 0), 0), fys[k].map(function (v) { return v.split('|')[0]; }).join(' · ')); }).join('');
+  S.famR = R; h += '<div class="hint" style="margin-top:8px">🧮 If I return ₹</div><input id="famAmt" type="text" inputmode="numeric" style="width:100%" value="' + inrShow(S.famV || 100000) + '" oninput="S.famV=+inrType(this);famOut()"><div id="famOutB">' + famHtml() + '</div>';
+  return h + '</div>';
+}
+function famHtml() { var v = S.famV || 100000; return (S.famR || []).map(function (r) { return ppRow(r[0] + ' (' + r[1] + '%)', 'save ' + inr(Math.min(v, r[2]) * r[1] / 1200, 0) + ' a month', '', 'cg'); }).join(''); }
+function famOut() { var e = document.getElementById('famOutB'); if (e) e.innerHTML = famHtml(); }
+function odEdit(x) {
+  return '<div class="card"><h2>✏️ EDIT OD</h2><div class="hint">OD limit</div><input id="odLim" type="text" inputmode="numeric" style="width:100%" value="' + inrShow(odLimit()) + '" oninput="inrType(this)"><div class="hint">Interest rate % a year</div><input id="odRt" type="number" inputmode="decimal" style="width:100%" value="' + esc(String(x.rate)) + '"><button class="btn y" style="width:100%;margin-top:8px" onclick="odSave()">Save</button></div>';
+}
+function odSave() { var l = +$('odLim').value.replace(/[^\d]/g, '') || 0, r = +$('odRt').value || 0; if (!l || !r) return toast('Type the limit and the rate'); var x = (flD().loans || []).filter(function (y) { return y.kind === 'od'; })[0]; if (x) { x.limit = l; x.rate = r; } ppSend({ op: 'od', limit: l, rate: r }); render(); }
 function ppNew() { return { dir: 'took', itype: 'month', when: 'now', day: 31, name: '', val: '', amt: '', full: '', line: null }; }
-function ppEdit(id) { var x = ppGet(id); S.ap = ppNew(); S.ap.id = id; S.ap.name = x.lab; S.ap.itype = x.p.yr ? 'year' : x.p.int ? 'month' : 'none'; S.ap.val = x.p.yr || x.p.int || ''; S.ap.day = x.p.day; S.ap.when = ''; S.cS.loans = 'add'; render(); scrollTo(0, 0); }
+function ppEdit(id) { var x = ppGet(id); S.ap = ppNew(); S.ap.id = id; S.ap.name = x.lab; S.ap.itype = x.p.yr ? 'year' : x.p.int ? 'month' : 'none'; S.ap.val = x.p.yr || x.p.int || ''; S.ap.day = x.p.day; S.ap.when = ''; S.ap.ph = x.p.ph || ''; S.ap.full = x.p.full || ''; S.ap.gd = ((x.p.given || [])[0] || [''])[0]; S.cS.loans = 'add'; render(); scrollTo(0, 0); }
 function ppSave() {
   var a = S.ap; if (!a.name.trim()) return toast('Type the name');
   if (a.itype !== 'none' && !(+a.val > 0)) return toast('Type the interest');
-  if (a.id) ppSend({ op: 'edit', id: a.id, name: a.name, itype: a.itype, val: a.val, day: a.day });
+  if (a.id) ppSend({ op: 'edit', id: a.id, name: a.name, itype: a.itype, val: a.val, day: a.day, ph: a.ph, gd: a.gd, full: a.full });
   else {
     if (!a.line && !(+a.amt > 0)) return toast('Tap a bank line, or type the amount');
     if (a.when === 'full' && !(+a.full > 0)) return toast('Type the full amount');
-    ppSend({ op: 'add', id: 'p' + Date.now().toString(36), name: a.name, dir: a.dir, itype: a.itype, val: a.val, day: a.day, when: a.when, full: a.full, amt: a.amt, line: a.line }, 'Added');
+    ppSend({ op: 'add', id: 'p' + Date.now().toString(36), name: a.name, dir: a.dir, itype: a.itype, val: a.val, day: a.day, when: a.when, full: a.full, amt: a.amt, line: a.line, ph: a.ph, gd: a.gd }, 'Added');
   }
   S.ap = null; S.cS.loans = 'all'; render(); scrollTo(0, 0);
 }
@@ -2853,6 +2955,9 @@ function ppForm() {
   return cCard(a.id ? '✏️ EDIT ' + esc(a.name).toUpperCase() : '➕ ADD PERSON', '<div class="hint">Name</div>' + inp('name', 'Name') +
     (a.id ? '' : '<div class="hint">Which way?</div>' + sw('dir', [['took', 'I took money'], ['gave', 'I gave money']])) +
     '<div class="hint">Interest</div>' + sw('itype', [['none', 'None'], ['month', '₹ a month'], ['year', '% a year']]) + (a.itype === 'none' ? '' : inp('val', a.itype === 'year' ? '% a year' : '₹ a month', 1) + '<div class="hint">On which date? (31 = last day)</div>' + inp('day', '31', 1)) +
+    '<div class="hint">Phone number (to send statements)</div><input type="tel" inputmode="numeric" style="width:100%;margin:4px 0 10px" placeholder="10-digit mobile number" value="' + esc(a.ph || '') + '" oninput="S.ap.ph=this.value">' +
+    '<div class="hint">Date given</div><input type="date" style="width:100%;margin:4px 0 10px" value="' + esc(a.gd || '') + '" onchange="S.ap.gd=this.value">' +
+    (a.id ? '<div class="hint">Full amount (principal) - leave empty if not agreed</div>' + inp('full', '₹ full amount', 1) : '') +
     (a.id ? '' : '<div class="hint">Interest starts</div>' + sw('when', [['now', 'Now'], ['full', 'After full amount']]) + (a.when === 'full' ? inp('full', '₹ full amount', 1) : '') +
       '<div class="hint">Their money: tap one bank line</div>' + lines.map(function (r) { var on = a.line && a.line.id === r.id; return '<div class="row" style="cursor:pointer' + (on ? ';font-weight:800;color:var(--accent)' : '') + '" onclick="S.ap.line=' + (on ? 'null' : esc(JSON.stringify({ id: r.id, d: r.d, n: r.n }))) + ';render()"><span>' + (on ? '✅ ' : '') + flDay(r.d) + ' · ' + esc(r.n || r.l) + '</span><span class="r">' + inr(Math.abs(r.a), 0) + '</span></div>'; }).join('') +
       '<button class="btn" style="width:100%;margin:6px 0" onclick="S.ppMore=!S.ppMore;render()">' + (S.ppMore ? 'Show fewer ▲' : 'Show more lines ▼') + '</button><div class="hint">No bank line (cash)? Type the amount.</div>' + inp('amt', '₹ amount', 1)) +
@@ -2864,7 +2969,8 @@ function lLent() {
   var t = todayIso(), cur = sum(p.paid.filter(function (v) { return fy(v[0]) === fy(t); })), pc = p.full ? Math.min(100, gave / p.full * 100) : 100;
   var h = cCard('🤝 LENT TO HARSHA', ppRow('Given so far', inr(gave, 0), p.full && gave < p.full ? pc.toFixed(0) + '% of about ' + inr(p.full, 0) : '') +
     (p.full && gave < p.full ? '<div class="flbar"><i style="width:' + pc + '%"></i></div>' : '') + p.got.map(function (g, i) { return ppRow('Instalment ' + (i + 1) + ' · ' + flDay(g[0]), inr(g[1], 0), '', 'cg'); }).join('') +
-    (sum(p.back) ? ppRow('Returned to you', inr(sum(p.back), 0)) : ''));
+    (p.full && gave < p.full ? ppRow('Still to come', inr(p.full - gave, 0), 'of about ' + inr(p.full, 0), 'cy') : '') +
+    ppRow('Returned to you', inr(sum(p.back), 0)));
   h += cCard('💰 INTEREST', '<p style="margin:0 0 6px">' + (p.start ? '<b>' + inr(p.int, 0) + ' a month</b>, on the last day of the month, from ' + flNm(p.start, 1) + '.' : 'Starts after the full amount reaches him.<br><b>' + inr(p.int, 0) + ' a month</b>, on the last day of the month.') + '</p>' +
     ppRow('Received till date', inr(sum(p.paid), 0), '', 'cg') + ppRow('This year (' + fy(t) + ')', inr(cur, 0)) + p.miss.map(function (d) { return '<div class="flwarn">⏳ ' + flDay(d) + ' is not seen yet.</div>'; }).join(''));
   if (p.start) {
@@ -2885,14 +2991,14 @@ function cLoansTab() {
   S.ap = null;
   if (k === 'closed') return h + F.closed.map(ppCard).join('');
   var lx = (F.lent || []).filter(function (y) { return y.id === k; })[0]; if (lx) return h + ppCard(lx);
-  if (k === 'all') return h + lhAll() + cNoBack(loansTab()) + cHist('PAID TO LOANS', function (mm) { return flPart(mm) ? null : -flSum(flRows(mm), function (x) { return x.g === 'loan'; }); }, true, 'EMIs + interest, every month.');
+  if (k === 'all') return h + famCard() + lhAll() + cNoBack(loansTab()) + cHist('PAID TO LOANS', function (mm) { return flPart(mm) ? null : -flSum(flRows(mm), function (x) { return x.g === 'loan'; }); }, true, 'EMIs + interest, every month.');
   var x = F.loans.filter(function (y) { return y.id === k; })[0], j = F.loans.indexOf(x);
   var ob = x.kind === 'od' ? cBal('5084', cMs()[cMs().length - 1]) : null, xn = ob ? -ob.v : x.now;
   h += '<div class="card" style="margin-top:10px"><h2>' + (x.kind === 'emi' ? '🏠 ' : x.kind === 'od' ? '🏦 ' : '🤝 ') + esc(x.lab).toUpperCase() + '</h2>' + cTl([[x.kind === 'od' ? '❤️ Used' : '🏠 Left', (ob && ob.est ? '≈' : '') + inr(xn, 0), 'bad'], ['📈 Rate', x.rate + '%', x.rate >= 9 ? 'bad' : ''], x.kind === 'od' ? ['💸 Interest ' + (odNext(x).on || '/mo'), '≈' + inr(odNext(x).v, 0)] : x.p && !x.p.start && x.p.full ? ['💸 Interest', 'not yet'] : [x.kind === 'emi' ? '📅 EMI' : '💸 Interest', x.kind === 'emi' ? inr(x.emi, 0) + ' · ' + x.day + 'th' : '≈' + inr(xn * x.rate / 1200, 0) + '/mo']]) +
     (x.paid != null ? '<div class="flbar"><i style="width:' + x.paid + '%"></i></div><div class="hint">' + x.paid + '% paid' + (x.end ? ' · ends ' + flNm(x.end, 1) : '') + '</div>' : '') +
     cSay(j === 0 ? 'Costliest loan - every extra rupee goes here first.' : j === F.loans.length - 1 ? 'Cheapest loan - pay it last.' : 'Number ' + (j + 1) + ' to close (costliest first).', j === F.loans.length - 1) + (x.kind === 'od' ? ppTry(x) : '') + '</div>';
   if (x.p) return h + ppCard(x) + (/^(mami|ashwini|lakshmi)$/.test(x.id) ? lhCard(x) + cHist(x.lab + ' PAID', function (mm) { return cLoanPaid(x, mm); }, true) : '');
-  if (x.kind === 'od') { try { return h + odPanel(x) + lhCard(x); } catch (e) { appLog('OD panel: ' + e.message); } }
+  if (x.kind === 'od') { try { return h + odPanel(x) + lhCard(x) + odEdit(x); } catch (e) { appLog('OD panel: ' + e.message); } }
   return h + lhCard(x) + cHist(x.lab + ' PAID', function (mm) { return cLoanPaid(x, mm); }, true);
 }
 /* ---------- 🛡️ INSURANCE & ONE-TIME ---------- */
