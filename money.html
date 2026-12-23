@@ -118,7 +118,7 @@ pre{white-space:pre-wrap;font:11px var(--mono);color:var(--muted);max-height:220
 <div class="wrap" id="app"><div class="card" style="margin-top:14px">Loading…</div></div>
 <nav id="nav" hidden></nav>
 <script>
-var MM_VER = '5.15', MM_DATE = '23 Dec 2026';
+var MM_VER = '5.16', MM_DATE = '23 Dec 2026';
 /* v2.62 (user 14-Dec-2026: "with a new build I must close and open, then it is stuck on Loading for a few seconds - why not instant"):
    the last screen is painted at once from mm_snap (saved by render) while the big script below loads; with a PIN / fingerprint the lock
    screen shows at once instead of "Loading…". A version swap within 2 minutes of using the app (mm_pinAt) needs no fingerprint again. */
@@ -2575,7 +2575,7 @@ function bkCard(o) {
 /* ---------- 🏠 LOANS ---------- */
 function cNoBack(h) { return h.replace(/<button class="btn" onclick="pgBack\(1\)">‹ Overview<\/button>/, ''); }
 function cLoanPaid(x, mm) {   /* what went to this loan in a month: OD = its interest lines; EMI = the EMI (paid from BoB by auto-debit); people = their lines */
-  var R = flRows(mm); if (x.kind === 'od') return -flSum(R, function (y) { return y.g === 'loan' && /OD|INT/i.test(y.l + ' ' + y.n) && y.ac === '5084' && !/BoB/i.test(y.n); });
+  var R = flRows(mm); if (x.kind === 'od') return -flSum(R, function (y) { return /OD interest/i.test(y.l); });   /* v5.16: only the bank's OD charges (from either account) - Mami's / Ashwini's interest was counted here too */
   if (x.kind === 'emi') return x.emi; var w = (x.lab || '').split(/\s+/)[1] || x.lab; return -flSum(R, function (y) { return y.g === 'loan' && (y.n + ' ' + y.l).indexOf(w) >= 0; });
 }
 /* v4.87 (user 22-Dec: "per loan how much interest and principal I paid, per month and year"): totals from the BoB loan statements
@@ -2679,6 +2679,72 @@ function lhAll() {
   if (B.length) h += '<div class="card seg s-lim"><h2>📒 BOB LOANS · PAID SO FAR</h2>' + cRow('', 'Taken', '', inr(t.taken, 0)) + cRow('', 'Paid', '', inr(t.paid, 0)) + cRow('', '🔴 of it interest', '', inr(t.int, 0), 'cr') + cRow('', '🟢 of it principal', '', inr(t.paid - t.int, 0), 'cg') + cRow('', '<b>Still owe</b>', '', '<b>' + inr(t.owe, 0) + '</b>') + lhTop(B) + '<div class="hint">Tap a loan below for tenure, charts, months and the calculator.</div></div>';
   return h + B.concat(O).map(lhCard).join('');
 }
+/* ---------- v5.16 (user 23-Dec: "very organised"): the Axis OD page - where you stand · interest · month by month (in / out / pending, date by date) · what helps.
+   All from the bank lines the app already has (flow.tx 5084, abal, odi). ---------- */
+function odData(x) {
+  var X = flT(); if (!X) return null;
+  var L = [], I = {}; flTM().forEach(function (m) { flRows(m).forEach(function (r) {
+    var d = m + '-' + r.d, isI = /OD interest/i.test(r.l);
+    if (isI) I[d] = (I[d] || 0) - r.a;
+    if (r.ac === '5084' && r.src !== 'est') L.push({ d: d, a: r.a, n: r.n || r.l, i: isI });
+  }); });
+  if (!L.length) return null;
+  L.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+  var ab = (X.abal || {})['5084'], av = ab ? ab.v : -x.now, ad = ab ? ab.d : L[L.length - 1].d;
+  var owe = function (k) { var b = av; L.forEach(function (t) { if (k < ad && t.d > k && t.d <= ad) b -= t.a; else if (k > ad && t.d > ad && t.d <= k) b += t.a; }); return Math.max(0, Math.round(-b)); };
+  var M = [], now = todayIso().slice(0, 7);
+  for (var i = 5; i >= 0; i--) {
+    var m = lhAdd(now, -i), R = L.filter(function (t) { return !t.i && t.d.slice(0, 7) === m; });
+    M.push({ m: m, in: R.reduce(function (a, t) { return a + (t.a > 0 ? t.a : 0); }, 0), out: -R.reduce(function (a, t) { return a + (t.a < 0 ? t.a : 0); }, 0),
+      end: owe(m + '-31'), R: R.map(function (t) { return { d: t.d, a: t.a, n: t.n, p: owe(t.d) }; }) });
+  }
+  return { M: M, I: Object.keys(I).sort().reverse().filter(function (d) { return I[d] > 0; }).map(function (d) { return [d, I[d]]; }), used: owe(todayIso()) };
+}
+function odGraph(M, lim, sel) {
+  var W = 340, H = 210, L = 36, T = 14, B = 18, g = (W - L) / 6, top = Math.max(lim, Math.max.apply(null, M.map(function (m) { return Math.max(m.in, m.out, m.end); }))),
+    y = function (v) { return T + (H - T - B) * (1 - v / top); }, lk = function (v) { return (Math.round(v / 1e4) / 10) + 'L'; }, s = '';
+  [0, 0.25, 0.5, 0.75].forEach(function (q) { s += '<line x1="' + L + '" x2="' + W + '" y1="' + y(top * q) + '" y2="' + y(top * q) + '" stroke="var(--border)"/><text x="' + (L - 4) + '" y="' + (y(top * q) + 3) + '" text-anchor="end">' + lk(top * q) + '</text>'; });
+  s += '<line x1="' + L + '" x2="' + W + '" y1="' + y(lim) + '" y2="' + y(lim) + '" stroke="#ef4444" stroke-width="2" stroke-dasharray="6 3"/><text x="' + (L - 4) + '" y="' + (y(lim) + 3) + '" text-anchor="end">' + lk(lim) + '</text><text x="' + W + '" y="' + (y(lim) + 13) + '" text-anchor="end">limit</text>';
+  var pts = [];
+  M.forEach(function (m, i) {
+    var x0 = L + i * g, bw = g * 0.28; if (m.m === sel) s += '<rect x="' + x0 + '" y="' + T + '" width="' + g + '" height="' + (H - T - B) + '" fill="currentColor" opacity=".07"/>';
+    [[m.in, '#22c55e'], [m.out, '#ef4444']].forEach(function (b, j) { s += '<rect x="' + (x0 + g / 2 - bw - 1 + j * (bw + 2)) + '" y="' + y(b[0]) + '" width="' + bw + '" height="' + (y(0) - y(b[0])) + '" rx="2" fill="' + b[1] + '"/>'; });
+    pts.push([x0 + g / 2, y(m.end)]); s += '<text x="' + (x0 + g / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + D(m.m + '-01').toLocaleDateString('en-IN', { month: 'short' }) + '</text>';
+  });
+  s += '<polyline fill="none" stroke="#60a5fa" stroke-width="2" points="' + pts.join(' ') + '"/>';
+  pts.forEach(function (p) { s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="4" fill="#60a5fa"/>'; });
+  M.forEach(function (m, i) { s += '<rect x="' + (L + i * g) + '" y="0" width="' + g + '" height="' + H + '" fill="transparent" onclick="S.odM=\'' + m.m + '\';render()"/>'; });
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;display:block;font-size:10px;color:var(--text)" fill="currentColor">' + s + '</svg>';
+}
+function odPanel(x) {
+  var O = odData(x), top = '<div class="card" style="margin-top:10px"><h2>📏 WHERE YOU STAND</h2>', lim = odLimit();
+  if (!O) return top + '<p class="hint" style="margin:0">⏳ Comes with the next update of the money job.</p></div>';
+  var used = O.used, pc = Math.min(100, used / lim * 100), R = x.rate / 36500, N = odNext(x), I = (flT() || {}).odi || {}, mo = function (m) { return D(m + '-01').toLocaleDateString('en-IN', { month: 'short' }); };
+  var h = top + '<div style="display:flex;justify-content:space-between"><span>Pending (used)<br><b style="font-size:20px;color:var(--danger)">' + inr(used, 0) + '</b></span><span style="text-align:right">Available<br><b style="font-size:20px;color:var(--ok)">' + inr(Math.max(0, lim - used), 0) + '</b></span></div>' +
+    '<div style="height:14px;border-radius:7px;background:var(--ok);margin:8px 0 3px;overflow:hidden"><div style="height:100%;width:' + pc + '%;background:var(--danger)"></div></div>' +
+    '<div class="hint" style="display:flex;justify-content:space-between"><span>₹0</span><span>' + pc.toFixed(0) + '% used</span><span>limit ' + inr(lim, 0) + '</span></div></div>';
+  var fy = todayIso().slice(0, 7); fy = (+fy.slice(5) >= 4 ? fy.slice(0, 4) : +fy.slice(0, 4) - 1) + '-04-01';
+  var yr = O.I.filter(function (v) { return v[0] >= fy; }).reduce(function (a, v) { return a + v[1]; }, 0);
+  h += '<div class="card"><h2>💸 INTEREST</h2>' + cRow('', '✅ Paid till date', '', inr(O.I.reduce(function (a, v) { return a + v[1]; }, 0), 0)) + cRow('', 'This year', 'since 1 April', inr(yr, 0)) +
+    cRow('', '🟡 Upcoming' + (N.on ? ' · ' + N.on : ''), I.sofar != null ? inr(I.sofar, 0) + ' so far · about ' + inr(used * R, 0) + ' a day' : '', '≈' + inr(N.v, 0), 'cy') +
+    '<div class="hint" style="margin:8px 0 2px"><b>Charged by the bank</b></div>' + O.I.slice(0, S.odAll ? 24 : 6).map(function (v, i) { var p = O.I[i + 1], df = p ? v[1] - p[1] : 0;
+      return cRow('', flDay(v[0]) + ' ' + v[0].slice(0, 4), '', (p ? '<span class="hint">' + (df >= 0 ? '▲ ' : '▼ ') + inr(Math.abs(df), 0) + '</span> ' : '') + inr(v[1], 0)); }).join('') +
+    (O.I.length > 6 ? '<button class="btn" style="width:100%;margin-top:6px" onclick="S.odAll=!S.odAll;render()">' + (S.odAll ? 'Show fewer ▲' : 'Show all ' + O.I.length + ' ▼') + '</button>' : '') + '</div>';
+  var sel = O.M.filter(function (m) { return m.m === S.odM; })[0] || O.M[O.M.length - 1];
+  var g = 'display:grid;grid-template-columns:.8fr 1fr 1fr 1.1fr;gap:4px;padding:6px 0;border-bottom:1px solid var(--border);text-align:right;font-size:13px';
+  h += '<div class="card"><h2>📊 MONEY IN · OUT · PENDING</h2>' + odGraph(O.M, lim, sel.m) + '<div class="hint">🟢 came in · 🔴 went out · 🔵 pending · dashed = limit · tap a month</div>' +
+    '<div class="hint" style="' + g + ';margin-top:8px"><span style="text-align:left">Month</span><span>🟢 In</span><span>🔴 Out</span><span>Pending</span></div>' +
+    O.M.slice().reverse().map(function (m) { return '<div style="' + g + ';cursor:pointer' + (m === sel ? ';font-weight:800;color:var(--accent)' : '') + '" onclick="S.odM=\'' + m.m + '\';render()"><span style="text-align:left">' + mo(m.m) + '</span><span>' + inr(m.in, 0) + '</span><span>' + inr(m.out, 0) + '</span><b>' + inr(m.end, 0) + '</b></div>'; }).join('') +
+    '<div style="margin:10px 0 2px"><b>📅 ' + mo(sel.m) + ' ' + sel.m.slice(0, 4) + ' · date by date</b></div>' +
+    (sel.R.length ? sel.R.map(function (r) { return cRow('', flDay(r.d) + ' · ' + esc(r.n), 'pending after: ' + inr(r.p, 0), '<span style="white-space:nowrap">' + (r.a > 0 ? '+' : '−') + inr(Math.abs(r.a), 0) + '</span>', r.a > 0 ? 'cg' : 'cr'); }).join('') : '<p class="hint">Nothing this month.</p>') + '</div>';
+  var full = O.M.slice(0, 5), ai = full.reduce(function (a, m) { return a + m.in; }, 0) / 5, ao = full.reduce(function (a, m) { return a + m.out; }, 0) / 5, net = ai - ao;
+  var need = function (n) { var r = x.rate / 1200; return used * r / (1 - Math.pow(1 + r, -n)); };
+  h += '<div class="card"><h2>💡 WHAT HELPS</h2>' + cRow('', 'Put in ₹10,000', 'saves from the next day', '≈' + inr(10000 * x.rate / 1200, 0) + ' a month', 'cg') +
+    cRow('', 'Your last 5 months, on average', 'in ' + inr(ai, 0) + ' · out ' + inr(ao, 0) + ' a month', (net >= 0 ? '−' : '+') + inr(Math.abs(net), 0) + '<div class="hint">pending a month</div>', net >= 0 ? 'cg' : 'cr') +
+    (used ? cRow('', 'At this pace', '', net > 0 ? 'clear in about ' + lhYm(Math.ceil(used / net)) : 'not coming down') + cRow('', 'To clear in 6 months', 'put in this much extra, a month', inr(need(6), 0)) + cRow('', 'To clear in 1 year', 'extra, a month', inr(need(12), 0)) +
+      cRow('', 'If it stays like this', 'interest in one year', '≈' + inr(used * x.rate / 100, 0), 'cr') : '<p class="up">🎉 Nothing pending.</p>') + '</div>';
+  return h;
+}
 function cLoansTab() {
   var F = flD(), I = [['all', 'All']].concat((F.loans || []).map(function (x) { return [x.id, x.lab.replace(/^Axis /, '')]; })), k = cSubOn(I), h = cSub(I);
   if (k === 'all') return h + lhAll() + cNoBack(loansTab()) + cHist('PAID TO LOANS', function (mm) { return flPart(mm) ? null : -flSum(flRows(mm), function (x) { return x.g === 'loan'; }); }, true, 'EMIs + interest, every month.');
@@ -2687,6 +2753,7 @@ function cLoansTab() {
   h += '<div class="card" style="margin-top:10px"><h2>' + (x.kind === 'emi' ? '🏠 ' : x.kind === 'od' ? '🏦 ' : '🤝 ') + esc(x.lab).toUpperCase() + '</h2>' + cTl([[x.kind === 'od' ? '❤️ Used' : '🏠 Left', (ob && ob.est ? '≈' : '') + flL(xn), 'bad'], ['📈 Rate', x.rate + '%', x.rate >= 9 ? 'bad' : ''], x.kind === 'od' ? ['💸 Interest ' + (odNext(x).on || '/mo'), '≈' + inr(odNext(x).v, 0)] : [x.kind === 'emi' ? '📅 EMI' : '💸 Interest', x.kind === 'emi' ? inr(x.emi, 0) + ' · ' + x.day + 'th' : '≈' + inr(xn * x.rate / 1200, 0) + '/mo']]) +
     (x.paid != null ? '<div class="flbar"><i style="width:' + x.paid + '%"></i></div><div class="hint">' + x.paid + '% paid' + (x.end ? ' · ends ' + flNm(x.end, 1) : '') + '</div>' : '') +
     cSay(j === 0 ? 'Costliest loan - every extra rupee goes here first.' : j === F.loans.length - 1 ? 'Cheapest loan - pay it last.' : 'Number ' + (j + 1) + ' to close (costliest first).', j === F.loans.length - 1) + '</div>';
+  if (x.kind === 'od') { try { return h + odPanel(x) + lhCard(x); } catch (e) { appLog('OD panel: ' + e.message); } }
   return h + lhCard(x) + cHist(x.lab + ' PAID', function (mm) { return cLoanPaid(x, mm); }, true);
 }
 /* ---------- 🛡️ INSURANCE & ONE-TIME ---------- */

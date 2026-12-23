@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.16 (23-Dec-2026) - Axis OD page rebuilt: where you stand (0 to limit), interest (till date, year, upcoming, bank charges), graph + table of money in / out / pending with date-by-date list, and what helps. Replaces the old "paid last 6 months" chart, which did not show OD interest. odPanel, odData, odGraph.
+
 v5.15 (23-Dec-2026) - Loans page: OD interest shows the next charge worked out on each day's balance (flow.odi), not one flat month. odNext.
 
 v5.14 (23-Dec-2026) - Coming-up lines show 🔁 auto and take a 📝 note (mm/in t:upnote -> hold.unote; a month written in it brings a coach reminder a month before). Laptop browser: a button turns on pop-ups of the same coach / money alerts while the page is open (reads mm/ma/<who> once a minute, one small read). upRow, upNote, deskPoll.
