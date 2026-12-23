@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.15 (23-Dec-2026) - Loans page: OD interest shows the next charge worked out on each day's balance (flow.odi), not one flat month. odNext.
+
 v5.14 (23-Dec-2026) - Coming-up lines show 🔁 auto and take a 📝 note (mm/in t:upnote -> hold.unote; a month written in it brings a coach reminder a month before). Laptop browser: a button turns on pop-ups of the same coach / money alerts while the page is open (reads mm/ma/<who> once a minute, one small read). upRow, upNote, deskPoll.
 
 v5.13 (23-Dec-2026) - 📍 page name under the header on every page; 💡 tip page (price vs range, target, coach view, practice buy, price alert, No, Speak + before-you-buy info); tip company names are links everywhere; new tip notifications open it (go coach:tip:<id>). pgName, tipPage, tipLink, openTip.
