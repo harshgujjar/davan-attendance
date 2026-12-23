@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.43 (23-Dec-2026) - Bug: 🔄 refreshed only data and prices, never the app itself. A tap now also checks the version, updates at once if one is waiting (no 3-try limit or 2-minute wait), else says you have the newest. refresh, checkVer.
+
 v5.42 (23-Dec-2026) - The OD interest example is shown step by step (× rate, ÷ 100, × days, ÷ 365), as the user asked. odIntCard.
 
 v5.41 (23-Dec-2026) - The OD interest box has its own ‹ › arrows to move month by month (it no longer follows Paid from OD). odIntCard.
