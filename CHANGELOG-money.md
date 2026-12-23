@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.37 (23-Dec-2026) - Loan charts showed the six months ending at the month picked on another page (bug); they now always end at the current month. c6.
+
 v5.36 (23-Dec-2026) - OD …5084 month page: a past month no longer shows this month's coach line, running interest or limit note; it shows the interest charged that month and the limit it had then. bkAcc, odLimitFor.
 
 v5.35 (23-Dec-2026) - OD page: "Paid from OD" box at the bottom with month arrows: paid out, came in, OD interest, numbered payments, money in on tap. odMonth.
