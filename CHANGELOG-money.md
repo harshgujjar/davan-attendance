@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.25 (23-Dec-2026) - Loan page top tile: Used / Left in full rupees (was rounded to lakhs). cLoansTab.
+
 v5.24 (23-Dec-2026) - Mail log tabs and payment ticks show today only (numbered, older on a tap); the 🔔 Notifications list shows the latest one, the rest of today on a tap. seenTab, seenPays, mailLogHtml, nlogCard.
 
 v5.23 (23-Dec-2026) - Mail log: per person, each payment with 📧 💬 🔔 ticks, then Mail / SMS / Notification tabs showing what arrived and what was done with it. Needs the money job of 23-Dec (flow.seen). seenList, seenPays, seenTab, mailLogHtml.
