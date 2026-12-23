@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.39 (23-Dec-2026) - Something repaid in parts without interest (the phone) has its own chip under Loans: total, paid, left, next payment, date by date; payments are ticked from the bank lines and it closes itself. Add one from ➕ Add person > I repay in parts. instCard, ppForm, ppSaveInst.
+
 v5.38 (23-Dec-2026) - The page flashed every 2 minutes (bug: every price fetch redrew the whole page). Pages with no live price are not redrawn; others redraw only on a real change and without animations. renderQuiet, livePage, putPage.
 
 v5.37 (23-Dec-2026) - Loan charts showed the six months ending at the month picked on another page (bug); they now always end at the current month. c6.
