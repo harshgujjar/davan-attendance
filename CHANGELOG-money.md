@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.05 (23-Dec-2026) - Share rows: original sentence and font sizes back, only blue (bought) and gold (now) added; a bit more space between rows. secPS.
+
 v5.04 (23-Dec-2026) - Share rows laid out one idea per line (no mid-sentence wrap), slightly smaller numbers. secPS.
 
 v5.03 (23-Dec-2026) - Share rows (sector list + sell-all list): bigger bold numbers, blue for bought, gold for now, more line spacing. secPS.
