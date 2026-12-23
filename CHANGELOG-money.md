@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.45 (23-Dec-2026) - OD interest box shows the OD used at the start of the period, above the table and as its last row. odIntCard.
+
 v5.44 (23-Dec-2026) - OD interest table: under each date what was paid in (green) or taken out (red); the OD used is red when it rose and green when it fell. odIntCard.
 
 v5.43 (23-Dec-2026) - Bug: 🔄 refreshed only data and prices, never the app itself. A tap now also checks the version, updates at once if one is waiting (no 3-try limit or 2-minute wait), else says you have the newest. refresh, checkVer.
