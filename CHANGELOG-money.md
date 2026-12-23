@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.14 (23-Dec-2026) - Coming-up lines show 🔁 auto and take a 📝 note (mm/in t:upnote -> hold.unote; a month written in it brings a coach reminder a month before). Laptop browser: a button turns on pop-ups of the same coach / money alerts while the page is open (reads mm/ma/<who> once a minute, one small read). upRow, upNote, deskPoll.
+
 v5.13 (23-Dec-2026) - 📍 page name under the header on every page; 💡 tip page (price vs range, target, coach view, practice buy, price alert, No, Speak + before-you-buy info); tip company names are links everywhere; new tip notifications open it (go coach:tip:<id>). pgName, tipPage, tipLink, openTip.
 
 App m54 (23-Dec-2026) - Each new IIFL tip comes as its own notification under "💡 IIFL tips" (not limited by the coach's one-a-day rules). Job: money_coach.notify.
