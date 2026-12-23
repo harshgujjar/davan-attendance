@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.03 (23-Dec-2026) - Share rows (sector list + sell-all list): bigger bold numbers, blue for bought, gold for now, more line spacing. secPS.
+
 v5.02 (23-Dec-2026) - Price countdown shows "1 m 30 s", only seconds under a minute.
 
 v5.01 (23-Dec-2026) - Share rows show prices with 2 decimals; 4 decimals only for crypto coins under ₹100 (user asked why ₹41.9200).
