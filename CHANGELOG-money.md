@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.02 (23-Dec-2026) - Price countdown shows "1 m 30 s", only seconds under a minute.
+
 v5.01 (23-Dec-2026) - Share rows show prices with 2 decimals; 4 decimals only for crypto coins under ₹100 (user asked why ₹41.9200).
 
 v5.00 (23-Dec-2026) - 🧭 The coach: face with mood, one message, Done / Saturday / Why / No / 🔊 on every page; own notifications and bells (app m53); live countdown to the next price update; key numbers highlighted on share rows. Rules in the money job (davan-scraper); answers go to mm/in {t:coach}; no new Firebase reads on the page. Main functions czDraw, czData, czGo, czSay; mail script core v8.4 (IIFL tips).
