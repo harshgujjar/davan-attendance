@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.17 (23-Dec-2026) - Loans: green/yellow/red OD news line, Lakshmi given/paid line, a card per person (yes/no questions, cash, edit, close), ➕ Add person; Lakshmi gets a 🤝 Lent tab (her own money only). Writes mm/in {t:'person'}. Needs the money job of 23-Dec. odLine, ppCard, ppForm, lLent.
+
 v5.16 (23-Dec-2026) - Axis OD page rebuilt: where you stand (0 to limit), interest (till date, year, upcoming, bank charges), graph + table of money in / out / pending with date-by-date list, and what helps. Replaces the old "paid last 6 months" chart, which did not show OD interest. odPanel, odData, odGraph.
 
 v5.15 (23-Dec-2026) - Loans page: OD interest shows the next charge worked out on each day's balance (flow.odi), not one flat month. odNext.
