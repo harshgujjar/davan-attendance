@@ -1,6 +1,6 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
-v5.00 (23-Dec-2026) - 🧭 The coach: face with mood, one message, Done / Saturday / Why / No / 🔊 on every page; own notifications and bells (app m52); live countdown to the next price update; key numbers highlighted on share rows. Rules in the money job (davan-scraper); answers go to mm/in {t:coach}; no new Firebase reads on the page. Main functions czDraw, czData, czGo, czSay; mail script core v8.4 (IIFL tips).
+v5.00 (23-Dec-2026) - 🧭 The coach: face with mood, one message, Done / Saturday / Why / No / 🔊 on every page; own notifications and bells (app m53); live countdown to the next price update; key numbers highlighted on share rows. Rules in the money job (davan-scraper); answers go to mm/in {t:coach}; no new Firebase reads on the page. Main functions czDraw, czData, czGo, czSay; mail script core v8.4 (IIFL tips).
 
 - v4.96 (22 Dec 2026) -- Cards (user: "coach part I can't see"): heading 🧭 CARD COACH, also shown on each single card tab. Function kBox.
 - v4.95 (22 Dec 2026) -- Cards (user: "no need minimum due, minimum information is missing"): limit, bill, spent since, pending, free, due date, next bill and free days on the front; minimum due removed; tap for period, % used, bill history, benefits.
