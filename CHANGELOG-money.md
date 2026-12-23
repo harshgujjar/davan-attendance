@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.11 (23-Dec-2026) - The coach shows on every page without the PIN after 💰 Money was opened once on the phone: the job sends the coach lines alone in mm/l czx under their own key (kept in mm_czk, removed by Lock app). Rest of Money stays PIN-locked. czLoad.
+
 v5.10 (23-Dec-2026) - One rule colours prices on every screen: after bought / buy / paid / @ blue, after "now" gold; buttons, pop-ups and red / green amounts untouched. pxTint.
 
 v5.09 (23-Dec-2026) - Her Dhan demat rows and "Last 7 days" trades: paid price blue, current price gold (the earlier colour change was on the other Dhan list).
