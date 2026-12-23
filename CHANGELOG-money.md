@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.13 (23-Dec-2026) - 📍 page name under the header on every page; 💡 tip page (price vs range, target, coach view, practice buy, price alert, No, Speak + before-you-buy info); tip company names are links everywhere; new tip notifications open it (go coach:tip:<id>). pgName, tipPage, tipLink, openTip.
+
 App m54 (23-Dec-2026) - Each new IIFL tip comes as its own notification under "💡 IIFL tips" (not limited by the coach's one-a-day rules). Job: money_coach.notify.
 
 v5.12 (23-Dec-2026) - Coach needs no PIN at all (user request): the job sends the lines in mm/l czh; not used on Lakshmi's phone. Replaces v5.11 (czx / czk). czData.
