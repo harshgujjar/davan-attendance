@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.41 (23-Dec-2026) - The OD interest box has its own ‹ › arrows to move month by month (it no longer follows Paid from OD). odIntCard.
+
 v5.40 (23-Dec-2026) - OD page: under Paid from OD, a new box shows that month's OD interest (6th to 5th) day by day with the OD used, a table and one worked example; the same ‹ › arrows move both. It shows ≈ until the bank takes it, then the real charge; if a month's entries are incomplete only the real charge is shown. No new Firebase reads. odIntCard, odMonth.
 
 v5.39 (23-Dec-2026) - Something repaid in parts without interest (the phone) has its own chip under Loans: total, paid, left, next payment, date by date; payments are ticked from the bank lines and it closes itself. Add one from ➕ Add person > I repay in parts. instCard, ppForm, ppSaveInst.
