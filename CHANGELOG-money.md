@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.29 (23-Dec-2026) - SMS and notification lists are kept 30 days, not 90 (mail log unchanged).
+
 v5.28 (23-Dec-2026) - SMS and notification tabs use the mail log pattern (today; older 30 days 10 at a time with Hide on top; 30-90 days by month; Save a copy); the job now keeps them 90 days. olderBlock, textSave, seenSave.
 
 v5.27 (23-Dec-2026) - Mail log: older list = last 30 days, 10 at a time with Hide on top; 30-90 days by month; Save a copy (share sheet / .txt). mailSave, mailLogHtml.
