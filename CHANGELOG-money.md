@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.20 (23-Dec-2026) - Calculator, Add person and Cash amount boxes show Indian commas while typing. inrShow, inrType.
+
 v5.19 (23-Dec-2026) - "Date by date" lists (OD page, each person's card) are closed by default, tap to open. dbdHead, dbdOn.
 
 v5.18 (23-Dec-2026) - OD page, bottom: "If I take today" calculator (amount + days -> interest, give back, new pending, next charge). odCalc.
