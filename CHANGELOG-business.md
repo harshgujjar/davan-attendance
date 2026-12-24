@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.24 (24-Dec-2026) - Admin controls: Settings > Logins lists every phone with Stop / Allow; a new phone waits for the admin. Stored in the encrypted data (devs, acc, admin). register, access, stopScreen, adminBox.
+
 v1.23 (24-Dec-2026) - The page flashed every 2 minutes: the background refresh redrew the whole screen. It now redraws only when something changed. draw, save, load.
 
 v1.22 (24-Dec-2026) - Business details (with PAN and Meesho email) on Home and Settings, each with Copy, plus Copy all. detailsBox, editStore.

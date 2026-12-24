@@ -107,7 +107,7 @@ nav[hidden]{display:none!important}
 <body>
 <div id="v"></div><nav id="nav" hidden></nav><div id="zoom"></div><div id="toast"></div>
 <script>
-var BZ_VER = '1.23', BZ_DATE = '24 Dec 2026, 10:35 am', BZ_STAMP = '24/12 10.35am';   /* change all three with every version */
+var BZ_VER = '1.24', BZ_DATE = '24 Dec 2026, 10:37 am', BZ_STAMP = '24/12 10.37am';   /* change all three with every version */
 var CREDIT = 'Built by Harsha Gujjar with the support of Vijayalakshmi 💛';
 var FB = { apiKey: 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w', authDomain: 'davan-student-portal.firebaseapp.com',
   databaseURL: 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app', projectId: 'davan-student-portal' };
@@ -188,12 +188,13 @@ function push(path, val) { if (isNew()) return call3('POST', path, val); return 
 async function setKeyRaw(raw) { S.key = await keyFrom(raw); S.id = isNew() ? await sha('davan-biz-path|' + b64e(raw)) : ''; }
 
 /* ---------- data: merged item by item (newest change wins), so two phones never wipe each other ---------- */
-function blank() { return { v: 1, at: 0, store: {}, storeU: 0, alerts: {}, alertsU: 0, products: [], orders: [], suppliers: [], jobs: [], buys: [], filed: {}, evDone: {} }; }
+function blank() { return { v: 1, at: 0, store: {}, storeU: 0, alerts: {}, alertsU: 0, products: [], orders: [], suppliers: [], jobs: [], buys: [], devs: [], acc: [], admin: null, filed: {}, evDone: {} }; }
 function mergeList(a, b) { var m = {}; (a || []).concat(b || []).forEach(function (x) { if (!m[x.id] || (x.u || 0) >= (m[x.id].u || 0)) m[x.id] = x; }); return Object.keys(m).map(function (k) { return m[k]; }); }
 function merge(a, b) {
   if (!a) return b || blank(); if (!b) return a;
   var o = Object.assign(blank(), a);
-  ['products', 'orders', 'suppliers', 'jobs', 'buys'].forEach(function (k) { o[k] = mergeList(a[k], b[k]); });
+  o.admin = ((a.admin && a.admin.u) || 0) >= ((b.admin && b.admin.u) || 0) ? a.admin || b.admin : b.admin;
+  ['products', 'orders', 'suppliers', 'jobs', 'buys', 'devs', 'acc'].forEach(function (k) { o[k] = mergeList(a[k], b[k]); });
   if ((b.storeU || 0) > (a.storeU || 0)) { o.store = b.store; o.storeU = b.storeU; }
   if ((b.alertsU || 0) > (a.alertsU || 0)) { o.alerts = b.alerts; o.alertsU = b.alertsU; }
   o.filed = Object.assign({}, a.filed, b.filed); o.evDone = Object.assign({}, a.evDone, b.evDone); o.at = Math.max(a.at || 0, b.at || 0);
@@ -252,9 +253,9 @@ async function load(first) {
     if (r && r.d) { var D = await dec(r.d, S.key); S.D = merge(D, S.D); got = true; }
     else if (!S.D) S.D = blank();
     if (ev && ev.d) S.EV = (await dec(ev.d, S.key)).ev || [];
-    S.synced = Date.now(); S.err = '';
+    S.synced = Date.now(); S.err = ''; got = !!(r && r.d);
   } catch (e) { if (e && e.name === 'OperationError') throw e; S.err = e.message || String(e); appLog('⚠️ could not load: ' + S.err); if (!S.D) S.D = blank(); }
-  S.D = Object.assign(blank(), S.D); var ch = applyEvents(); await cachedPhotos(); if (S.open) draw(true); await loadPhotos();
+  S.D = Object.assign(blank(), S.D); var reg = got && register(), ch = applyEvents() || reg; await cachedPhotos(); if (S.open) draw(true); await loadPhotos();
   if (ch || ls('biz_dirty')) save(true); else { await cacheSave(); if (!first || S.open) draw(true); }
   var m = today().slice(0, 7), pr = sums(m); ls('biz_profit', JSON.stringify({ m: m, v: pr.profit }));
   return got;
@@ -355,6 +356,40 @@ function detailsBox() {
   var s = S.D.store, L = [['Owner', s.owner], ['PAN', s.pan], ['GSTIN', s.gstin], ['Email on Meesho', s.email], ['Store name', s.name], ['Registration', s.type], ['Address', s.address], ['Shop link', s.shop]].filter(function (x) { return x[1]; });
   return '<h2>Business details</h2><div class="c">' + L.map(function (x) { return copyRow(x[0], x[1]); }).join('') + btn('Copy all', A('copy', L.map(function (x) { return x[0] + ': ' + x[1]; }).join('\n')), 'l') + btn('Edit details', A('editStore'), 'l') + '</div>';
 }
+/* v1.24: the admin can stop any login. A phone / browser has its own id; after an admin is set, a new one waits until the admin allows it.
+   This hides the data inside the app. To shut someone out completely the business passkey must also be changed. */
+if (!ls('biz_did')) { if (ls('biz_k')) ls('biz_old', '1'); ls('biz_did', Math.random().toString(36).slice(2, 10) + Date.now().toString(36)); }
+var DID = ls('biz_did');
+function accOf(id) { return (S.D.acc || []).filter(function (x) { return x.id === id; })[0]; }
+function isAdmin() { return !!(S.D && S.D.admin && S.D.admin.id === DID); }
+function access() {
+  if (!S.D || !S.D.admin || !S.D.admin.id || isAdmin()) return 'ok';
+  var a = accOf(DID); return a ? a.st : ls('biz_old') ? 'ok' : 'pending';
+}
+function register() {
+  var who = ls(lk('who')) || '?', ch = false, A_ = S.D.admin, d = (S.D.devs || []).filter(function (x) { return x.id === DID; })[0];
+  if (A_ && !A_.id && ls('biz_old') && who.toLowerCase() === String(A_.name).toLowerCase()) { S.D.admin = { name: A_.name, id: DID, u: Date.now() }; ch = true; }
+  if (!d || Date.now() - (d.seen || 0) > 6 * 3600000 || d.n !== who || d.v !== BZ_VER) {
+    var row = { id: DID, u: Date.now(), n: who, m: appDev(), v: BZ_VER, seen: Date.now(), fresh: !ls('biz_old') };
+    S.D.devs = (S.D.devs || []).filter(function (x) { return x.id !== DID; }).concat([row]); ch = true;
+  }
+  return ch;
+}
+function stopScreen(st) {
+  if (st === 'block') { Object.keys(localStorage).forEach(function (k) { if (/^biz_(d3|d$|ph_|profit)/.test(k)) ls(k, null); }); S.PH = {}; }
+  $('nav').hidden = true;
+  $('v').innerHTML = '<div class="lock">' + logoSvg() + '<h1>My Business</h1>' + sign() + '<p class="lab">' + (st === 'block' ? 'The admin has stopped this login.' : 'Waiting for the admin to allow this phone.') + '</p>' + btn('Check again', A('upd')) + '</div>';
+}
+function adminBox() {
+  if (!isAdmin()) return '';
+  return '<h2>Logins (only you see this)</h2><div class="c">' + (S.D.devs || []).slice().sort(function (a, b) { return b.seen - a.seen; }).map(function (d) {
+    var a = accOf(d.id), st = d.id === DID ? 'admin' : a ? a.st : 'ok';
+    return '<div class="kv"><span><b>' + esc(d.n) + '</b><br><small>' + esc(d.m) + '<br>Last used ' + dstr(d.seen, true) + '</small></span><b>' + ({ admin: 'You, admin', ok: 'Allowed', block: 'Stopped', pending: 'Waiting' })[st] + '</b></div>' +
+      (st === 'admin' ? '' : st === 'ok' ? btn('Stop ' + esc(d.n), A('stopDev', d.id), 'l') : btn('Allow ' + esc(d.n), A('allowDev', d.id)));
+  }).join('') + '<div class="lab">A new phone or browser waits until you allow it. To shut someone out fully, also change the business passkey.</div></div>';
+}
+function waiting() { return isAdmin() ? (S.D.devs || []).filter(function (d) { return d.id !== DID && !accOf(d.id) && d.fresh; }).length : 0; }
+function setAcc(id, st) { S.D.acc = (S.D.acc || []).filter(function (x) { return x.id !== id; }).concat([{ id: id, u: Date.now(), st: st }]); save(); }
 function head(title, body, search) {
   var s = S.D.store || {}, nm = s.name || 'My business';
   return '<header><div class="w"><div class="top">' + logoSvg('calm') + '<span class="n"><b>' + esc(nm) + '</b><span>' + (s.gstin ? 'GSTIN ' + esc(s.gstin) : '') + '</span><span>' + verLine() + '</span></span><button ' + A('go', 'set') + ' aria-label="Alerts">' + ic('bell') + '</button><button ' + A('lockNow') + ' aria-label="Lock">' + ic('lock') + '</button></div>' +
@@ -370,7 +405,7 @@ V.home = function () {
   var max = Math.max.apply(null, days.map(function (d) { return d.v; }).concat([1])), owe = owed(), nd = o.filter(function (x) { return x.st === 'delivered'; }).length;
   var jobs = S.D.jobs.filter(function (j) { return !j.done && !j.del; }), low = prods().filter(function (p) { return (p.stock || 0) <= (p.reorder == null ? 3 : p.reorder); }), unread = S.EV.filter(function (e) { return e.k === 'unknown' && Date.now() - e.at < 7 * 86400000; }).length;
   var third = jobs.length ? todoBox(jobs.length, plural(jobs.length, 'open job'), A('go', 'set')) : todoBox(c('return'), plural(c('return'), 'return') + ' to check', A('tab', 3));
-  return head('', installBox() + marketBox() + '<div class="hero"><div class="lab">Meesho owes you</div><div class="big">' + inr(owe) + '</div><div class="lab">' + (nd ? 'From ' + nd + ' delivered ' + plural(nd, 'order') : 'Nothing pending today') + '</div></div>' +
+  return head('', installBox() + (waiting() ? btn(waiting() + (waiting() === 1 ? ' login is' : ' logins are') + ' waiting for you', A('go', 'set')) : '') + marketBox() + '<div class="hero"><div class="lab">Meesho owes you</div><div class="big">' + inr(owe) + '</div><div class="lab">' + (nd ? 'From ' + nd + ' delivered ' + plural(nd, 'order') : 'Nothing pending today') + '</div></div>' +
     '<h2>Things to do</h2><div class="todo">' + todoBox(c('new'), plural(c('new'), 'order') + ' to accept', A('tab', 0)) + todoBox(c('send'), plural(c('send'), 'parcel') + ' to send', A('tab', 1)) + third + '</div>' +
     (c('return') && jobs.length ? '<div class="c list" style="margin-top:8px">' + t('back', 'r', c('return') + ' ' + plural(c('return'), 'return') + ' to check', 'Raise a claim in time', '', A('tab', 3)) + '</div>' : '') +
     (low.length || unread ? '<div class="c list" style="margin-top:8px">' + low.map(function (p) { return t('alert', 'a', 'Order more stock', esc(p.name) + ': ' + (p.stock || 0) + ' left', '', A('openP', p.id)); }).join('') + (unread ? t('alert', 'a', unread + ' Meesho ' + plural(unread, 'message') + ' I could not read', 'Tap to see it', '', A('go', 'set')) : '') + '</div>' : '') +
@@ -471,11 +506,12 @@ V.set = function () {
     bankBox() + detailsBox() +
     '<h2>Suppliers</h2><div class="c">' + (S.D.suppliers.filter(function (x) { return !x.del; }).map(function (x) { return kv(esc(x.n), esc(x.ph)); }).join('') || '<div class="lab">None added yet.</div>') + btn('Add a supplier', A('addSup'), 'l') + '</div>' +
     '<h2>Jobs to finish</h2><div class="c list">' + jobs.map(function (j) { return t(j.done ? 'in' : 'alert', j.done ? 'g' : 'a', esc(j.t), esc(j.s || (j.done ? 'Done' : 'Tap when done')), '', A('job', j.id)); }).join('') + t('plus', '', 'Add a job', '', '', A('addJob')) + '</div>' +
-    logoBox() + pinBox() + marketBox() + '<h2>App log</h2><div class="c"><div class="lab">Errors send themselves. The rest goes every 20 minutes, so Claude can read it.</div><div class="log">' + esc(L.slice(-40).reverse().join('\n') || 'Nothing yet.') + '</div><div class="two">' + btn('📋 Copy', A('copy', L.join('\n')), 'l') + btn('📤 Send now', A('sendLog')) + '</div></div>' +
+    adminBox() + logoBox() + pinBox() + marketBox() + '<h2>App log</h2><div class="c"><div class="lab">Errors send themselves. The rest goes every 20 minutes, so Claude can read it.</div><div class="log">' + esc(L.slice(-40).reverse().join('\n') || 'Nothing yet.') + '</div><div class="two">' + btn('📋 Copy', A('copy', L.join('\n')), 'l') + btn('📤 Send now', A('sendLog')) + '</div></div>' +
     '<div class="two">' + (ownIcon() ? '' : btn('Back to My Money', A('money'), 'l')) + btn('Lock', A('lockNow'), 'l') + '</div>');
 };
 function draw(quiet) {   /* v1.23: the 2-minute refresh (quiet) redraws only when something changed - no more flashing */
   if (!S.open || !S.D) return;
+  var st = access(); if (st !== 'ok') return stopScreen(st);
   var keep = P === 'form' ? formRead() : null; if (keep) Object.assign(FORM, keep);
   var h = V[P](), sig = h.replace(/--t:-[\d.]+s/g, '').replace(/lgc\d+/g, ''), el = $('v').firstElementChild;
   if (quiet && el && el._sig === sig && !$('nav').hidden) return;
@@ -537,6 +573,8 @@ var ACT = {
   alert: function (k) { S.D.alerts[k] = S.D.alerts[k] === false; S.D.alertsU = Date.now(); save(); },
   filing: function (x) { S.D.store.filing = x; S.D.storeU = Date.now(); save(); },
   filed: function (x) { var a = x.split('|'); if (!confirm('Have you filed ' + a[1] + ' for ' + a[2] + '?')) return; S.D.filed[a[0]] = Date.now(); save(); },
+  stopDev: function (id) { if (confirm('Stop this login? It will see no data.')) setAcc(id, 'block'); },
+  allowDev: function (id) { setAcc(id, 'ok'); },
   bankSend: function () { share(bankText()); },
   editBank: function () {
     var st = S.D.store, v = {}, F = [['acname', 'Account holder name', st.acname || st.owner], ['acno', 'Full account number', st.acno], ['ifsc', 'IFSC code (11 letters and numbers)', st.ifsc], ['bank', 'Bank and branch', String(st.bank || '').replace(/\s*[•*xX.]{2,}\s*\d{3,4}\s*$/, '')], ['actype', 'Account type (Savings or Current)', st.actype], ['braddr', 'Branch address', st.braddr], ['micr', 'MICR code', st.micr]];
