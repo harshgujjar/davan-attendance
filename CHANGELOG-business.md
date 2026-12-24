@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.12 (24-Dec-2026) - App stuck on opening: the passkey box no longer waits for a server question; database calls give up after 20 s with a message. App b5 downloads the page itself, keeps a copy, and installs new APKs at once. isNew, call3.
+
 v1.11 (24-Dec-2026) - The Alpha Gifts logo on top of every page, on the lock screens and as the icon; app b4 uses it as its icon and on the loading screen.
 
 v1.10 (24-Dec-2026) - One line under the GST number on every page: page version, app number, update day and time (v1.10 M3 24/12 7.44am). The line above the header is gone. verLine.
