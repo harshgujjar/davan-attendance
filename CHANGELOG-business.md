@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.30 (24-Dec-2026) - On a laptop the page uses the full width in 2 columns (3 on very wide screens), as My Money does. Phones unchanged. deskLay.
+
 v1.29 (24-Dec-2026) - Fix: a new phone or browser was told to wait while the admin list showed it as Allowed with no Allow button. It now shows Waiting with Allow / Decline. adminBox.
 
 v1.28 (24-Dec-2026) - Refresh button in the top bar. Fix: after a release GitHub can serve the old page for up to 10 minutes and the app kept reloading into it; now it reloads only when the new page is really there, retries every 30 s and checks every minute. checkVer, head.

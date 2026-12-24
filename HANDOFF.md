@@ -5,7 +5,7 @@ Keep THIS file short: replace old lines, do not append history (history goes in 
 
 **📚 24-Dec: My Kit - step 1: My Money module list drafted (davan-scraper kit/MONEY-MODULES.md), waiting for the user to correct it; plan in KIT-PLAN.md.**
 
-**🛍️ 24-Dec: NEW business.html v1.29 (online store page; 🛍️ button in My Money v5.48 · installed by APK DavanBusiness.apk b7 (widgets/business) - user wants the APK file · data on DB3 with its own passkey (24-Dec) · money app m58). Read davan-scraper meesho-seller/BUSINESS-PAGE-PLAN.md first; Meesho message wording still untested (no real order yet).**
+**🛍️ 24-Dec: NEW business.html v1.30 (online store page; 🛍️ button in My Money v5.48 · installed by APK DavanBusiness.apk b7 (widgets/business) - user wants the APK file · data on DB3 with its own passkey (24-Dec) · money app m58). Read davan-scraper meesho-seller/BUSINESS-PAGE-PLAN.md first; Meesho message wording still untested (no real order yet).**
 
 **💰 24-Dec: My Money money.html v5.55 · app m56 - mail alerts go to that person's phone only, one-time code mails skipped. davan-scraper money/MONEY.md "24-Dec".**
 
