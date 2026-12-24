@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.16 (24-Dec-2026) - "Meesho seller login" was too far down to find; it is now at the top of Home under the search box. home().
+
 v1.15 (24-Dec-2026) - Bank account box on Home and Settings: account name, full account number, IFSC, branch, each with Copy, plus Send and Copy all. Typed in the app, stored only in the encrypted business data. bankBox, bankRows, editBank, bankSend.
 
 v1.14 (24-Dec-2026) - "Meesho seller login" button on Home and in Settings; opens the seller website in the phone browser. MEESHO.
