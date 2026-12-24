@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.19 (24-Dec-2026) - Bank account box also shows account type, branch address and MICR code. bankRows, editBank.
+
 v1.18 (24-Dec-2026) - Flipkart and Amazon shown beside the Meesho seller login, faded, "Coming soon". A link in their MARKETS row switches them on. marketBox.
 
 v1.17 (24-Dec-2026) - Seller login shows the Meesho logo, on Home and Settings. Flipkart and Amazon can be added as one row each. MARKETS, marketBox.
