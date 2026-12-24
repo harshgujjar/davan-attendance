@@ -1,0 +1,3 @@
+# business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
+
+v1.00 (24-Dec-2026) - First version, built to the approved "combined" mockup: Home, Orders, Products (with the listing helper and white-square photos), Statement, Settings (app and updates, SMS and notification status, Meesho messages, alerts, GST dates, details, suppliers, jobs, app log). Same lock as My Money. Data encrypted in DB2 mm/biz, mm/bizp (photos), mm/bizev (Meesho messages from davan-scraper tools/money_biz.py). Updates itself from business-version.json. Pairs with money.html v5.47, Davan Money app m55 (reads Meesho SMS / notifications).

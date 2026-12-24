@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.47 (24-Dec-2026) - 🛍️ button on top opens My Business (business.html); Income has one line with its profit this month (saved on the device by that page, no database reads). bizLine.
+
 v5.46 (23-Dec-2026) - OD interest box shows the month's ending amount (Now, while the period is running), above the table and as its first row. odIntCard.
 
 v5.45 (23-Dec-2026) - OD interest box shows the OD used at the start of the period, above the table and as its last row. odIntCard.
