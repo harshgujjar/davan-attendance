@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.55 (24-Dec-2026) - Mail log rows show the date as well as the time, 'New today' is 'Newly read', and tapping Latest mail jumps to that mail and lights it up. mailRow, mailKey, mailOpen, mailShow.
+
 v5.54 (24-Dec-2026) - Bug: a share tip mail sent to both was kept only for the Gmail read first, so Harsha had no tip rows and no Latest mail card on Shares. Each person now keeps their own row, tips show on that card, and the card stays even when the last mail is old. mailLatest, MAILG; job _tip.
 
 v5.53 (24-Dec-2026) - Bug: Harsha's Mail log left out bank alerts and card bills until the Money PIN was typed; a phone that has had the PIN now shows them. Scapia card mails are read as a backup to SMS (counted once, card number put right). mlogPeek; job _scapia_mail, EXTRA_Q.
