@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.51 (24-Dec-2026) - Bug: Lakshmi's Month page showed 0 NaN days ago … instead of her banks' last-read times, because her message log was saved under the same name (seen). The log is now lflow.msgs. seenList, lkMonth.
+
 v5.50 (24-Dec-2026) - A mail notification now goes only to the phone of the person whose Gmail it came to, and says what each mail is (it went to both phones). One-time code mails are skipped: no row, alert or saved copy, and the old one is hidden. Mail alerts use mm/ma/<who> (same one write a run that had mails; mm/ml no longer written). Meesho orders, returns and payments still alert both. Pairs with app m56 (tap opens the mail log). run_note, handle, mailLog.
 
 v5.49 (24-Dec-2026) - Bug: "1 business mail" did not say what it was, and the mail (22 Dec, Lakshmi's Gmail) was hidden under her tab's Show older. The notification and log row now say in plain words what a business mail is and whether it matters to money (one-time codes are not saved); a mail read today shows on top, with a button when it is on the other person's tab. No new reads or writes. biz_words, run_note, mailLogHtml.
