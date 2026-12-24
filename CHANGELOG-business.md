@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.05 (24-Dec-2026) - Install box downloads the APK (user: no Chrome menu install, wants the APK file). installBox.
+
 v1.04 (24-Dec-2026) - My Business is installed as a web app (user: not Java). Install box on Home and Settings; the APK of v1.03 is no longer offered. installBox.
 
 v1.03 (24-Dec-2026) - Separate app My Business (DavanBusiness.apk b1, business-app-version.json); Davan Money m58 drops the second icon of m57 and can pick photos. PIN can be set on the page (asked once in the new app). pinNew, pinBox, installBox.
