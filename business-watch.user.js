@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      1.5
+// @version      1.6
 // @description  Copies the Meesho catalog form into the My Business app while you fill it. Reads only; never types, fills or submits.
 // @match        https://supplier.meesho.com/*
 // @updateURL    https://harshgujjar.github.io/davan-attendance/business-watch.user.js
@@ -18,7 +18,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '1.5', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '1.6', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -77,7 +77,7 @@
     var c = setup(); if (!c || qcBusy) return;
     var page = document.body.innerText; if (!/QC Status|QC Pass/i.test(page)) { listNote = ''; return; }
     var rows = qcRows(), snap = JSON.stringify(rows), ids = (page.match(FIDS) || []).length, seenNow = ids + ':' + rows.length;
-    listNote = rows.length ? 'Catalog list: ' + rows.map(function (r) { return r.st.replace('qc', 'QC'); }).join(', ') + (snap === GM_getValue('qc', '') ? ' · sent ✅' : '') : '⚠️ Catalog list not read (' + ids + ' File Ids seen)';
+    listNote = rows.length ? rows.map(function (r) { return (r.st === 'qc pass' ? '✅ Live' : r.st === 'qc error' ? '❌ QC error' : r.st.replace('qc', 'QC')) + ' · ' + r.cat; }).join(' | ') + (snap === GM_getValue('qc', '') ? ' · sent ✅' : '') : '⚠️ Catalog list not read (' + ids + ' File Ids seen)';
     if (seenNow !== qcTold) { qcTold = seenNow; lg('list page ' + location.pathname + ': ' + ids + ' file ids, ' + rows.length + ' rows' + (rows.length ? '' : ' ❌')); }
     show(); if (!rows.length || snap === GM_getValue('qc', '')) return;
     qcBusy = true;
@@ -194,12 +194,12 @@
   function show() {
     var s = $('s'); if (!setup()) { if (!$('code')) { s.innerHTML = '<p>Paste the setup code from the app (Settings → Laptop watcher).</p><input id="code" type="password"><button id="go">Connect</button>'; $('go').onclick = function () { GM_setValue('setup', $('code').value.trim()); if (!setup()) { GM_setValue('setup', ''); $('code').value = ''; $('code').placeholder = 'That code is not right'; return; } s.innerHTML = ''; show(); }; } return; }
     var html = '', g = E ? E.form : {};
-    html += '<p><b>' + (onForm() ? 'Watching' : /Front Image/.test(document.body.innerText) ? 'Copying pictures' : 'Open a catalog form') + '</b>' + (E ? ' · ' + (E.st === 'submitted' ? '⏳ Submitted' : '📝 Draft') + '<br>' + (dirty ? '⏳ saving' : '✅ saved ' + new Date(GM_getValue('savedAt', E.at)).toLocaleTimeString()) : '') + '</p>' + (listNote ? '<p><b>' + esc(listNote) + '</b></p>' : '') + (note ? '<p>' + esc(note) + '</p>' : '');
-    if (E && E.bank) { var b = E.bank, stale = g.price && b.price !== null && +g.price !== b.price, gst = +g.gst || 0;
+    html += '<p><b>' + (listNote ? 'My catalogs' : onForm() ? 'Watching' : /Front Image/.test(document.body.innerText) ? 'Copying pictures' : 'Open a catalog form') + '</b>' + (E && !listNote ? ' · ' + (E.st === 'submitted' ? '⏳ Submitted' : '📝 Draft') + '<br>' + (dirty ? '⏳ saving' : '✅ saved ' + new Date(GM_getValue('savedAt', E.at)).toLocaleTimeString()) : '') + '</p>' + (listNote ? '<p><b>' + esc(listNote) + '</b></p>' : '') + (note ? '<p>' + esc(note) + '</p>' : '');
+    if (E && E.bank && !listNote) { var b = E.bank, stale = g.price && b.price !== null && +g.price !== b.price, gst = +g.gst || 0;
       html += stale ? '<p>⚠️ Check price breakdown again for ₹' + esc(g.price) + '</p>' : '<p>You get ₹' + b.settle + (b.buyer ? ' · buyer pays ₹' + b.buyer : '') + (E.cost ? '<br>Profit about ₹' + Math.round(b.settle - (b.price || +g.price) * gst / (100 + gst) - E.cost - E.pack) : '') + '</p>'; }
     Object.keys(els).forEach(function (k) { var v = els[k].value; html += '<div class="l" data-k="' + k + '"><span>' + (!v ? '⚠️' : g[k] === String(v).trim() && !dirty ? '✅' : '⏳') + ' ' + F[k] + '</span><span>' + esc(v || 'empty') + '</span></div>'; });
     s.innerHTML = html;
-    if (E && !$('cost')) { $('f').innerHTML = '<label>Your cost per piece, ₹<input id="cost" type="number"></label>'; $('cost').value = E.cost || ''; $('cost').onchange = function () { E.cost = +this.value || null; hist('Cost: ' + this.value); keep(); }; }
+    if (listNote) $('f').innerHTML = ''; else if (E && !$('cost')) { $('f').innerHTML = '<label>Your cost per piece, ₹<input id="cost" type="number"></label>'; $('cost').value = E.cost || ''; $('cost').onchange = function () { E.cost = +this.value || null; hist('Cost: ' + this.value); keep(); }; }
     if (E && $('cost') && sr.activeElement !== $('cost')) $('cost').value = E.cost || '';
     Array.prototype.forEach.call(sr.querySelectorAll('.l'), function (l) { l.onclick = function () { var el = els[l.getAttribute('data-k')]; if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }; });
   }

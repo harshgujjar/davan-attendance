@@ -1,5 +1,9 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+watcher v1.6 (24-Dec-2026) - On the catalog list the panel showed the last form as Submitted; it now lists each catalog with Live / QC error. show, sendQc.
+
+v1.36 (24-Dec-2026) - Full HD photos on Cloudinary: from the Photos page and the Meesho pictures the watcher finds; shown on the product and in Shared photos on every phone, with download. S.D.pics; cloud name and preset in store (encrypted). Offline uploads wait in IndexedDB. cld, cqAdd, cqRun, cldPut, picGrid, picGet, V.cloud, cldBox.
+
 v1.35 + watcher v1.5 (24-Dec-2026) - The catalog list was not read on the real page: rows found from the File Id text, picture optional, the panel shows what was read; one left-over row and one waiting product are matched. qcRows, sendQc, picOf, watchPull.
 
 v1.34 (24-Dec-2026) - Products turn Live / QC error from the Meesho catalog list (watcher v1.4 sends File Id, status, picture to DB3 biz/<id>/qc). qcRows, sendQc, watchPull, stat_.
