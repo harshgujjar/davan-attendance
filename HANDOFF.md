@@ -3,7 +3,7 @@
 Last updated: 03-Dec-2026. Old detail (history, done items, numbers): `HANDOFF-old.md` - grep it only when a task needs it.
 Keep THIS file short: replace old lines, do not append history (history goes in the changelogs / commit messages).
 
-**🛍️ 24-Dec: NEW business.html v1.13 (online store page; 🛍️ button in My Money v5.48 · installed by APK DavanBusiness.apk b6 (widgets/business) - user wants the APK file · data on DB3 with its own passkey (24-Dec) · money app m58). Read davan-scraper meesho-seller/BUSINESS-PAGE-PLAN.md first; Meesho message wording still untested (no real order yet).**
+**🛍️ 24-Dec: NEW business.html v1.14 (online store page; 🛍️ button in My Money v5.48 · installed by APK DavanBusiness.apk b6 (widgets/business) - user wants the APK file · data on DB3 with its own passkey (24-Dec) · money app m58). Read davan-scraper meesho-seller/BUSINESS-PAGE-PLAN.md first; Meesho message wording still untested (no real order yet).**
 
 **💰 24-Dec: My Money money.html v5.52 · app m56 - mail alerts go to that person's phone only, one-time code mails skipped. davan-scraper money/MONEY.md "24-Dec".**
 

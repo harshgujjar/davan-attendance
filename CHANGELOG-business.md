@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.14 (24-Dec-2026) - "Meesho seller login" button on Home and in Settings; opens the seller website in the phone browser. MEESHO.
+
 v1.13 (24-Dec-2026) - Animated logo drawn inside the page (header, lock screens, Settings), side dots are now sparkling stars. Settings > Logos: preview and full HD download of the four logos and the animation (biz-logo/). Faster opening: font and unused scripts no longer block, product photos kept on the phone, order data read together. App b6 saves downloads. logoSvg, logoBox, logoShow, download, cachedPhotos.
 
 v1.12 (24-Dec-2026) - App stuck on opening: the passkey box no longer waits for a server question; database calls give up after 20 s with a message. App b5 downloads the page itself, keeps a copy, and installs new APKs at once. isNew, call3.
