@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      1.3
+// @version      1.4
 // @description  Copies the Meesho catalog form into the My Business app while you fill it. Reads only; never types, fills or submits.
 // @match        https://supplier.meesho.com/*
 // @updateURL    https://harshgujjar.github.io/davan-attendance/business-watch.user.js
@@ -18,7 +18,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '1.3', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '1.4', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -52,6 +52,32 @@
   function hist(s) { lg(s.replace(/(Address|Pincode)[^]*/, '$1 changed')); E.hist.push({ t: now(), s: s }); if (E.hist.length > 150) E.hist.shift(); }
   function fresh() { E = { wid: 'w' + now().toString(36), at: now(), st: 'draft', form: {}, pics: [], picsAt: 0, bank: null, cost: null, pack: 10, hist: [] }; descTold = false; }
   function keep() { E.at = now(); dirty = true; GM_setValue('entry', E); GM_setValue('dirty', true); show(); }
+  /* the catalog list (Single Uploads): each row's File Id, QC status and picture, so the app marks Live / QC error by itself */
+  var FID = /^\d{10,}-\d+-\d+-[A-Z]{2}$/, qcBusy = false;
+  function qcRows() {
+    var out = [];
+    Array.prototype.forEach.call(document.querySelectorAll('td,div,span,p'), function (el) {
+      if (el.children.length || !FID.test((el.textContent || '').trim())) return;
+      var fid = el.textContent.trim(), r = el, st = null;
+      for (var i = 0; i < 6 && r.parentElement; i++) { r = r.parentElement; st = /QC Pass|QC Error|QC in Progress|Action Required|Draft/i.exec(r.innerText || ''); if (st && r.querySelector('img')) break; }
+      if (!st || !r.querySelector('img') || (r.innerText.match(/\d{10,}-\d+-\d+-[A-Z]{2}/g) || []).length > 1) return;
+      var t = r.innerText.split(/[\n\t]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+      out.push({ fid: fid, st: st[0].toLowerCase(), cat: t[t.indexOf(fid) - 1] || '', img: r.querySelector('img').src });
+    });
+    return out;
+  }
+  async function sendQc() {
+    var c = setup(); if (!c || qcBusy || !/QC Status/.test(document.body.innerText)) return;
+    var rows = qcRows(), snap = JSON.stringify(rows); if (!rows.length || snap === GM_getValue('qc', '')) return;
+    qcBusy = true;
+    try {
+      await req('PUT', DB + c.b + '/qc.json', JSON.stringify({ at: now(), d: await lock({ rows: rows }, c.k) }));
+      await req('PUT', DB + c.b + '/wi.json', JSON.stringify(now()));
+      GM_setValue('qc', snap); note = 'Status of ' + rows.length + (rows.length === 1 ? ' catalog' : ' catalogs') + ' sent to the app';
+      rows.forEach(function (r) { lg('list: ' + r.st + ' · ' + r.cat + ' · ' + r.img.slice(0, 120)); }); show();
+    } catch (e) { lg('❌ list not saved: ' + (e.message || e)); }
+    qcBusy = false;
+  }
   function scan() {
     var page = document.body.innerText, form = onForm();
     if (/Front Image/.test(page) && told !== 'p' + location.pathname + form) { told = 'p' + location.pathname + form; lg('picture page ' + location.pathname + ' · form ' + form + ' · boxes ' + document.querySelectorAll(Q).length); }
@@ -173,7 +199,7 @@
     function up() { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); GM_setValue('pos', pos); }
     addEventListener('mousemove', mv); addEventListener('mouseup', up); d.preventDefault(); };
   document.body.appendChild(host); place(); show(); lg('started on ' + location.pathname);
-  setInterval(function () { try { scan(); } catch (e) { note = '⚠️ ' + e.message; lg('❌ ' + e.message); show(); } send(); sendLog(); }, 1200);
+  setInterval(function () { try { scan(); } catch (e) { note = '⚠️ ' + e.message; lg('❌ ' + e.message); show(); } send(); sendQc(); sendLog(); }, 1200);
   /* a newer watcher is out: say so (Tampermonkey also updates it by itself, usually within a day) */
   GM_xmlhttpRequest({ method: 'GET', url: APP + 'business-watch.json?t=' + now(), onload: function (r) { try { var v = JSON.parse(r.responseText).ver; if (v !== VER) { note = 'New watcher v' + v + ': click the link in the app to update.'; show(); } } catch (e) {} } });
 })();

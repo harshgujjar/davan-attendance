@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.34 (24-Dec-2026) - Products turn Live / QC error from the Meesho catalog list (watcher v1.4 sends File Id, status, picture to DB3 biz/<id>/qc). qcRows, sendQc, watchPull, stat_.
+
 watcher v1.3 (24-Dec-2026) - The view of a submitted catalog was not recognised, so no pictures; now copied when it shows the same product name. Such a page no longer drops the current draft. scan.
 
 watcher v1.2 (24-Dec-2026) - A saved catalog keeps its pictures on images.meesho.com: Front Image and the others in the same folder are now copied, in order. grabPics.
