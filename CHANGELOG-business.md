@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+watcher v1.1 (24-Dec-2026) - Pictures were missing for a saved draft: now copied from the pictures shown on the Meesho form (upload.meeshosupplyassets.com), not only from files chosen. grabPics.
+
 v1.33 (24-Dec-2026) - Laptop watcher v1.0 (business-watch.user.js, Firefox + Tampermonkey, self-updating; version in business-watch.json): copies the Meesho form, pictures, price breakdown and history; Draft / Submitted; its log reaches bizlog.json. DB3 biz/<id>/w, wp, wi (app reads the small stamp every 5 s). watchPull, watchBox, bankCard, stat_.
 
 v1.32 (24-Dec-2026) - Products: "Add from Meesho form" (two F12 codes to copy, paste the result, product added or updated by SKU) and a numbered "Add Single Catalog" guide. Form boxes numbered, price table included. MSF, msSet, readForm, importForm, V.imp, V.guide.

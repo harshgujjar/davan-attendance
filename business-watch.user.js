@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      1.0
+// @version      1.1
 // @description  Copies the Meesho catalog form into the My Business app while you fill it. Reads only; never types, fills or submits.
 // @match        https://supplier.meesho.com/*
 // @updateURL    https://harshgujjar.github.io/davan-attendance/business-watch.user.js
@@ -11,12 +11,13 @@
 // @grant        GM_xmlhttpRequest
 // @connect      davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app
 // @connect      harshgujjar.github.io
+// @connect      upload.meeshosupplyassets.com
 // @connect      davan-release.harshgujjar.workers.dev
 // @noframes
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.0', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var VER = '1.1', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -59,6 +60,7 @@
     var sku = o.sku || o.skuid;
     if (E && ((sku && E.form.sku && sku !== E.form.sku && sku !== E.form.skuid) || E.st === 'submitted' && o.listing !== E.form.listing)) E = null;
     if (!E) { if (!Object.keys(o).some(function (k) { return o[k]; })) return show(); fresh(); }
+    grabPics();
     var changed = 0;
     Object.keys(o).forEach(function (k) {
       var v = o[k], old = E.form[k] || ''; if (v === old || !v) return;
@@ -108,6 +110,16 @@
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); var url = c.toDataURL('image/jpeg', 0.8);
         if (!E) fresh(); if (E.pics.indexOf(url) >= 0) return; E.pics.push(url); E.pics = E.pics.slice(-4); E.picsAt = now(); hist('Picture added'); keep();
       }; img.src = r.result; }; r.readAsDataURL(f);
+    });
+  }
+  /* v1.1: the pictures Meesho already holds for this catalog (drafts too); the sample pictures live on another server and are left out */
+  function grabPics() {
+    Array.prototype.forEach.call(document.images, function (i) {
+      var u = i.src; if (!E || !/^https:\/\/upload\.meeshosupplyassets\.com\/cataloging\//.test(u) || (E.purls || []).indexOf(u) >= 0) return;
+      if (!E.purls) { E.purls = []; E.pics = []; } E.purls.push(u); /* they replace the copies taken from the file box */
+      GM_xmlhttpRequest({ method: 'GET', url: u, responseType: 'blob', timeout: 30000,
+        onload: function (r) { if (r.status === 200) addPics([new Blob([r.response], { type: 'image/jpeg' })]); else lg('❌ picture not copied: ' + r.status); },
+        onerror: function () { lg('❌ picture not copied: blocked or no internet'); } });
     });
   }
   document.addEventListener('change', function (ev) { if (ev.target && ev.target.type === 'file') addPics(ev.target.files); }, true);
