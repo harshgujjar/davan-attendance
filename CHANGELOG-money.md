@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.49 (24-Dec-2026) - Bug: "1 business mail" did not say what it was, and the mail (22 Dec, Lakshmi's Gmail) was hidden under her tab's Show older. The notification and log row now say in plain words what a business mail is and whether it matters to money (one-time codes are not saved); a mail read today shows on top, with a button when it is on the other person's tab. No new reads or writes. biz_words, run_note, mailLogHtml.
+
 v5.48 (24-Dec-2026) - 🛍️ button did not work inside the app (before m55 the app sends a tapped link to Chrome). It now opens through money.html?biz=1, which moves to business.html by itself.
 
 v5.47 (24-Dec-2026) - 🛍️ button on top opens My Business (business.html); Income has one line with its profit this month (saved on the device by that page, no database reads). bizLine.
