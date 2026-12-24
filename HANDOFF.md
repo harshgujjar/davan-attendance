@@ -1,5 +1,6 @@
 # Session handoff - read this first (short, current state only)
 
+**🖥️ 24-Dec: PC Doctor remote server (meshcentral on davan-mesh) is PAUSED till 4-Jan-2027 (back by itself 5-Jan 00:05 IST) - Money + Business jobs run on that machine as a GitHub runner (davan-scraper money/runner.json, Actions -> Runner switch; top of money/MONEY.md). GitHub minutes were over.**
 Last updated: 03-Dec-2026. Old detail (history, done items, numbers): `HANDOFF-old.md` - grep it only when a task needs it.
 Keep THIS file short: replace old lines, do not append history (history goes in the changelogs / commit messages).
 
