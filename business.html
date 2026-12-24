@@ -96,7 +96,7 @@ label{display:block;font-size:12.5px;font-weight:600;margin:12px 0 5px}
 <body>
 <div id="v"></div><nav id="nav" hidden></nav><div id="zoom"><img alt="Photo"></div><div id="toast"></div>
 <script>
-var BZ_VER = '1.05', BZ_DATE = '24 Dec 2026';
+var BZ_VER = '1.06', BZ_DATE = '24 Dec 2026';
 var FB = { apiKey: 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w', authDomain: 'davan-student-portal.firebaseapp.com',
   databaseURL: 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app', projectId: 'davan-student-portal' };
 var IN_APP = /DavanMoneyApp/.test(navigator.userAgent);
@@ -123,7 +123,7 @@ async function logSend(now) {
     if (k <= 0) return false;
     var nw = a.slice(-k);
     if (!now && Date.now() - (+ls('biz_logAt') || 0) < 20 * 60000 && !nw.some(function (l) { return /❌/.test(l); })) return false;
-    var db = await fbReady(); await db.ref('mm/in').push(await enc({ t: 'log', app: 'biz', who: ls('mm_who') || '?', dev: appDev(), lines: nw }, S.key));
+    await push('mm/in', await enc({ t: 'log', app: 'biz', who: ls(lk('who')) || '?', dev: appDev(), lines: nw }, S.key));
     ls('biz_logSent', n); ls('biz_logAt', Date.now()); kick(); return true;
   } catch (e) { if (!S.logErr) { S.logErr = 1; appLog('⚠️ log not sent: ' + (e.message || e)); } return false; }
 }
@@ -134,8 +134,8 @@ window.addEventListener('unhandledrejection', function (e) { appLog('❌ ' + ((e
 /* ---------- crypto: same format as money.html / money_job.py ---------- */
 function b64d(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
 function b64e(u) { var s = ''; for (var i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); }
-async function deriveRaw(pw) { var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw.trim()), 'PBKDF2', false, ['deriveBits']);
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode('davan-mm-v1'), iterations: 150000, hash: 'SHA-256' }, base, 256)); }
+async function deriveRaw(pw, salt) { var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw.trim()), 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt || 'davan-mm-v1'), iterations: 150000, hash: 'SHA-256' }, base, 256)); }
 function keyFrom(raw) { return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']); }
 async function stream(u8, ds) { return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer()); }
 async function dec(s, k) { var b = b64d(s), p = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, k, b.slice(12)));
@@ -161,7 +161,19 @@ function fbReady() {
   var p = a.currentUser ? Promise.resolve() : new Promise(function (res, rej) { var off = a.onAuthStateChanged(function (u) { if (u) { off(); res(); } }); a.signInAnonymously().catch(function (e) { off(); rej(e); }); });
   return p.then(function () { dbRef = firebase.database(); return dbRef; });
 }
-function rd(path) { return fbReady().then(function (db) { return db.ref(path).once('value'); }).then(function (s) { return s.val(); }); }
+/* v1.06: own database (DB3) + own passkey. bizOn=true there (written by the cloud job after it moved the data) switches this page over.
+   Data sits under biz/<id>, id worked out from the passkey, so without the passkey the address itself is unknown. */
+var DB3 = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/';
+function isNew() { return ls('biz_db3') === '1'; }
+async function checkNew() { if (isNew()) return true; try { var r = await fetch(DB3 + 'bizOn.json', { cache: 'no-store' }); if (r.ok && (await r.json()) === true) { ls('biz_db3', '1'); return true; } } catch (e) {} return false; }
+function lk(n) { return (isNew() ? 'biz_' : 'mm_') + n; }   /* own key, PIN and unlock time on the new database */
+function cacheKey() { return isNew() ? 'biz_d3' : 'biz_d'; }
+function at3(path) { return DB3 + 'biz/' + S.id + '/' + path.replace(/^mm\/bizp\//, 'p/').replace(/^mm\/bizev$/, 'ev').replace(/^mm\/biz$/, 's').replace(/^mm\/in$/, 'in') + '.json'; }
+async function call3(method, path, val) { var r = await fetch(at3(path), { method: method, cache: 'no-store', body: val === undefined ? undefined : JSON.stringify(val) }); if (!r.ok) throw new Error('database ' + r.status); return r.json(); }
+function rd(path) { if (isNew()) return call3('GET', path); return fbReady().then(function (db) { return db.ref(path).once('value'); }).then(function (s) { return s.val(); }); }
+function put(path, val) { if (isNew()) return call3('PUT', path, val); return fbReady().then(function (db) { return db.ref(path).set(val); }); }
+function push(path, val) { if (isNew()) return call3('POST', path, val); return fbReady().then(function (db) { return db.ref(path).push(val); }); }
+async function setKeyRaw(raw) { S.key = await keyFrom(raw); S.id = isNew() ? await sha('davan-biz-path|' + b64e(raw)) : ''; }
 
 /* ---------- data: merged item by item (newest change wins), so two phones never wipe each other ---------- */
 function blank() { return { v: 1, at: 0, store: {}, storeU: 0, alerts: {}, alertsU: 0, products: [], orders: [], suppliers: [], jobs: [], filed: {}, evDone: {} }; }
@@ -175,14 +187,14 @@ function merge(a, b) {
   o.filed = Object.assign({}, a.filed, b.filed); o.evDone = Object.assign({}, a.evDone, b.evDone); o.at = Math.max(a.at || 0, b.at || 0);
   return o;
 }
-async function cacheSave() { try { ls('biz_d', await enc({ D: S.D, EV: S.EV }, S.key)); } catch (e) {} }
+async function cacheSave() { try { ls(cacheKey(), await enc({ D: S.D, EV: S.EV }, S.key)); } catch (e) {} }
 var saving = Promise.resolve();
 function save() {
   S.D.at = Date.now(); ls('biz_dirty', '1'); draw();
   saving = saving.then(async function () {
     await cacheSave();
     try { var r = await rd('mm/biz'); if (r && r.d) S.D = merge(await dec(r.d, S.key), S.D);
-      var db = await fbReady(); await db.ref('mm/biz').set({ at: S.D.at, d: await enc(S.D, S.key) }); ls('biz_dirty', null); await cacheSave(); }
+      await put('mm/biz', { at: S.D.at, d: await enc(S.D, S.key) }); ls('biz_dirty', null); await cacheSave(); }
     catch (e) { appLog('⚠️ not saved online yet: ' + (e.message || e)); toast('Saved on this phone. It goes online when the internet is back.'); }
   });
 }
@@ -224,6 +236,7 @@ async function load(first) {
   var got = false;
   try {
     var r = await rd('mm/biz'), ev = await rd('mm/bizev');
+    if (isNew() && !r) { ls('biz_k', null); S.open = false; lockScreen('The business passkey has changed. Type the new one.'); return false; }
     if (r && r.d) { var D = await dec(r.d, S.key); S.D = merge(D, S.D); got = true; }
     else if (!S.D) S.D = blank();
     if (ev && ev.d) S.EV = (await dec(ev.d, S.key)).ev || [];
@@ -377,7 +390,7 @@ function installBox() {
   return '<div class="c"><div class="it" style="margin-bottom:10px"><img src="icon-biz-192.png" alt="" style="width:56px;height:56px"><div><b>My Business app</b><small>Download the APK file, then tap it to install.</small></div></div>' + btn('Download APK', A('install')) + '</div>';
 }
 function pinBox() {
-  return '<h2>Lock</h2><div class="c">' + (ls('mm_ph') ? '<div class="lab">A PIN is set on this phone.</div>' : '<div class="lab">No PIN yet. Anyone holding this phone can open the page.</div>' + btn('Set a PIN', A('setPin'))) + '</div>';
+  return '<h2>Lock</h2><div class="c">' + (ls(lk('ph')) ? '<div class="lab">A PIN is set on this phone.</div>' : '<div class="lab">No PIN yet. Anyone holding this phone can open the page.</div>' + btn('Set a PIN', A('setPin'))) + '</div>';
 }
 function onoff(k, label) { var on = S.D.alerts[k] !== false; return btn((on ? '✅ ' : '') + label, A('alert', k), on ? 'g' : 'y'); }
 V.set = function () {
@@ -449,7 +462,7 @@ var ACT = {
     i.onchange = async function () {
       try { toast('Preparing the photos…', 8000); var out = [];
         for (var k = 0; k < i.files.length && k < 4; k++) { var bm = await createImageBitmap(i.files[k]), c = document.createElement('canvas'); c.width = c.height = 900; var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 900); var r = Math.min(860 / bm.width, 860 / bm.height); g.drawImage(bm, (900 - bm.width * r) / 2, (900 - bm.height * r) / 2, bm.width * r, bm.height * r); out.push(c.toDataURL('image/jpeg', 0.82)); }
-        if (!out.length) return; var all = out.concat(photos(p)).slice(0, 4), db = await fbReady(); await db.ref('mm/bizp/' + p.id).set(await enc({ imgs: all }, S.key)); p.ph = Date.now(); S.PH[p.id + p.ph] = all; touch(p); save(); toast('Photos saved'); }
+        if (!out.length) return; var all = out.concat(photos(p)).slice(0, 4); await put('mm/bizp/' + p.id, await enc({ imgs: all }, S.key)); p.ph = Date.now(); S.PH[p.id + p.ph] = all; touch(p); save(); toast('Photos saved'); }
       catch (e) { appLog('❌ photos: ' + (e.message || e)); toast('Could not save the photos'); }
     };
     i.click();
@@ -472,7 +485,7 @@ var ACT = {
   money: function () { location.href = 'money.html'; },
   install: function () { var u = new URL('DavanBusiness.apk', location.href).href; if (IN_APP) window.open(u, '_blank'); else location.href = u; },
   setPin: function () { pinNew(); },
-  lockNow: function () { ls('mm_pinAt', null); if (ls('mm_ph')) return pinScreen(); if (confirm('Lock this phone? The passphrase is asked again, here and in My Money.')) { ls('mm_k', null); ls('biz_d', null); location.reload(); } },
+  lockNow: function () { ls(lk('pinAt'), null); if (ls(lk('ph'))) return pinScreen(); if (confirm(isNew() ? 'Lock this phone? The business passkey is asked again.' : 'Lock this phone? The passphrase is asked again, here and in My Money.')) { ls(lk('k'), null); ls(cacheKey(), null); location.reload(); } },
   unlock: unlock, key: pinKey, pinSkip: function () { S.newPin = null; ls('biz_nopin', '1'); open_(); }
 };
 document.addEventListener('click', function (e) {
@@ -487,14 +500,17 @@ function ownIcon() { try { return !!(IN_APP && window.GROCAPP && GROCAPP.biz && 
 /* ---------- lock: the same passphrase, PIN and fingerprint as My Money ---------- */
 function lockScreen(msg) {
   S.open = false; $('nav').hidden = true;
-  $('v').innerHTML = '<div class="lock"><h1>My Business</h1><p class="lab">Same passphrase as My Money</p><label for="who">Who is this phone for?</label><select id="who"><option>Harsharaj</option><option>Vijayalakshmi</option></select><label for="pw">Passphrase</label><input id="pw" type="password" autocomplete="current-password"><button class="btn" id="ub" ' + A('unlock') + '>Open</button>' + (msg ? '<p style="color:#B42318">' + esc(msg) + '</p>' : '') + '</div>';
+  $('v').innerHTML = '<div class="lock"><h1>My Business</h1>' + (isNew() ? '<p class="lab">Type the business passkey</p><label for="who">Your name</label><input id="who" autocomplete="name" value="' + esc(ls('biz_who') || '') + '"><label for="pw">Business passkey</label>' : '<p class="lab">Same passphrase as My Money</p><label for="who">Who is this phone for?</label><select id="who"><option>Harsharaj</option><option>Vijayalakshmi</option></select><label for="pw">Passphrase</label>') + '<input id="pw" type="password" autocomplete="current-password"><button class="btn" id="ub" ' + A('unlock') + '>Open</button>' + (msg ? '<p style="color:#B42318">' + esc(msg) + '</p>' : '') + '</div>';
 }
 async function unlock() {
   var b = $('ub'); b.disabled = true; b.textContent = 'Opening…';
+  var pw = $('pw').value, who = $('who').value.trim();
   try {
-    var raw = await deriveRaw($('pw').value), k = await keyFrom(raw), who = $('who').value, probe = await rd('mm/biz');
-    probe = probe && probe.d ? probe.d : await rd('mm/l'); await dec(probe, k);
-    S.key = k; ls('mm_k', b64e(raw)); ls('mm_who', who); await enter(); if (ownIcon() && !ls('mm_ph') && !ls('biz_nopin')) pinNew();
+    var raw = await deriveRaw(pw, isNew() ? 'davan-biz-v1' : ''); await setKeyRaw(raw);
+    var probe = await rd('mm/biz');
+    if (isNew()) { if (!probe || !probe.d) return lockScreen('Wrong passkey.'); await dec(probe.d, S.key); }
+    else { probe = probe && probe.d ? probe.d : await rd('mm/l'); await dec(probe, S.key); }
+    ls(lk('k'), b64e(raw)); ls(lk('who'), who || '?'); await enter(); if (ownIcon() && !ls(lk('ph')) && !ls('biz_nopin')) pinNew();
   } catch (e) { lockScreen(e && e.name === 'OperationError' ? 'Wrong passphrase.' : (e.message || String(e))); }
 }
 function pinNew() { S.newPin = { first: '' }; pinScreen(); }
@@ -514,15 +530,15 @@ function pinKey(k) {
     var np = S.newPin, typed = S.pin;
     if (!np.first) { np.first = typed; return pinScreen(); }
     if (np.first !== typed) { np.first = ''; return pinScreen('The two did not match. Start again.'); }
-    S.newPin = null; return void sha('davan-mm-pin|' + typed).then(function (h) { ls('mm_ph', h); appLog('🔒 PIN set'); pinOk(); toast('PIN set'); });
+    S.newPin = null; return void sha('davan-mm-pin|' + typed).then(function (h) { ls(lk('ph'), h); appLog('🔒 PIN set'); pinOk(); toast('PIN set'); });
   }
-  if (S.pin.length >= 4) sha('davan-mm-pin|' + S.pin).then(function (h) { if (h === ls('mm_ph')) return pinOk(); if (S.pin.length === 4) { appLog('🔒 wrong PIN'); S.bad = (S.bad || 0) + 1; if (S.bad >= 5) { S.pinWait = Date.now() + 30000; S.bad = 0; } S.pin = ''; $('pdots').textContent = '○○○○'; $('pmsg').textContent = 'Wrong PIN'; } });
+  if (S.pin.length >= 4) sha('davan-mm-pin|' + S.pin).then(function (h) { if (h === ls(lk('ph'))) return pinOk(); if (S.pin.length === 4) { appLog('🔒 wrong PIN'); S.bad = (S.bad || 0) + 1; if (S.bad >= 5) { S.pinWait = Date.now() + 30000; S.bad = 0; } S.pin = ''; $('pdots').textContent = '○○○○'; $('pmsg').textContent = 'Wrong PIN'; } });
 }
-function pinOk() { ls('mm_pinAt', Date.now()); S.bad = 0; open_(); }
+function pinOk() { ls(lk('pinAt'), Date.now()); S.bad = 0; open_(); }
 window.mmBio = function (ok) { if (ok) pinOk(); };
 function open_() { S.open = true; draw(); setTimeout(function () { logSend(); }, 4000); }
 async function enter(needPin) {
-  try { var c = ls('biz_d'); if (c) { var x = await dec(c, S.key); S.D = x.D; S.EV = x.EV || []; } } catch (e) {}
+  try { var c = ls(cacheKey()); if (c) { var x = await dec(c, S.key); S.D = x.D; S.EV = x.EV || []; } } catch (e) {}
   if (needPin) pinScreen(); else { S.open = true; if (S.D) draw(); else $('v').innerHTML = '<div class="lock"><p class="lab">Opening…</p></div>'; }
   try { await load(true); } catch (e) { return lockScreen(e && e.name === 'OperationError' ? 'The passphrase has changed. Type it again.' : String(e.message || e)); }
   if (S.open) { draw(); logSend(); }
@@ -543,14 +559,15 @@ window.grocAppResume = resume;
 window.ftShared = function () { try { var g = window.GROCAPP && GROCAPP.goTo && GROCAPP.goTo(); if (g === 'biz' && S.open) { load().catch(function () {}); go('orders'); } } catch (e) {} };
 document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') resume(); else logSend(); });
 setInterval(function () { if (document.visibilityState === 'visible') checkVer(); }, 2 * 60000);
-setInterval(function () { if (!S.key || document.hidden) return; if (S.open) ls('mm_pinAt', Date.now()); if (P !== 'form') load().catch(function () {}); }, 2 * 60000);
+setInterval(function () { if (!S.key || document.hidden) return; if (S.open) ls(lk('pinAt'), Date.now()); if (P !== 'form') load().catch(function () {}); }, 2 * 60000);
 setInterval(function () { if (!document.hidden) logSend(); }, 5 * 60000);
 (async function start() {
   if ('serviceWorker' in navigator && (!IN_APP || ownIcon())) navigator.serviceWorker.register('biz-sw.js', { scope: './business.html' }).catch(function () {});
   fbLoad().catch(function () {}); checkVer(); appLog('▶ opened' + (IN_APP ? ' (in the app)' : ' (browser)'));
-  var k = ls('mm_k'); if (!k) return lockScreen();
-  S.key = await keyFrom(b64d(k));
-  enter(!!ls('mm_ph') && Date.now() - (+ls('mm_pinAt') || 0) > 120000);
+  await checkNew();
+  var k = ls(lk('k')); if (!k) return lockScreen();
+  await setKeyRaw(b64d(k));
+  enter(!!ls(lk('ph')) && Date.now() - (+ls(lk('pinAt')) || 0) > 120000);
 })();
 </script>
 </body>

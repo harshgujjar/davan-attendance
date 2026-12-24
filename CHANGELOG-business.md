@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.06 (24-Dec-2026) - Ready for its own database (DB3, biz/<id from passkey>) and its own passkey; switches when DB3 bizOn is true, until then unchanged on DB2. No extra reads on DB2; one small DB3 read per open before the switch. checkNew, lk, rd / put / push.
+
 v1.05 (24-Dec-2026) - Install box downloads the APK (user: no Chrome menu install, wants the APK file). installBox.
 
 v1.04 (24-Dec-2026) - My Business is installed as a web app (user: not Java). Install box on Home and Settings; the APK of v1.03 is no longer offered. installBox.
