@@ -23,6 +23,7 @@ Keep THIS file short: replace old lines, do not append history (history goes in 
 | Grocery Tracker (Grocery.html) | `NOTES-grocery.md` | (new - fill in) |
 | PUC web app (puc.html) | `NOTES-puc.md` | (new - fill in) |
 | GitHub Actions minutes / billing | `NOTES-github-minutes.md` | usage, limits, what was trimmed |
+| Online business: Meesho store Alpha Gifts DVG, business.html, photo tool | PRIVATE davan-scraper `meesho-seller/BUSINESS.md` (accounts, GST, bank, stores, products, decisions, log) + `BUSINESS-PAGE-PLAN.md` (attach davan-scraper first) | everything for the store - never copy details here |
 | Staff app, student portal, widgets, results, library, placement | `NOTES-staff-student-apps.md` (+ `ROADMAP-*.md`, `CHANGELOG-admin/-portal/-results.md`) | everything else |
 | Rules, how to build, versions | `CLAUDE.md`, this file's sections below | |
 
