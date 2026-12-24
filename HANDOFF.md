@@ -5,7 +5,7 @@ Keep THIS file short: replace old lines, do not append history (history goes in 
 
 **🛍️ 24-Dec: NEW business.html v1.22 (online store page; 🛍️ button in My Money v5.48 · installed by APK DavanBusiness.apk b6 (widgets/business) - user wants the APK file · data on DB3 with its own passkey (24-Dec) · money app m58). Read davan-scraper meesho-seller/BUSINESS-PAGE-PLAN.md first; Meesho message wording still untested (no real order yet).**
 
-**💰 24-Dec: My Money money.html v5.53 · app m56 - mail alerts go to that person's phone only, one-time code mails skipped. davan-scraper money/MONEY.md "24-Dec".**
+**💰 24-Dec: My Money money.html v5.54 · app m56 - mail alerts go to that person's phone only, one-time code mails skipped. davan-scraper money/MONEY.md "24-Dec".**
 
 **💰 23-Dec: My Money live money.html v5.46 · app m54 - Loans (family + phone parts), OD interest box, coach. Read davan-scraper money/MONEY.md "23-Dec-2026 - SESSION SUMMARY" first (open items there); coach plan money/COACH-PLAN.md.**
 
