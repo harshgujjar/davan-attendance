@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.21 (24-Dec-2026) - Purchase amount stays on one line. buyBox.
+
 v1.20 (24-Dec-2026) - "Bought for the shop" on Home: supplier, amount, date, card and order number. The cloud job adds a payment to a saved supplier by itself from the bank or card message. buyBox, merge.
 
 v1.19 (24-Dec-2026) - Bank account box also shows account type, branch address and MICR code. bankRows, editBank.
