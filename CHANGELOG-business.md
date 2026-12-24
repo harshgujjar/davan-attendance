@@ -1,5 +1,43 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.38 (24-Dec-2026) - Product photos were huge on a wide screen: now 88 px thumbnails, tap or click to zoom. .ph style.
+
+v1.37 (24-Dec-2026) - Share sends a WhatsApp message with the product name, text, Meesho link and shop link; asks for the link once. shareP.
+
+watcher v1.6 (24-Dec-2026) - On the catalog list the panel showed the last form as Submitted; it now lists each catalog with Live / QC error. show, sendQc.
+
+v1.36 (24-Dec-2026) - Full HD photos on Cloudinary: from the Photos page and the Meesho pictures the watcher finds; shown on the product and in Shared photos on every phone, with download. S.D.pics; cloud name and preset in store (encrypted). Offline uploads wait in IndexedDB. cld, cqAdd, cqRun, cldPut, picGrid, picGet, V.cloud, cldBox.
+
+v1.35 + watcher v1.5 (24-Dec-2026) - The catalog list was not read on the real page: rows found from the File Id text, picture optional, the panel shows what was read; one left-over row and one waiting product are matched. qcRows, sendQc, picOf, watchPull.
+
+v1.34 (24-Dec-2026) - Products turn Live / QC error from the Meesho catalog list (watcher v1.4 sends File Id, status, picture to DB3 biz/<id>/qc). qcRows, sendQc, watchPull, stat_.
+
+watcher v1.3 (24-Dec-2026) - The view of a submitted catalog was not recognised, so no pictures; now copied when it shows the same product name. Such a page no longer drops the current draft. scan.
+
+watcher v1.2 (24-Dec-2026) - A saved catalog keeps its pictures on images.meesho.com: Front Image and the others in the same folder are now copied, in order. grabPics.
+
+watcher v1.1 (24-Dec-2026) - Pictures were missing for a saved draft: now copied from the pictures shown on the Meesho form (upload.meeshosupplyassets.com), not only from files chosen. grabPics.
+
+v1.33 (24-Dec-2026) - Laptop watcher v1.0 (business-watch.user.js, Firefox + Tampermonkey, self-updating; version in business-watch.json): copies the Meesho form, pictures, price breakdown and history; Draft / Submitted; its log reaches bizlog.json. DB3 biz/<id>/w, wp, wi (app reads the small stamp every 5 s). watchPull, watchBox, bankCard, stat_.
+
+v1.32 (24-Dec-2026) - Products: "Add from Meesho form" (two F12 codes to copy, paste the result, product added or updated by SKU) and a numbered "Add Single Catalog" guide. Form boxes numbered, price table included. MSF, msSet, readForm, importForm, V.imp, V.guide.
+
+v1.31 (24-Dec-2026) - Each product has the Meesho form: every box in the panel order with Copy and edit (p.ms), packer filled from the store. Kitchen jar template: GST 18, HSN 70109000. MSF, msVal, listing, msEdit.
+
+v1.30 (24-Dec-2026) - On a laptop the page uses the full width in 2 columns (3 on very wide screens), as My Money does. Phones unchanged. deskLay.
+
+v1.29 (24-Dec-2026) - Fix: a new phone or browser was told to wait while the admin list showed it as Allowed with no Allow button. It now shows Waiting with Allow / Decline. adminBox.
+
+v1.28 (24-Dec-2026) - Refresh button in the top bar. Fix: after a release GitHub can serve the old page for up to 10 minutes and the app kept reloading into it; now it reloads only when the new page is really there, retries every 30 s and checks every minute. checkVer, head.
+
+v1.27 (24-Dec-2026) - Gmail auto-read in Settings, set up like My Money: business-mail-script.js (pasted once) runs business-mail-core.js (self-updating, Meesho / GST only, no OTP mails) into DB3 biz/<box>/in; status ms/<id>, asks mcfg. mailBox, mailNow, ACT.mail*. Pairs with davan-scraper money_biz.move.
+
+v1.26 (24-Dec-2026) - Home no longer shows Bank account and Business details; both stay in Settings. V.home.
+
+v1.25 (24-Dec-2026) - Photos studio (the laptop photo tool on the phone): background removal with the same model, pale shadow clean-up, white 1920 square, size chart form, save to Download/Alpha Gifts/<product>/. Needs app b7; model address in business-photo.json (170 MB once). V.studio, studioPick, noShadow, chartSheet, studioSave.
+
+v1.24 (24-Dec-2026) - Admin controls: Settings > Logins lists every phone with Stop / Allow; a new phone waits for the admin. Stored in the encrypted data (devs, acc, admin). register, access, stopScreen, adminBox.
+
 v1.23 (24-Dec-2026) - The page flashed every 2 minutes: the background refresh redrew the whole screen. It now redraws only when something changed. draw, save, load.
 
 v1.22 (24-Dec-2026) - Business details (with PAN and Meesho email) on Home and Settings, each with Copy, plus Copy all. detailsBox, editStore.

@@ -3,7 +3,9 @@
 Last updated: 03-Dec-2026. Old detail (history, done items, numbers): `HANDOFF-old.md` - grep it only when a task needs it.
 Keep THIS file short: replace old lines, do not append history (history goes in the changelogs / commit messages).
 
-**🛍️ 24-Dec: NEW business.html v1.23 (online store page; 🛍️ button in My Money v5.48 · installed by APK DavanBusiness.apk b6 (widgets/business) - user wants the APK file · data on DB3 with its own passkey (24-Dec) · money app m58). Read davan-scraper meesho-seller/BUSINESS-PAGE-PLAN.md first; Meesho message wording still untested (no real order yet).**
+**📚 24-Dec: My Kit skills.html v1.01 + DavanKit.apk k1; 6 models tested in a blank page (davan-scraper kit/test/run.js); My Money v5.56. Read davan-scraper KIT-PLAN.md (open items on top).**
+
+**🛍️ 24-Dec: NEW business.html v1.38 (online store page, watcher v1.5 works (jar + bracelet Live 24-Dec); Cloudinary photos built v1.36; open: edit-view prices; notes davan-scraper meesho-seller/MEESHO-FORM.md; 🛍️ button in My Money v5.48 · installed by APK DavanBusiness.apk b7 (widgets/business) - user wants the APK file · data on DB3 with its own passkey (24-Dec) · money app m58). Read davan-scraper meesho-seller/BUSINESS-PAGE-PLAN.md first; Meesho message wording still untested (no real order yet).**
 
 **💰 24-Dec: My Money money.html v5.55 · app m56 - mail alerts go to that person's phone only, one-time code mails skipped. davan-scraper money/MONEY.md "24-Dec".**
 
