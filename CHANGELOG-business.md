@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.35 + watcher v1.5 (24-Dec-2026) - The catalog list was not read on the real page: rows found from the File Id text, picture optional, the panel shows what was read; one left-over row and one waiting product are matched. qcRows, sendQc, picOf, watchPull.
+
 v1.34 (24-Dec-2026) - Products turn Live / QC error from the Meesho catalog list (watcher v1.4 sends File Id, status, picture to DB3 biz/<id>/qc). qcRows, sendQc, watchPull, stat_.
 
 watcher v1.3 (24-Dec-2026) - The view of a submitted catalog was not recognised, so no pictures; now copied when it shows the same product name. Such a page no longer drops the current draft. scan.

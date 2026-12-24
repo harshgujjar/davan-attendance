@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      1.4
+// @version      1.5
 // @description  Copies the Meesho catalog form into the My Business app while you fill it. Reads only; never types, fills or submits.
 // @match        https://supplier.meesho.com/*
 // @updateURL    https://harshgujjar.github.io/davan-attendance/business-watch.user.js
@@ -18,7 +18,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '1.4', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '1.5', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -53,27 +53,38 @@
   function fresh() { E = { wid: 'w' + now().toString(36), at: now(), st: 'draft', form: {}, pics: [], picsAt: 0, bank: null, cost: null, pack: 10, hist: [] }; descTold = false; }
   function keep() { E.at = now(); dirty = true; GM_setValue('entry', E); GM_setValue('dirty', true); show(); }
   /* the catalog list (Single Uploads): each row's File Id, QC status and picture, so the app marks Live / QC error by itself */
-  var FID = /^\d{10,}-\d+-\d+-[A-Z]{2}$/, qcBusy = false;
+  var FID = /\d{10,}\s*-\s*\d+\s*-\s*\d+\s*-\s*[A-Z]{2}/, FIDS = new RegExp(FID.source, 'g'), ST = /QC\s*Pass|QC\s*Error|QC\s*in\s*Progress|Action\s*Required|\bDraft\b/i, qcBusy = false, qcTold = '', listNote = '';
+  function picOf(r) {
+    var i = r.querySelector('img'); if (i && i.src) return i.src;
+    var all = r.querySelectorAll('*'); for (var k = 0; k < all.length; k++) { var m = /url\("?([^")]+)/.exec(getComputedStyle(all[k]).backgroundImage || ''); if (m) return m[1]; }
+    return '';
+  }
+  /* a row = the biggest block around one File Id that holds no other File Id */
   function qcRows() {
-    var out = [];
-    Array.prototype.forEach.call(document.querySelectorAll('td,div,span,p'), function (el) {
-      if (el.children.length || !FID.test((el.textContent || '').trim())) return;
-      var fid = el.textContent.trim(), r = el, st = null;
-      for (var i = 0; i < 6 && r.parentElement; i++) { r = r.parentElement; st = /QC Pass|QC Error|QC in Progress|Action Required|Draft/i.exec(r.innerText || ''); if (st && r.querySelector('img')) break; }
-      if (!st || !r.querySelector('img') || (r.innerText.match(/\d{10,}-\d+-\d+-[A-Z]{2}/g) || []).length > 1) return;
-      var t = r.innerText.split(/[\n\t]+/).map(function (s) { return s.trim(); }).filter(Boolean);
-      out.push({ fid: fid, st: st[0].toLowerCase(), cat: t[t.indexOf(fid) - 1] || '', img: r.querySelector('img').src });
-    });
+    var out = [], done = {}, w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) {
+      var hit = FID.exec(n.nodeValue || ''); if (!hit) continue;
+      var fid = hit[0].replace(/\s/g, ''); if (done[fid]) continue;
+      var r = n.parentElement;
+      while (r.parentElement && r.parentElement !== document.body && ((r.parentElement.innerText || '').match(FIDS) || []).length <= 1) { r = r.parentElement; if (/^(TR|LI)$/.test(r.tagName)) break; }
+      var text = r.innerText || '', st = ST.exec(text); if (!st) continue;
+      var t = text.split(/[\n\t]+/).map(function (s) { return s.trim(); }).filter(Boolean), at = t.findIndex(function (s) { return FID.test(s); });
+      done[fid] = 1; out.push({ fid: fid, st: st[0].toLowerCase().replace(/\s+/g, ' '), cat: at > 0 ? t[at - 1] : '', img: picOf(r) });
+    }
     return out;
   }
   async function sendQc() {
-    var c = setup(); if (!c || qcBusy || !/QC Status/.test(document.body.innerText)) return;
-    var rows = qcRows(), snap = JSON.stringify(rows); if (!rows.length || snap === GM_getValue('qc', '')) return;
+    var c = setup(); if (!c || qcBusy) return;
+    var page = document.body.innerText; if (!/QC Status|QC Pass/i.test(page)) { listNote = ''; return; }
+    var rows = qcRows(), snap = JSON.stringify(rows), ids = (page.match(FIDS) || []).length, seenNow = ids + ':' + rows.length;
+    listNote = rows.length ? 'Catalog list: ' + rows.map(function (r) { return r.st.replace('qc', 'QC'); }).join(', ') + (snap === GM_getValue('qc', '') ? ' · sent ✅' : '') : '⚠️ Catalog list not read (' + ids + ' File Ids seen)';
+    if (seenNow !== qcTold) { qcTold = seenNow; lg('list page ' + location.pathname + ': ' + ids + ' file ids, ' + rows.length + ' rows' + (rows.length ? '' : ' ❌')); }
+    show(); if (!rows.length || snap === GM_getValue('qc', '')) return;
     qcBusy = true;
     try {
       await req('PUT', DB + c.b + '/qc.json', JSON.stringify({ at: now(), d: await lock({ rows: rows }, c.k) }));
       await req('PUT', DB + c.b + '/wi.json', JSON.stringify(now()));
-      GM_setValue('qc', snap); note = 'Status of ' + rows.length + (rows.length === 1 ? ' catalog' : ' catalogs') + ' sent to the app';
+      GM_setValue('qc', snap); qcTold = ''; note = 'Status of ' + rows.length + (rows.length === 1 ? ' catalog' : ' catalogs') + ' sent to the app';
       rows.forEach(function (r) { lg('list: ' + r.st + ' · ' + r.cat + ' · ' + r.img.slice(0, 120)); }); show();
     } catch (e) { lg('❌ list not saved: ' + (e.message || e)); }
     qcBusy = false;
@@ -183,7 +194,7 @@
   function show() {
     var s = $('s'); if (!setup()) { if (!$('code')) { s.innerHTML = '<p>Paste the setup code from the app (Settings → Laptop watcher).</p><input id="code" type="password"><button id="go">Connect</button>'; $('go').onclick = function () { GM_setValue('setup', $('code').value.trim()); if (!setup()) { GM_setValue('setup', ''); $('code').value = ''; $('code').placeholder = 'That code is not right'; return; } s.innerHTML = ''; show(); }; } return; }
     var html = '', g = E ? E.form : {};
-    html += '<p><b>' + (onForm() ? 'Watching' : /Front Image/.test(document.body.innerText) ? 'Copying pictures' : 'Open a catalog form') + '</b>' + (E ? ' · ' + (E.st === 'submitted' ? '⏳ Submitted' : '📝 Draft') + '<br>' + (dirty ? '⏳ saving' : '✅ saved ' + new Date(GM_getValue('savedAt', E.at)).toLocaleTimeString()) : '') + '</p>' + (note ? '<p>' + esc(note) + '</p>' : '');
+    html += '<p><b>' + (onForm() ? 'Watching' : /Front Image/.test(document.body.innerText) ? 'Copying pictures' : 'Open a catalog form') + '</b>' + (E ? ' · ' + (E.st === 'submitted' ? '⏳ Submitted' : '📝 Draft') + '<br>' + (dirty ? '⏳ saving' : '✅ saved ' + new Date(GM_getValue('savedAt', E.at)).toLocaleTimeString()) : '') + '</p>' + (listNote ? '<p><b>' + esc(listNote) + '</b></p>' : '') + (note ? '<p>' + esc(note) + '</p>' : '');
     if (E && E.bank) { var b = E.bank, stale = g.price && b.price !== null && +g.price !== b.price, gst = +g.gst || 0;
       html += stale ? '<p>⚠️ Check price breakdown again for ₹' + esc(g.price) + '</p>' : '<p>You get ₹' + b.settle + (b.buyer ? ' · buyer pays ₹' + b.buyer : '') + (E.cost ? '<br>Profit about ₹' + Math.round(b.settle - (b.price || +g.price) * gst / (100 + gst) - E.cost - E.pack) : '') + '</p>'; }
     Object.keys(els).forEach(function (k) { var v = els[k].value; html += '<div class="l" data-k="' + k + '"><span>' + (!v ? '⚠️' : g[k] === String(v).trim() && !dirty ? '✅' : '⏳') + ' ' + F[k] + '</span><span>' + esc(v || 'empty') + '</span></div>'; });
