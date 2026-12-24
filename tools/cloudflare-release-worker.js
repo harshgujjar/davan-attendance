@@ -137,7 +137,7 @@ let _moneyLast = 0, _moneyFin = 0;
 // order), 'timer' (the worker's own times) start at once; a plain start (soft) runs at once only when no money run started in the last 10 min -
 // otherwise it is remembered (DB5 worker/money_kick) and the 15-min timer starts ONE run for all of them (moneyPending). Any start is skipped
 // while a run is still waiting in the queue (it reads everything new). GitHub not reachable = start as before.
-const MONEY_GAP = 10 * 60000;
+const MONEY_GAP = 20 * 60000;   // 24-Dec: fewer GitHub minutes - one run for all that arrives in 15-30 min
 async function moneyRuns(env) {
   try { const r = await fetch('https://api.github.com/repos/' + SCR_REPO + '/actions/workflows/money.yml/runs?per_page=3', { headers: GH_HDR(env) });
     return r.ok ? ((await r.json()).workflow_runs || []) : null; } catch (e) { return null; }
