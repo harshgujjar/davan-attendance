@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.38 (24-Dec-2026) - Product photos were huge on a wide screen: now 88 px thumbnails, tap or click to zoom. .ph style.
+
 v1.37 (24-Dec-2026) - Share sends a WhatsApp message with the product name, text, Meesho link and shop link; asks for the link once. shareP.
 
 watcher v1.6 (24-Dec-2026) - On the catalog list the panel showed the last form as Submitted; it now lists each catalog with Live / QC error. show, sendQc.
