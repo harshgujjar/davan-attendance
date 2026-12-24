@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.26 (24-Dec-2026) - Home no longer shows Bank account and Business details; both stay in Settings. V.home.
+
 v1.25 (24-Dec-2026) - Photos studio (the laptop photo tool on the phone): background removal with the same model, pale shadow clean-up, white 1920 square, size chart form, save to Download/Alpha Gifts/<product>/. Needs app b7; model address in business-photo.json (170 MB once). V.studio, studioPick, noShadow, chartSheet, studioSave.
 
 v1.24 (24-Dec-2026) - Admin controls: Settings > Logins lists every phone with Stop / Allow; a new phone waits for the admin. Stored in the encrypted data (devs, acc, admin). register, access, stopScreen, adminBox.
