@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      1.1
+// @version      1.2
 // @description  Copies the Meesho catalog form into the My Business app while you fill it. Reads only; never types, fills or submits.
 // @match        https://supplier.meesho.com/*
 // @updateURL    https://harshgujjar.github.io/davan-attendance/business-watch.user.js
@@ -12,12 +12,13 @@
 // @connect      davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app
 // @connect      harshgujjar.github.io
 // @connect      upload.meeshosupplyassets.com
+// @connect      images.meesho.com
 // @connect      davan-release.harshgujjar.workers.dev
 // @noframes
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.1', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var VER = '1.2', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -112,14 +113,21 @@
       }; img.src = r.result; }; r.readAsDataURL(f);
     });
   }
-  /* v1.1: the pictures Meesho already holds for this catalog (drafts too); the sample pictures live on another server and are left out */
+  /* the pictures Meesho already holds for this catalog (drafts and listed ones too). New uploads are on the upload server; saved ones are on
+     images.meesho.com in the same folder as the "Front Image". Meesho's sample pictures are left out */
+  var queue = Promise.resolve();
   function grabPics() {
-    Array.prototype.forEach.call(document.images, function (i) {
-      var u = i.src; if (!E || !/^https:\/\/upload\.meeshosupplyassets\.com\/cataloging\//.test(u) || (E.purls || []).indexOf(u) >= 0) return;
+    if (!E) return;
+    var imgs = Array.prototype.slice.call(document.images), folder = function (u) { return u.replace(/[^\/]*$/, ''); };
+    var front = imgs.filter(function (i) { var p = i.parentElement && i.parentElement.parentElement; return /^https:\/\/images\.meesho\.com\/images\/products\//.test(i.src) && p && /^\s*Front Image/.test(p.innerText || ''); })[0];
+    imgs.forEach(function (i) {
+      var u = i.src; if (!(/^https:\/\/upload\.meeshosupplyassets\.com\/cataloging\//.test(u) || front && folder(u) === folder(front.src)) || (E.purls || []).indexOf(u) >= 0) return;
       if (!E.purls) { E.purls = []; E.pics = []; } E.purls.push(u); /* they replace the copies taken from the file box */
-      GM_xmlhttpRequest({ method: 'GET', url: u, responseType: 'blob', timeout: 30000,
-        onload: function (r) { if (r.status === 200) addPics([new Blob([r.response], { type: 'image/jpeg' })]); else lg('❌ picture not copied: ' + r.status); },
-        onerror: function () { lg('❌ picture not copied: blocked or no internet'); } });
+      queue = queue.then(function () { return new Promise(function (done) {
+        GM_xmlhttpRequest({ method: 'GET', url: u, responseType: 'blob', timeout: 30000,
+          onload: function (r) { if (r.status === 200) addPics([new Blob([r.response], { type: 'image/jpeg' })]); else lg('❌ picture not copied: ' + r.status); setTimeout(done, 400); },
+          onerror: function () { lg('❌ picture not copied: blocked or no internet'); done(); }, ontimeout: done });
+      }); });
     });
   }
   document.addEventListener('change', function (ev) { if (ev.target && ev.target.type === 'file') addPics(ev.target.files); }, true);
