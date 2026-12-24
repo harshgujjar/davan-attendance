@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.48 (24-Dec-2026) - 🛍️ button did not work inside the app (before m55 the app sends a tapped link to Chrome). It now opens through money.html?biz=1, which moves to business.html by itself.
+
 v5.47 (24-Dec-2026) - 🛍️ button on top opens My Business (business.html); Income has one line with its profit this month (saved on the device by that page, no database reads). bizLine.
 
 v5.46 (23-Dec-2026) - OD interest box shows the month's ending amount (Now, while the period is running), above the table and as its first row. odIntCard.

@@ -3,7 +3,7 @@
 Last updated: 03-Dec-2026. Old detail (history, done items, numbers): `HANDOFF-old.md` - grep it only when a task needs it.
 Keep THIS file short: replace old lines, do not append history (history goes in the changelogs / commit messages).
 
-**🛍️ 24-Dec: NEW business.html v1.00 (online store page; 🛍️ button in My Money v5.47 · app m55). Read davan-scraper meesho-seller/BUSINESS-PAGE-PLAN.md first; Meesho message wording still untested (no real order yet).**
+**🛍️ 24-Dec: NEW business.html v1.01 (online store page; 🛍️ button in My Money v5.48 · app m55). Read davan-scraper meesho-seller/BUSINESS-PAGE-PLAN.md first; Meesho message wording still untested (no real order yet).**
 
 **💰 23-Dec: My Money live money.html v5.46 · app m54 - Loans (family + phone parts), OD interest box, coach. Read davan-scraper money/MONEY.md "23-Dec-2026 - SESSION SUMMARY" first (open items there); coach plan money/COACH-PLAN.md.**
 
