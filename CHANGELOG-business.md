@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.31 (24-Dec-2026) - Each product has the Meesho form: every box in the panel order with Copy and edit (p.ms), packer filled from the store. Kitchen jar template: GST 18, HSN 70109000. MSF, msVal, listing, msEdit.
+
 v1.30 (24-Dec-2026) - On a laptop the page uses the full width in 2 columns (3 on very wide screens), as My Money does. Phones unchanged. deskLay.
 
 v1.29 (24-Dec-2026) - Fix: a new phone or browser was told to wait while the admin list showed it as Allowed with no Allow button. It now shows Waiting with Allow / Decline. adminBox.
