@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+v5.53 (24-Dec-2026) - Bug: Harsha's Mail log left out bank alerts and card bills until the Money PIN was typed; a phone that has had the PIN now shows them. Scapia card mails are read as a backup to SMS (counted once, card number put right). mlogPeek; job _scapia_mail, EXTRA_Q.
+
 v5.52 (24-Dec-2026) - A page that fails to draw now checks for a newer version and updates by itself. render0.
 
 v5.51 (24-Dec-2026) - Bug: Lakshmi's Month page showed 0 NaN days ago … instead of her banks' last-read times, because her message log was saved under the same name (seen). The log is now lflow.msgs. seenList, lkMonth.
