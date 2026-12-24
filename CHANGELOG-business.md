@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.10 (24-Dec-2026) - One line under the GST number on every page: page version, app number, update day and time (v1.10 M3 24/12 7.44am). The line above the header is gone. verLine.
+
 v1.09 (24-Dec-2026) - As in My Money: only version and app number on top; footer with date and credit; on lock, PIN and opening screens these sit under the name. Lock screens no longer show the bottom menu. shortVer, sign.
 
 v1.08 (24-Dec-2026) - Credit line, version, app number and update date and time on top and bottom of every page, lock, PIN and opening screens. App b3: the same on its loading screen, and it also checks for updates in the background. sign, verLine.
