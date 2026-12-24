@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.15 (24-Dec-2026) - Bank account box on Home and Settings: account name, full account number, IFSC, branch, each with Copy, plus Send and Copy all. Typed in the app, stored only in the encrypted business data. bankBox, bankRows, editBank, bankSend.
+
 v1.14 (24-Dec-2026) - "Meesho seller login" button on Home and in Settings; opens the seller website in the phone browser. MEESHO.
 
 v1.13 (24-Dec-2026) - Animated logo drawn inside the page (header, lock screens, Settings), side dots are now sparkling stars. Settings > Logos: preview and full HD download of the four logos and the animation (biz-logo/). Faster opening: font and unused scripts no longer block, product photos kept on the phone, order data read together. App b6 saves downloads. logoSvg, logoBox, logoShow, download, cachedPhotos.
