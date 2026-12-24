@@ -307,3 +307,7 @@ Faster 1.2 / Fastest 1.4; Auto / Always Google Home / Phone only). Staff widget 
 
 ## On / Off buttons: green when On, yellow when Off (user, 13-Nov-2026 - rule for every build)
 Every on/off switch button in any app: the WHOLE button is green when On (staff app: `background:#1E7B3A;border-color:#1E7B3A;color:#fff;font-weight:800;` with a "✅ " before the label, the existing pattern) and the normal yellow button when Off. One pattern everywhere - copy the existing `b(lab, fn, on)` helpers.
+
+## My Kit marks (user, 24-Dec-2026)
+Code between `KIT:<model> start` / `end` comments belongs to the user's kit. Keep the marks, put new code of that model inside them, and in the
+same session run `python3 kit/build.py` in davan-scraper (see its CLAUDE.md).
