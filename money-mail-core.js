@@ -1,3 +1,4 @@
+/* KIT:mail-log whole file */
 /*MM-MAIL-CORE*/
 /* My Money - Gmail auto-read: the mail-reading code (v8+). The small starter script pasted once in each Gmail (money-mail-script.js)
    downloads this file from GitHub Pages at every run, keeps the last good copy and runs it - so a fix, a new sender or a new timer

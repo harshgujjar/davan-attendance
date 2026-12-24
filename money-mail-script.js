@@ -1,3 +1,4 @@
+/* KIT:mail-log whole file */
 /* My Money - Gmail auto-read, STARTER v9 (Google Apps Script). Copied from My Money -> Settings -> 📬 Gmail auto-read (the app fills in
    ACCT and KEY), pasted ONCE at script.google.com in that person's own Google login. This is the last paste: at every run it downloads the
    mail-reading code (money-mail-core.js) from My Money's own GitHub Pages and runs it, keeping the last good copy if the download fails.
