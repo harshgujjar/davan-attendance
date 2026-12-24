@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.08 (24-Dec-2026) - Credit line, version, app number and update date and time on top and bottom of every page, lock, PIN and opening screens. App b3: the same on its loading screen, and it also checks for updates in the background. sign, verLine.
+
 v1.07 (24-Dec-2026) - Locks again after 2 minutes away (PIN). Business app b2: face unlock as well as fingerprint. relock.
 
 v1.06 (24-Dec-2026) - Ready for its own database (DB3, biz/<id from passkey>) and its own passkey; switches when DB3 bizOn is true, until then unchanged on DB2. No extra reads on DB2; one small DB3 read per open before the switch. checkNew, lk, rd / put / push.
