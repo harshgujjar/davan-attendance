@@ -1,5 +1,9 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.28 (24-Dec-2026) - Refresh button in the top bar. Fix: after a release GitHub can serve the old page for up to 10 minutes and the app kept reloading into it; now it reloads only when the new page is really there, retries every 30 s and checks every minute. checkVer, head.
+
+v1.27 (24-Dec-2026) - Gmail auto-read in Settings, set up like My Money: business-mail-script.js (pasted once) runs business-mail-core.js (self-updating, Meesho / GST only, no OTP mails) into DB3 biz/<box>/in; status ms/<id>, asks mcfg. mailBox, mailNow, ACT.mail*. Pairs with davan-scraper money_biz.move.
+
 v1.26 (24-Dec-2026) - Home no longer shows Bank account and Business details; both stay in Settings. V.home.
 
 v1.25 (24-Dec-2026) - Photos studio (the laptop photo tool on the phone): background removal with the same model, pale shadow clean-up, white 1920 square, size chart form, save to Download/Alpha Gifts/<product>/. Needs app b7; model address in business-photo.json (170 MB once). V.studio, studioPick, noShadow, chartSheet, studioSave.
