@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.37 (24-Dec-2026) - Share sends a WhatsApp message with the product name, text, Meesho link and shop link; asks for the link once. shareP.
+
 watcher v1.6 (24-Dec-2026) - On the catalog list the panel showed the last form as Submitted; it now lists each catalog with Live / QC error. show, sendQc.
 
 v1.36 (24-Dec-2026) - Full HD photos on Cloudinary: from the Photos page and the Meesho pictures the watcher finds; shown on the product and in Shared photos on every phone, with download. S.D.pics; cloud name and preset in store (encrypted). Offline uploads wait in IndexedDB. cld, cqAdd, cqRun, cldPut, picGrid, picGet, V.cloud, cldBox.
