@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.09 (24-Dec-2026) - As in My Money: only version and app number on top; footer with date and credit; on lock, PIN and opening screens these sit under the name. Lock screens no longer show the bottom menu. shortVer, sign.
+
 v1.08 (24-Dec-2026) - Credit line, version, app number and update date and time on top and bottom of every page, lock, PIN and opening screens. App b3: the same on its loading screen, and it also checks for updates in the background. sign, verLine.
 
 v1.07 (24-Dec-2026) - Locks again after 2 minutes away (PIN). Business app b2: face unlock as well as fingerprint. relock.
