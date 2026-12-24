@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.29 (24-Dec-2026) - Fix: a new phone or browser was told to wait while the admin list showed it as Allowed with no Allow button. It now shows Waiting with Allow / Decline. adminBox.
+
 v1.28 (24-Dec-2026) - Refresh button in the top bar. Fix: after a release GitHub can serve the old page for up to 10 minutes and the app kept reloading into it; now it reloads only when the new page is really there, retries every 30 s and checks every minute. checkVer, head.
 
 v1.27 (24-Dec-2026) - Gmail auto-read in Settings, set up like My Money: business-mail-script.js (pasted once) runs business-mail-core.js (self-updating, Meesho / GST only, no OTP mails) into DB3 biz/<box>/in; status ms/<id>, asks mcfg. mailBox, mailNow, ACT.mail*. Pairs with davan-scraper money_biz.move.
