@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+watcher v1.3 (24-Dec-2026) - The view of a submitted catalog was not recognised, so no pictures; now copied when it shows the same product name. Such a page no longer drops the current draft. scan.
+
 watcher v1.2 (24-Dec-2026) - A saved catalog keeps its pictures on images.meesho.com: Front Image and the others in the same folder are now copied, in order. grabPics.
 
 watcher v1.1 (24-Dec-2026) - Pictures were missing for a saved draft: now copied from the pictures shown on the Meesho form (upload.meeshosupplyassets.com), not only from files chosen. grabPics.
