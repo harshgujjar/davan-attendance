@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+**v5.57 (25-Dec-2026)** - Payments made from Bank of Baroda (UPI, Netflix, city corporation) now show on the Month page and count in its totals; before, they were only on Accounts > BoB. EMIs, SIPs and LIC stay out because the Axis -> BoB transfer counts them. The money job adds the lines (no new reads / writes); `flAc` names the bank. Also: 📝 notes now work on every payment - his bank pages, the Cards page and Month > Card spends had no tap (`nId`); a redraw no longer wipes a half-typed note (`S.nD`, `render`); a saved note stays on screen until the job has it (`nPend`, localStorage mm_npend).
+
 v5.56 (24-Dec-2026) - For My Kit: the two log cards and What's new are now their own functions (logCards, newsCard) and the lock, private data and page parts are marked; nothing looks different on the phone. No data change.
 
 - 24-Dec (no new version): added My Kit marks (comments only) around mail log, app log and app update in money.html, money-mail-core.js and money-mail-script.js. Nothing changes on the phone.
