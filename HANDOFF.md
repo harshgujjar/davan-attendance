@@ -33,6 +33,7 @@ Keep THIS file short: replace old lines, do not append history (history goes in 
 **At the end of a session update the ONE topic file you worked in (open items on top) and, if something is urgent for everyone, one line here.**
 
 ## 💸 GitHub Actions minutes
+**Used up till 31-Dec-2026 (user, 25-Dec): private-repo Actions on GitHub machines do not start until 1-Jan-2027 - not a bug, do not use DB peeks. Money + Business run on the small Oracle machine (little memory). Delete this line after 4-Jan.**
 Read `NOTES-github-minutes.md` (14-Dec-2026: December on track, ~1,700 of 2,000 free min in private davan-scraper; Claude: ONE DB5 peek with all paths, each run costs a full minute).
 
 ## 🔔 Actions-minutes alert (26-Nov-2026, worker v30)
