@@ -4,11 +4,11 @@
 Last updated: 03-Dec-2026. Old detail (history, done items, numbers): `HANDOFF-old.md` - grep it only when a task needs it.
 Keep THIS file short: replace old lines, do not append history (history goes in the changelogs / commit messages).
 
-**📚 24-Dec: My Kit skills.html v1.01 + DavanKit.apk k1; 6 models tested in a blank page (davan-scraper kit/test/run.js); My Money v5.58. Read davan-scraper KIT-PLAN.md (open items on top).**
+**📚 24-Dec: My Kit skills.html v1.01 + DavanKit.apk k1; 6 models tested in a blank page (davan-scraper kit/test/run.js); My Money v5.59. Read davan-scraper KIT-PLAN.md (open items on top).**
 
 **🛍️ 24-Dec: NEW business.html v1.38 (online store page, watcher v1.5 works (jar + bracelet Live 24-Dec); Cloudinary photos built v1.36; open: edit-view prices; notes davan-scraper meesho-seller/MEESHO-FORM.md; 🛍️ button in My Money v5.48 · installed by APK DavanBusiness.apk b7 (widgets/business) - user wants the APK file · data on DB3 with its own passkey (24-Dec) · money app m58). Read davan-scraper meesho-seller/BUSINESS-PAGE-PLAN.md first; Meesho message wording still untested (no real order yet).**
 
-**💰 25-Dec: My Money money.html v5.58 · app m58 - notes on every payment, BoB payments on Day + Month, jobs on the Oracle runner. Read davan-scraper money/MONEY.md "25-Dec-2026 - SESSION SUMMARY" first (open items on top).**
+**💰 25-Dec: My Money money.html v5.59 · app m58 - notes on every payment, BoB payments on Day + Month, jobs on the Oracle runner. Read davan-scraper money/MONEY.md "25-Dec-2026 - SESSION SUMMARY" first (open items on top).**
 
 **💰 23-Dec: My Money live money.html v5.46 · app m54 - Loans (family + phone parts), OD interest box, coach. Read davan-scraper money/MONEY.md "23-Dec-2026 - SESSION SUMMARY" first (open items there); coach plan money/COACH-PLAN.md.**
 

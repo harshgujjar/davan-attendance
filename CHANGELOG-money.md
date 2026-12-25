@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+**v5.59 (25-Dec-2026)** - Serial numbers in every list (user: "add serial number in all other lists also"): payments, sectors, SIPs, picks, alerts, papers, tax, dividends, buys ... Rows that are facts (Put in, Worth now) and totals get none. One step after drawing: `snLists` + the headings in `SN_H`; buy / sell ledgers and My record number from the oldest = 1. Display only.
+
 **v5.58 (25-Dec-2026)** - Property page: 📜 TAX PAID rows have serial numbers (newest on top = highest number, oldest = 1, like the IIFL tips). Display only.
 
 **v5.57 (25-Dec-2026)** - Payments made from Bank of Baroda (UPI, Netflix, city corporation) now show on the Month page and count in its totals; before, they were only on Accounts > BoB. EMIs, SIPs and LIC stay out because the Axis -> BoB transfer counts them. The money job adds the lines (no new reads / writes); `flAc` names the bank. Also: 📝 notes now work on every payment - his bank pages, the Cards page and Month > Card spends had no tap (`nId`); a redraw no longer wipes a half-typed note (`S.nD`, `render`); a saved note stays on screen until the job has it (`nPend`, localStorage mm_npend).
