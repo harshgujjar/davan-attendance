@@ -5,14 +5,26 @@
    Limits (numbers, words for the cut-offs) can be changed from data: money-advisor.json "cfg" (ADV.cfg is merged with it). */
 (function (G) {
   var ADV = {};
-  ADV.ver = 2; /* v2 = score from trend + momentum (back-test 08-Dec-2026) */
-  ADV.cfg = { buy: { g: 80, y: 85, r: 95 }, avoid: 50, keep: 40, atrStop: 4, stopMin: 6, stopMax: 20, rr: 2, hold: 126, costPct: 0.65,
+  ADV.ver = 3; /* v2 = score from trend + momentum (back-test 08-Dec-2026); v3 = no fixed target: stop or 6 months (25-Dec-2026) */
+  ADV.cfg = { buy: { g: 80, y: 85, r: 95 }, avoid: 50, keep: 40, atrStop: 4, stopMin: 6, stopMax: 20, rr: 2, hold: 126, costPct: 0.65, sellTgt: 0 /* 1 = sell at the target again */, judgeN: 30 /* finished picks before My record is judged */,
     w: { t200: 10, t50x: 10, t50: 5, t200r: 5, adx: 10, rs12: 15, rs6: 15, rs3: 10, hl: 10, vol: 10 } };
 
   function sma(a, p) { var o = new Array(a.length), s = 0; for (var i = 0; i < a.length; i++) { s += a[i]; if (i >= p) s -= a[i - p]; o[i] = i >= p - 1 ? s / p : null; } return o; }
   function ema(a, p) { var o = new Array(a.length), k = 2 / (p + 1), e = null; for (var i = 0; i < a.length; i++) { if (a[i] == null) { o[i] = null; continue; } e = e == null ? a[i] : a[i] * k + e * (1 - k); o[i] = e; } return o; }
   function wilder(a, p) { var o = new Array(a.length), s = 0, v = null; for (var i = 0; i < a.length; i++) { if (i < p) { s += a[i]; o[i] = null; if (i === p - 1) { v = s / p; o[i] = v; } } else { v = (v * (p - 1) + a[i]) / p; o[i] = v; } } return o; }
 
+  /* Indian shares only: a price that OPENS more than 35% below the last close and stays there is a split / bonus / demerger the price source did
+     not correct (the exchange does not let a share open that low by itself) - older prices are scaled so it is not read as a crash.
+     Real crashes fall during the day (Yes Bank 06-Mar-2020) and are kept. */
+  ADV.clean = function (b) {
+    if (!b || !b.o || !b.c) return b; var f = 1, any = 0, n = b.c.length, x = null;
+    for (var i = n - 1; i >= 0; i--) {
+      if (f !== 1) { if (!x) { x = { d: b.d, v: b.v }; ['o', 'h', 'l', 'c'].forEach(function (k) { x[k] = b[k].slice(); }); }
+        ['o', 'h', 'l', 'c'].forEach(function (k) { if (x[k][i] != null) x[k][i] = x[k][i] * f; }); }
+      if (i && b.o[i] > 0 && b.c[i - 1] > 0 && b.o[i] / b.c[i - 1] < 0.65 && Math.abs(b.c[i] / b.o[i] - 1) < 0.15) { f *= b.o[i] / b.c[i - 1]; any = Math.max(any, b.c[i - 1] / b.o[i]); }
+    }
+    if (!x) return b; x.adj = any; return x;
+  };
   /* all indicator lines for one share: bars = { d, o, h, l, c, v } (oldest first) */
   ADV.series = function (b) {
     var n = b.c.length, c = b.c, h = b.h.map(function (x, i) { return x == null ? c[i] : x; }), l = b.l.map(function (x, i) { return x == null ? c[i] : x; }), v = b.v || [];
@@ -120,13 +132,16 @@
     return { q: Q, bad: Q.filter(function (x) { return x.s < 0; }).length, good: Q.filter(function (x) { return x.s > 0; }).length };
   };
 
+  /* how a 🟢 share is sold (v3: the 5-year test did better without a fixed target) */
+  ADV.sellTxt = function (T) { return ADV.cfg.sellTgt ? ' · target ' + ADV.rs(T.tgt) + ' (+' + T.tgtPct.toFixed(0) + '%) in up to 6 months' : ' · no fixed target: let it rise, sell at the stop or after 6 months'; };
+
   /* the answer: 🟢 buy / 🟡 wait / 🔴 avoid + what to do */
   ADV.verdict = function (T, F, mood, held) {
     if (!T || T.score == null) return { v: 'na', t: 'Not enough price history yet (needs about 10 months)' };
     var m = mood || 'g', thr = ADV.thr(m), s = T.score, bad = F ? F.bad : 0, v = s >= thr && bad === 0 ? 'buy' : s < ADV.cfg.avoid || bad >= 3 ? 'avoid' : 'wait', r = ADV.round, todo, why = [];
     if (s >= thr && bad) why.push('price looks good, but the company check has a ❌');
     if (s >= ADV.cfg.buy.g && s < thr) why.push('score is good, but the market is ' + (m === 'r' ? 'weak' : 'cautious') + ', so it needs ' + thr);
-    if (v === 'buy') todo = (held ? 'Can add · b' : 'B') + 'uy ' + ADV.rs(T.lo) + ' – ' + ADV.rs(T.hi) + ' · stop ' + ADV.rs(T.stop) + ' (−' + T.stopPct.toFixed(0) + '%) · target ' + ADV.rs(T.tgt) + ' (+' + T.tgtPct.toFixed(0) + '%) in up to 6 months';
+    if (v === 'buy') todo = (held ? 'Can add · b' : 'B') + 'uy ' + ADV.rs(T.lo) + ' – ' + ADV.rs(T.hi) + ' · stop ' + ADV.rs(T.stop) + ' (−' + T.stopPct.toFixed(0) + '%)' + ADV.sellTxt(T);
     else if (v === 'wait') {
       /* gap 1 (08-Dec-2026): always a price or an event to watch, never a bare score */
       var w = [], trig;
