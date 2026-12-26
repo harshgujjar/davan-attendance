@@ -1,5 +1,7 @@
 # Session handoff - read this first (short, current state only)
 
+🖼️ 26-Dec: Meesho product photo sets DONE for tester, razor, glue stick, scissors, pencil combo, comb; open: hair band box (needs new photo + counts), plain pouch for the pencil combo: davan-scraper meesho-seller/BUSINESS.md Open items + poster-tool/README.md.
+
 🧮 27-Dec: My Business v1.73 + watcher v2.3 LIVE (Watcher page per product, laptop fills Meesho from it; first real form = the line tester, read the laptop log after it); before any business.html release run `node tools/test_business.js`; notes + open items: davan-scraper meesho-seller/CALCULATOR.md.
 
 **🖥️ 24-Dec: PC Doctor remote server (meshcentral on davan-mesh) is PAUSED till 4-Jan-2027 (back by itself 5-Jan 00:05 IST) - Money + Business jobs run on that machine as a GitHub runner (davan-scraper money/runner.json, Actions -> Runner switch; top of money/MONEY.md). GitHub minutes were over.**
