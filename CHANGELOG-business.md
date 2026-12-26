@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.42 (26-Dec-2026) - Calculator: website price box on top; alone it shows the most to pay at the shop. calcOut, V.calc.
+
 v1.41 (26-Dec-2026) - Calculator: delivery drop-down by item (67 and 75 seen on own listings, 90 and 120 guesses). V.calc.
 
 v1.40 (26-Dec-2026) - Calculator on Home: from the shop price, the Meesho price to set, the website price (highlighted), profit, buy / do not buy, packs. Delivery taken from the Pricing page when seen. V.calc, calcOut, calIn, shipSeen.

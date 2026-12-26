@@ -7,7 +7,7 @@ Keep THIS file short: replace old lines, do not append history (history goes in 
 
 **📚 24-Dec: My Kit skills.html v1.01 + DavanKit.apk k1; 6 models tested in a blank page (davan-scraper kit/test/run.js); My Money v5.59. Read davan-scraper KIT-PLAN.md (open items on top).**
 
-**🛍️ 24-Dec: NEW business.html v1.41 (online store page, watcher v1.7 works (jar + bracelet Live 24-Dec); Cloudinary photos built v1.36; open: edit-view prices; notes davan-scraper meesho-seller/MEESHO-FORM.md; 🛍️ button in My Money v5.48 · installed by APK DavanBusiness.apk b7 (widgets/business) - user wants the APK file · data on DB3 with its own passkey (24-Dec) · money app m58). Read davan-scraper meesho-seller/BUSINESS-PAGE-PLAN.md first; Meesho message wording still untested (no real order yet).**
+**🛍️ 24-Dec: NEW business.html v1.42 (online store page, watcher v1.7 works (jar + bracelet Live 24-Dec); Cloudinary photos built v1.36; open: edit-view prices; notes davan-scraper meesho-seller/MEESHO-FORM.md; 🛍️ button in My Money v5.48 · installed by APK DavanBusiness.apk b7 (widgets/business) - user wants the APK file · data on DB3 with its own passkey (24-Dec) · money app m58). Read davan-scraper meesho-seller/BUSINESS-PAGE-PLAN.md first; Meesho message wording still untested (no real order yet).**
 
 **💰 25-Dec: My Money money.html v5.60 · app m58 - share rules tested every Saturday, notes on every payment, BoB payments on Day + Month, jobs on the Oracle runner. Read davan-scraper money/MONEY.md "25-Dec-2026 - SESSION SUMMARY" first (open items on top).**
 
