@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      1.7
+// @version      1.8
 // @description  Copies the Meesho catalog form into the My Business app while you fill it. Reads only; never types, fills or submits.
 // @match        https://supplier.meesho.com/*
 // @updateURL    https://harshgujjar.github.io/davan-attendance/business-watch.user.js
@@ -18,7 +18,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '1.7', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '1.8', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -46,7 +46,8 @@
   function money(re) { var m = re.exec(document.body.innerText); return m ? +m[1].replace(/,/g, '') : null; }
   function breakdown() {
     var settle = money(/Bank settlement amount\s*₹\s*([\d.,]+)/i); if (settle === null) return null;
-    var b = { settle: settle, price: money(/Meesho price\s*₹\s*([\d.,]+)/i), commission: money(/Commission fee[^\n]*\s*₹\s*([\d.,]+)/i) || 0, tax: money(/Tax \(GST, TCS, TDS\)\s*-?\s*₹\s*([\d.,]+)/i) || 0, ship: money(/Shipping \(added separately\)\s*₹\s*([\d.,]+)/i) };
+    var b = { settle: settle, price: money(/Meesho price\s*₹\s*([\d.,]+)/i), commission: money(/Commission fee[^\n]*\s*₹\s*([\d.,]+)/i) || 0, tax: 0, ship: money(/Shipping \(added separately\)\s*₹\s*([\d.,]+)/i) };
+    if (b.price !== null) b.tax = Math.round((b.price - b.commission - settle) * 100) / 100; /* v1.8: the label is only "Tax" now */
     b.buyer = b.price !== null && b.ship !== null ? b.price + b.ship : null; return b;
   }
   function hist(s) { lg(s.replace(/(Address|Pincode)[^]*/, '$1 changed')); E.hist.push({ t: now(), s: s }); if (E.hist.length > 150) E.hist.shift(); }

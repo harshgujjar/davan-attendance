@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.46 + watcher v1.8 (26-Dec-2026) - The bracelet showed 184 (a guess) as "Customer sees this"; Meesho says 168. A guess now says "Our estimate" with a button to type Meesho's price; the Price breakdown the watcher reads counts too; bracelet and jar filled once from the user's screenshots. Meesho tax was wrong below GST 18: now worked out as Meesho does. New product field feeH (typed tax), store mCut / mShipGst; no extra reads. The calculator is not changed yet. webOf, meeshoCut, fee, perPiece, earn, profitAt, seenFix, webP; watcher breakdown.
+
 v1.45 (26-Dec-2026) - Products showed only the set price (110), not what the customer sees (166). The card now shows the website price, the set price + delivery, and % off from the website price; from the Pricing page or typed in Edit price, stock, else "about". New fields web, webAt, webSet on the product; no extra reads. webOf, pCard, saveP.
 
 v1.44 (26-Dec-2026) - Calculator: typing the website price fills the Shop price box with the most to pay. calAuto, calIn.

@@ -112,7 +112,7 @@ nav[hidden]{display:none!important}
 <body>
 <div id="v"></div><nav id="nav" hidden></nav><div id="zoom"></div><div id="toast"></div>
 <script>
-var BZ_VER = '1.45', BZ_DATE = '26 Dec 2026, 3:18 pm', BZ_STAMP = '26/12 3.18pm';   /* change all three with every version */
+var BZ_VER = '1.46', BZ_DATE = '26 Dec 2026, 3:37 pm', BZ_STAMP = '26/12 3.37pm';   /* change all three with every version */
 var CREDIT = 'Built by Harsha Gujjar with the support of Vijayalakshmi 💛';
 var FB = { apiKey: 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w', authDomain: 'davan-student-portal.firebaseapp.com',
   databaseURL: 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app', projectId: 'davan-student-portal' };
@@ -260,7 +260,7 @@ async function load(first) {
     if (ev && ev.d) S.EV = (await dec(ev.d, S.key)).ev || [];
     S.synced = Date.now(); S.err = ''; got = !!(r && r.d);
   } catch (e) { if (e && e.name === 'OperationError') throw e; S.err = e.message || String(e); appLog('⚠️ could not load: ' + S.err); if (!S.D) S.D = blank(); }
-  S.D = Object.assign(blank(), S.D); var reg = got && register(), ch = applyEvents() || reg; await cachedPhotos(); if (S.open) draw(true); await loadPhotos();
+  S.D = Object.assign(blank(), S.D); var reg = got && register(), sf = got && seenFix(), ch = applyEvents() || reg || sf; await cachedPhotos(); if (S.open) draw(true); await loadPhotos();
   if (ch || ls('biz_dirty')) save(true); else { await cacheSave(); if (!first || S.open) draw(true); }
   var m = today().slice(0, 7), pr = sums(m); ls('biz_profit', JSON.stringify({ m: m, v: pr.profit }));
   return got;
@@ -276,10 +276,19 @@ async function loadPhotos() {
 function photos(p) { return (p && S.PH[p.id + p.ph]) || []; }
 
 /* ---------- sums ---------- */
-function fee(p) { return p && p.fee != null ? p.fee : 12; }
+/* v1.46: what Meesho really cuts (matches 4 price breakdowns to the paisa): TCS + TDS 0.6% on the sale without GST, plus the part of the 18% GST on
+   delivery that the product's own GST rate does not cover. The two rates can be changed in the store data (mCut, mShipGst). */
+function meeshoCut(price, ship, gst) { var st = S.D.store || {}, net = 1 + (gst || 0) / 100, c = st.mCut == null ? 0.6 : st.mCut, g = st.mShipGst == null ? 18 : st.mShipGst;
+  return ((price + ship) * c / 100 + ship * Math.max(0, g - (gst || 0)) / 100) / net; }
+function fee(p) {
+  if (!p || !p.price) return 0;
+  if (p.feeH != null && p.feeH !== '') return +p.feeH;
+  if (p.bank && p.bank.price === p.price && p.bank.settle > 0) return p.price - p.bank.settle;
+  return meeshoCut(p.price, webOf(p).v - p.price, p.gst);
+}
 function expected(o) { var p = prod(o.pid); return Math.max(0, (o.price - fee(p)) * o.qty); }
 function gstIn(amount, rate) { return amount * rate / (100 + rate); }
-function perPiece(p) { var g = gstIn(p.price - fee(p), p.gst || 0); return p.price - fee(p) - (p.cost || 0) - (p.pack == null ? 12 : p.pack) - Math.round(g); }
+function perPiece(p) { return p.price - fee(p) - gstIn(p.price, p.gst || 0) - (p.cost || 0) - (p.pack == null ? 12 : p.pack); }
 function sums(prefix, days) {
   var from = days ? Date.now() - (days - 1) * 86400000 : 0, keep = function (t) { return days === 1 ? ist(t).toISOString().slice(0, 10) === today() : days ? t >= from : ist(t).toISOString().slice(0, 7) === prefix; };
   var o = orders().filter(function (x) { return !x.loose && x.st !== 'closed' && keep(x.at); });
@@ -576,19 +585,29 @@ V.orders = function () {
 function webOf(p) {
   if (!p.price) return null;
   var m = p.market, s = m && m.cust > 0 ? { v: m.cust, set: m.bank || p.price, at: m.at || 0 } : null;
+  var b = p.bank, ba = Math.max.apply(null, [0].concat(Object.keys(p.wids || {}).map(function (k) { return +p.wids[k] || 0; })));
+  if (b && b.buyer > 0 && b.price > 0 && (!s || ba >= s.at)) s = { v: b.buyer, set: b.price, at: ba };
   if (p.web > 0 && (!s || (p.webAt || 0) >= s.at)) s = { v: p.web, set: p.webSet || p.price, at: p.webAt || 0, hand: 1 };
   if (s && s.set === p.price) return s;
   return { v: p.price + (s && s.v > s.set ? s.v - s.set : Math.round(shipSeen())), about: 1 };
 }
+/* v1.46: prices read from the user's own Meesho screenshots of 26-Dec-2026; filled once, never over a newer or typed price */
+var SEEN = [{ n: /cuff/i, set: 110, web: 168, at: 1798278840000 }, { n: /shaker/i, set: 115, web: 190, at: 1798279020000 }];
+function seenFix() { var ch = false;
+  prods().forEach(function (p) { SEEN.forEach(function (x) {
+    if (!x.n.test(p.name || '') || p.price !== x.set || p.webAt !== undefined || (p.market && p.market.cust && (p.market.at || 0) >= x.at)) return;
+    p.web = x.web; p.webAt = x.at; p.webSet = x.set; touch(p); ch = true; appLog('Meesho price filled: ' + p.name + ' ' + x.web); }); });
+  return ch; }
 function pCard(p) {
   var ph = photos(p), w = webOf(p), show = w ? w.v : p.price, off = p.mrp > show ? Math.round((p.mrp - show) / p.mrp * 100) : 0;
   return '<div class="c"><div class="it" style="margin-bottom:12px">' + (ph[0] ? '<img src="' + ph[0] + '" alt="" data-z>' : '<span class="noimg">' + ic('cam') + '</span>') + '<div><span class="badge ' + (p.live ? '' : 'a') + '">' + stat_(p) + '</span>' + (p.market && /Losing/i.test(p.market.insight) ? ' <span class="badge a">⚠️ ' + esc(p.market.insight) + '</span>' : '') + '<br><b>' + esc(p.name) + '</b><div class="price">' + (w && w.about ? '<span style="font-size:14px;font-weight:400">about </span>' : '') + inr(show) + (off ? '<s>' + inr(p.mrp) + '</s><em>' + off + '% off</em>' : '') + '</div>' +
-    (w ? '<small>Customer sees this on Meesho</small><small>You set ' + inr(p.price) + (w.v > p.price ? ' + delivery ' + inr(w.v - p.price) : '') + '</small><small>' + (w.about ? 'Not checked on Meesho yet' : (w.hand ? 'Typed ' : 'Seen ') + dstr(w.at)) + '</small>' : '') + '<small>' + (p.stock || 0) + ' in stock' + (p.sku ? ' · ' + esc(p.sku) : '') + '</small></div></div>' +
+    (w ? '<small>' + (w.about ? 'Our estimate. Not seen on Meesho yet' : 'Customer sees this on Meesho') + '</small><small>You set ' + inr(p.price) + (w.v > p.price ? ' + delivery ' + inr(w.v - p.price) : '') + '</small>' + (w.about ? '' : '<small>' + (w.hand ? 'Checked ' : 'Seen ') + dstr(w.at) + '</small>') : '') + '<small>' + (p.stock || 0) + ' in stock' + (p.sku ? ' · ' + esc(p.sku) : '') + '</small></div></div>' +
     (ph.length > 1 ? '<div class="ph">' + ph.slice(1, 4).map(function (s) { return '<img src="' + s + '" alt="Product photo" data-z>'; }).join('') + '</div>' : '') +
-    '<div class="two">' + btn('Share', A('shareP', p.id)) + btn('Edit price, stock', A('editP', p.id), 'l') + '</div></div>';
+    (w && w.about && p.live ? btn('Type the price Meesho shows', A('webP', p.id), 'y') : '') + '<div class="two">' + btn('Share', A('shareP', p.id)) + btn('Edit price, stock', A('editP', p.id), 'l') + '</div></div>';
 }
-function earn(p) { var g = Math.round(gstIn(p.price - fee(p), p.gst || 0));
-  return '<div class="c">' + kv('Price you set', inr(p.price)) + kv('Meesho charges, about', '− ' + inr(fee(p))) + kv('Your cost', '− ' + inr(p.cost)) + kv('Packing', '− ' + inr(p.pack == null ? 12 : p.pack)) + kv('GST at ' + (p.gst || 0) + '%', '− ' + inr(g)) + kv('<span style="color:#0E0F12">You keep</span>', '<span class="g1">' + inr(perPiece(p)) + '</span>') + '</div>'; }
+function earn(p) { var m = function (v) { return (v < 0 ? '− ₹' : '₹') + Math.abs(Math.round(v * 100) / 100); }, k = perPiece(p), w = webOf(p);
+  return '<div class="c">' + (w ? kv('Customer pays' + (w.about ? ', our estimate' : ''), m(w.v)) + kv('Delivery', '− ' + m(w.v - p.price)) : '') + kv('Price you set', m(p.price || 0)) + kv('Meesho tax', '− ' + m(fee(p))) + kv('Bank gets', m((p.price || 0) - fee(p))) + kv('GST at ' + (p.gst || 0) + '%', '− ' + m(gstIn(p.price || 0, p.gst || 0))) + kv('Your cost', p.cost ? '− ' + m(p.cost) : 'not added') + kv('Packing', '− ' + m(p.pack == null ? 12 : p.pack)) +
+    kv('<span style="color:#0E0F12">You keep' + (p.cost ? '' : ', before your cost') + '</span>', '<span class="g1"' + (k < 0 ? ' style="color:#B42318"' : '') + '>' + m(k) + '</span>') + '</div>'; }
 V.products = function () {
   var p = PID && prod(PID), list = prods();
   if (!p && list.length === 1) p = list[0];
@@ -707,7 +726,7 @@ async function watchPull() {
       if (pr && pr.at > (+ls('biz_pr') || 0)) {
         ((await dec(pr.d, S.key)).rows || []).forEach(function (r) {
           var m = prods().filter(function (x) { return x.sku === r.sku; })[0]; if (!m) return appLog('⚠️ pricing row not matched: ' + r.sku);
-          if (r.bank && m.price !== r.bank) { m.hist = (m.hist || []).concat({ t: pr.at, s: 'Price on Meesho: ' + (m.price || '-') + ' → ' + r.bank }); m.price = r.bank; m.fee = Math.round(r.bank * 0.85) / 100; }
+          if (r.bank && m.price !== r.bank) { m.hist = (m.hist || []).concat({ t: pr.at, s: 'Price on Meesho: ' + (m.price || '-') + ' → ' + r.bank }); m.price = r.bank; }
           if (r.stock != null) m.stock = r.stock; if (r.catalog) m.catalog = r.catalog;
           m.market = Object.assign({ at: pr.at }, r); touch(m); got = m.name;
         });
@@ -757,11 +776,11 @@ V.calc = function () {
   return head('Price calculator', '<div class="c" style="background:#FFF3B0">' + f('other', '🌐 <b>Website price on Meesho (buyer pays), ₹</b>', '200') + '<div class="lab">Type only this to see what to pay at the shop.</div></div><div class="c">' + f('cost', 'Shop price of 1 piece, ₹ (fills by itself from the website price)', '10') + f('mine', 'Try my own Meesho price, ₹ (optional)', '') +
     f('want', 'Profit I want, ₹', S.D.store.minProfit || 25) + f('gst', 'GST %', '18') + f('pack', 'Packing, ₹', '10') + '<label for="c_pick">Delivery by item</label><select id="c_pick" onchange="if(this.value){calIn(\'ship\', this.value); $(\'c_ship\').value=this.value}"><option value="">Choose by item…</option><option value="67">₹67 · light: jewellery, stationery (seen)</option><option value="75">₹75 · small: jar (seen)</option><option value="90">₹90 · medium (guess)</option><option value="120">₹120 · heavy or big (guess)</option></select>' + f('ship', 'Delivery buyer pays, ₹', shipSeen()) + '</div><div id="cout">' + calcOut() + '</div>', 0);
 };
-/* profit on one piece at a Meesho price: about 1% tax, GST inside the price, cost and packing */
-function profitAt(p, price) { return Math.round(price * 0.99 - gstIn(price, p.gst || 0) - (p.cost || 0) - (p.pack == null ? 12 : p.pack)); }
+/* profit on one piece at a Meesho price: Meesho tax, GST inside the price, cost and packing */
+function profitAt(p, price, cust) { var ship = cust > price ? cust - price : webOf(p) ? webOf(p).v - p.price : shipSeen(); return Math.round(price - meeshoCut(price, ship, p.gst) - gstIn(price, p.gst || 0) - (p.cost || 0) - (p.pack == null ? 12 : p.pack)); }
 function marketCard(p) {
   var m = p.market; if (!m) return '';
-  var floor = S.D.store.minProfit || 20, now = profitAt(p, m.bank), rec = m.rbank ? profitAt(p, m.rbank) : null;
+  var floor = S.D.store.minProfit || 20, now = profitAt(p, m.bank, m.cust), rec = m.rbank ? profitAt(p, m.rbank, m.rcust) : null;
   var say = !p.cost ? 'Add the cost per piece to see your profit.' : rec === null ? 'Meesho suggests no change.' : rec >= floor ? 'Their price still leaves ' + inr(rec) + '. You can accept it.' : 'Keep your price. Theirs leaves only ' + inr(rec) + ' a piece.';
   return '<h2>Meesho pricing</h2><div class="c">' + (m.insight ? '<span class="badge a">' + esc(m.insight) + '</span>' : '') + kv('Your price' + (m.cust ? ' (buyer pays ' + inr(m.cust) + ')' : ''), inr(m.bank) + (p.cost ? ' · profit ' + inr(now) : '')) +
     (m.rbank ? kv('Meesho suggests' + (m.rcust ? ' (buyer pays ' + inr(m.rcust) + ')' : ''), inr(m.rbank) + (p.cost ? ' · profit ' + inr(rec) : '')) : '') + '<p><b>' + say + '</b></p><div class="lab">Seen ' + dstr(m.at, 1) + ' on the Pricing page</div></div>';
@@ -841,7 +860,7 @@ V.form = function () {
   var p = FORM, T_ = Object.assign({}, TPL, S.D.store.templates || {}), f = function (id, label, val, num, ph) { return '<label for="f_' + id + '">' + label + '</label><input id="f_' + id + '" value="' + esc(val == null ? '' : val) + '"' + (num ? ' inputmode="decimal"' : '') + ' placeholder="' + (ph || '') + '">'; };
   return head(p.isNew ? 'New product' : 'Edit product', (p.isNew ? '<label>What is it?</label><div class="tabs" style="flex-wrap:wrap">' + Object.keys(T_).map(function (k) { return '<button ' + A('tpl', k) + ' class="' + (p.type === k ? 's' : '') + '">' + k + '</button>'; }).join('') + '</div>' : '') +
     f('name', 'Short name', p.name) + f('cost', 'Cost per piece, ₹', p.cost, 1) + f('price', 'Meesho price you set, ₹', p.price, 1, 'leave empty and I will suggest one') + (p.isNew ? '' : f('web', 'Website price the customer sees, ₹', p.web, 1, webOf(p) ? String(webOf(p).v) : '')) + f('stock', 'Pieces with you', p.stock, 1) + f('size', 'Size', p.size) + f('weight', 'Packed weight, g', p.weight, 1) +
-    (p.isNew ? '' : f('rprice', 'Returns price, ₹', p.rprice, 1) + f('mrp', 'MRP, ₹', p.mrp, 1) + f('fee', 'Meesho charges per piece, ₹', p.fee, 1, '12') + f('pack', 'Packing per piece, ₹', p.pack, 1, '12') + f('reorder', 'Tell me to re-order at', p.reorder, 1, '3') + f('listing', 'Full product name', p.listing) + f('desc', 'Description', p.desc) + f('cat', 'Category', p.cat) + f('hsn', 'HSN code', p.hsn) + f('gst', 'GST %', p.gst, 1) + f('material', 'Material', p.material) + f('sku', 'SKU', p.sku) + f('catalog', 'Meesho catalog ID', p.catalog) + f('link', 'Product link', p.link) + f('supplier', 'Supplier', p.supplier) + f('maker', 'Maker and country', p.maker) +
+    (p.isNew ? '' : f('rprice', 'Returns price, ₹', p.rprice, 1) + f('mrp', 'MRP, ₹', p.mrp, 1) + f('feeH', 'Meesho tax per piece, ₹ (empty = worked out)', p.feeH, 1, p.price ? String(Math.round(fee(Object.assign({}, p, { feeH: null })) * 100) / 100) : '') + f('pack', 'Packing per piece, ₹', p.pack, 1, '12') + f('reorder', 'Tell me to re-order at', p.reorder, 1, '3') + f('listing', 'Full product name', p.listing) + f('desc', 'Description', p.desc) + f('cat', 'Category', p.cat) + f('hsn', 'HSN code', p.hsn) + f('gst', 'GST %', p.gst, 1) + f('material', 'Material', p.material) + f('sku', 'SKU', p.sku) + f('catalog', 'Meesho catalog ID', p.catalog) + f('link', 'Product link', p.link) + f('supplier', 'Supplier', p.supplier) + f('maker', 'Maker and country', p.maker) +
       '<label>Listed on Meesho?</label><div class="two">' + btn((p.live ? '✅ ' : '') + 'Live', A('live'), p.live ? 'g' : 'y') + '</div>') +
     '<div class="two">' + btn('Cancel', A('go', 'products'), 'l') + btn('Save', A('saveP')) + '</div>' + (p.isNew ? '' : btn('Remove this product', A('delP', p.id), 'l')));
 };
@@ -953,7 +972,7 @@ function toast(m, ms) { var o = $('toast'); o.textContent = m; o.style.display =
 function copy(v) { var ok = function () { toast('Copied'); }, old = function () { var a = document.createElement('textarea'); a.value = v; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); ok(); } catch (e) { toast('Could not copy'); } a.remove(); };
   try { navigator.clipboard.writeText(v).then(ok, old); } catch (e) { old(); } }
 function share(txt) { try { if (IN_APP && window.GROCAPP && GROCAPP.share) return GROCAPP.share(txt); } catch (e) {} if (navigator.share) navigator.share({ text: txt }).catch(function () {}); else copy(txt); }
-var FK = ['web', 'name', 'cost', 'price', 'stock', 'size', 'weight', 'rprice', 'mrp', 'fee', 'pack', 'reorder', 'listing', 'desc', 'cat', 'hsn', 'gst', 'material', 'sku', 'catalog', 'link', 'supplier', 'maker'], NUMK = ['web', 'cost', 'price', 'stock', 'weight', 'rprice', 'mrp', 'fee', 'pack', 'reorder', 'gst'];
+var FK = ['web', 'feeH', 'name', 'cost', 'price', 'stock', 'size', 'weight', 'rprice', 'mrp', 'fee', 'pack', 'reorder', 'listing', 'desc', 'cat', 'hsn', 'gst', 'material', 'sku', 'catalog', 'link', 'supplier', 'maker'], NUMK = ['web', 'feeH', 'cost', 'price', 'stock', 'weight', 'rprice', 'mrp', 'fee', 'pack', 'reorder', 'gst'];
 function formRead() { if (!$('f_name')) return null; var o = {}; FK.forEach(function (k) { var e = $('f_' + k); if (!e) return; var v = e.value.trim(); o[k] = v === '' ? (NUMK.indexOf(k) >= 0 ? null : '') : NUMK.indexOf(k) >= 0 ? +v : v; }); return o; }
 function order(id) { return S.D.orders.filter(function (o) { return o.id === id; })[0]; }
 var ACT = {
@@ -985,6 +1004,8 @@ var ACT = {
     var old = prod(p.id) || {}; if (!p.web) { p.web = null; p.webAt = p.webSet = null; } else if (p.web !== old.web) { p.webAt = Date.now(); p.webSet = p.price; }
     delete p.isNew; touch(p); S.D.products = mergeList(S.D.products, [p]); PID = p.id; FORM = null; P = 'products'; save(); scrollTo(0, 0); toast(isNew ? 'Saved. The listing text is ready to copy.' : 'Saved');
   },
+  webP: function (x) { var p = prod(x), v = prompt('Price the customer sees on Meesho for ' + p.name + ', ₹ (Meesho panel, Price Breakdown, Customer Price)', ''); if (v === null || !v.trim()) return; v = +v.replace(/[^\d.]/g, '');
+    if (!(v >= p.price)) return toast('It must be ' + inr(p.price) + ' or more'); p.web = v; p.webAt = Date.now(); p.webSet = p.price; touch(p); save(); toast('Saved'); },
   delP: function (x) { var p = prod(x); if (!confirm('Remove “' + p.name + '” from this page? Meesho is not touched.')) return; p.del = 1; touch(p); PID = null; FORM = null; P = 'products'; save(); },
   studio: function (x) { if (x) { if (PS.pid !== x) { PS.items = []; PS.chart = null; } PS.pid = x; PS.folder = ''; } else if (!PS.pid && prods()[0]) PS.pid = prods()[0].id; go('studio'); },
   stProd: function (x) { if (PS.pid !== x || PS.folder) PS.items.forEach(function (i) { i.saved = 0; }); PS.pid = x; PS.folder = ''; draw(); },
