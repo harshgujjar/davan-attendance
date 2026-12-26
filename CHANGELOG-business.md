@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.45 (26-Dec-2026) - Products showed only the set price (110), not what the customer sees (166). The card now shows the website price, the set price + delivery, and % off from the website price; from the Pricing page or typed in Edit price, stock, else "about". New fields web, webAt, webSet on the product; no extra reads. webOf, pCard, saveP.
+
 v1.44 (26-Dec-2026) - Calculator: typing the website price fills the Shop price box with the most to pay. calAuto, calIn.
 
 v1.43 (26-Dec-2026) - Calculator says "Your landing price" (most to pay per piece with GST and transport). calcOut.
