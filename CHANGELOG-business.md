@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.65 + watcher v2.1 (26-Dec-2026) - A draft on the catalog list was skipped (user's screenshot: Meesho writes "Drafts", the watcher knew only "Draft"), and the closed form's boxes stayed in the panel, so it looked unfinished. Both fixed; each catalog is on its own line. The app matches one left-over draft to the one product waiting for it. qcRows, sendQc, scan, show, watchPull.
+
 v1.64 (26-Dec-2026) - Calculator: "Never go below ₹..." for the chosen pack in no 3 (user: the line was only in the chat): the loss line, the safe price (store.safeProfit, 15) and where my price stands, in red / orange / green; "No loss at" row in no 4. Also on saved items and in the offline file. calFloor, calSide.
 
 watcher v2.0 (26-Dec-2026) - "Fill from my product" (user: "pack of 2 build it"): on the Add Single Catalog form it copies an old product's details into the empty boxes for the chosen pack, with a new SKU and the price of a pack approved in the calculator. Green = filled, orange = he fills (stock, packed weight, a choice that is not in the list, a price made with another GST). Starts only on a tap, has Stop, never presses Save or Submit. Reads DB3 biz/<id>/s once per tap (encrypted), no new writes. unz, plan, pick, put_, fillNow, fillBox.

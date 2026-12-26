@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      2.0
+// @version      2.1
 // @description  Copies the Meesho catalog form into the My Business app while you fill it. Fills empty boxes from an old product only when you tap Fill. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://www.meesho.com/AlphaGiftsDVG*
@@ -19,7 +19,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '2.0', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '2.1', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -55,7 +55,7 @@
   function fresh() { E = { wid: 'w' + now().toString(36), at: now(), st: 'draft', form: {}, pics: [], picsAt: 0, bank: null, cost: null, pack: 10, hist: [] }; descTold = false; }
   function keep() { E.at = now(); dirty = true; GM_setValue('entry', E); GM_setValue('dirty', true); show(); }
   /* the catalog list (Single Uploads): each row's File Id, QC status and picture, so the app marks Live / QC error by itself */
-  var FID = /\d{10,}\s*-\s*\d+\s*-\s*\d+\s*-\s*[A-Z]{2}/, FIDS = new RegExp(FID.source, 'g'), ST = /QC\s*Pass|QC\s*Error|QC\s*in\s*Progress|Action\s*Required|\bDraft\b/i, qcBusy = false, qcTold = '', listNote = '';
+  var FID = /\d{10,}\s*-\s*\d+\s*-\s*\d+\s*-\s*[A-Z]{2}/, FIDS = new RegExp(FID.source, 'g'), ST = /QC\s*Pass|QC\s*Error|QC\s*in\s*Progress|Action\s*Required|\bDrafts?\b/i, qcBusy = false, qcTold = '', listNote = '';
   function picOf(r) {
     var i = r.querySelector('img'); if (i && i.src) return i.src;
     var all = r.querySelectorAll('*'); for (var k = 0; k < all.length; k++) { var m = /url\("?([^")]+)/.exec(getComputedStyle(all[k]).backgroundImage || ''); if (m) return m[1]; }
@@ -71,7 +71,7 @@
       while (r.parentElement && r.parentElement !== document.body && ((r.parentElement.innerText || '').match(FIDS) || []).length <= 1) { r = r.parentElement; if (/^(TR|LI)$/.test(r.tagName)) break; }
       var text = r.innerText || '', st = ST.exec(text); if (!st) continue;
       var t = text.split(/[\n\t]+/).map(function (s) { return s.trim(); }).filter(Boolean), at = t.findIndex(function (s) { return FID.test(s); });
-      done[fid] = 1; out.push({ fid: fid, st: st[0].toLowerCase().replace(/\s+/g, ' '), cat: at > 0 ? t[at - 1] : '', img: picOf(r) });
+      done[fid] = 1; out.push({ fid: fid, st: st[0].toLowerCase().replace(/\s+/g, ' ').replace('drafts', 'draft'), cat: at > 0 ? t[at - 1] : '', img: picOf(r) });
     }
     return out;
   }
@@ -79,7 +79,7 @@
     var c = setup(); if (!c || qcBusy) return;
     var page = document.body.innerText; if (!/QC Status|QC Pass/i.test(page)) { listNote = ''; return; }
     var rows = qcRows(), snap = JSON.stringify(rows), ids = (page.match(FIDS) || []).length, seenNow = ids + ':' + rows.length;
-    listNote = rows.length ? rows.map(function (r) { return (r.st === 'qc pass' ? '✅ Live' : r.st === 'qc error' ? '❌ QC error' : r.st.replace('qc', 'QC')) + ' · ' + r.cat; }).join(' | ') + (snap === GM_getValue('qc', '') ? ' · sent ✅' : '') : '⚠️ Catalog list not read (' + ids + ' File Ids seen)';
+    listNote = rows.length ? rows.map(function (r) { return (r.st === 'qc pass' ? '✅ Live' : r.st === 'qc error' ? '❌ QC error' : r.st === 'draft' ? '📝 Draft, not submitted' : r.st === 'action required' ? '⚠️ Action required' : '⏳ ' + r.st.replace('qc', 'QC')) + ' · ' + r.cat; }).join(' | ') + (snap === GM_getValue('qc', '') ? ' · sent ✅' : '') : '⚠️ Catalog list not read (' + ids + ' File Ids seen)';
     if (seenNow !== qcTold) { qcTold = seenNow; lg('list page ' + location.pathname + ': ' + ids + ' file ids, ' + rows.length + ' rows' + (rows.length ? '' : ' ❌')); }
     show(); if (!rows.length || snap === GM_getValue('qc', '')) return;
     qcBusy = true;
@@ -142,7 +142,7 @@
     if (FB) return;   /* the boxes are being filled: read them after that */
     var page = document.body.innerText, form = onForm();
     if (/Front Image/.test(page) && told !== 'p' + location.pathname + form) { told = 'p' + location.pathname + form; lg('picture page ' + location.pathname + ' · form ' + form + ' · boxes ' + document.querySelectorAll(Q).length); }
-    if (!form) { if (E && E.form.listing && /Front Image/.test(page) && page.indexOf(E.form.listing.slice(0, 40)) >= 0) grabPics(); show(); return; } /* a catalog shown without boxes */
+    if (!form) { els = {}; prev = ''; if (/^Price .* saved$/.test(note)) note = ''; if (E && E.form.listing && /Front Image/.test(page) && page.indexOf(E.form.listing.slice(0, 40)) >= 0) grabPics(); show(); return; } /* a catalog shown without boxes */
     var o = read(), snap = JSON.stringify(o);
     if (snap !== prev) { prev = snap; show(); return; } /* wait until typing stops */
     var keys = Object.keys(o).join(' ');
@@ -375,7 +375,7 @@
     var s = $('s'); if (!setup()) { if (!$('code')) { s.innerHTML = '<p>Paste the setup code from the app (Settings → Laptop watcher).</p><input id="code" type="password"><button id="go">Connect</button>'; $('go').onclick = function () { GM_setValue('setup', $('code').value.trim()); if (!setup()) { GM_setValue('setup', ''); $('code').value = ''; $('code').placeholder = 'That code is not right'; return; } s.innerHTML = ''; show(); }; } return; }
     var html = '', g = E ? E.form : {};
     var onList = listNote || prNote;
-    html += '<p><b>' + (prNote ? 'My prices' : listNote ? 'My catalogs' : onForm() ? 'Watching' : /Front Image/.test(document.body.innerText) ? 'Copying pictures' : 'Open a catalog form') + '</b>' + (E && !onList ? ' · ' + (E.st === 'submitted' ? '⏳ Submitted' : '📝 Draft') + '<br>' + (dirty ? '⏳ saving' : '✅ saved ' + new Date(GM_getValue('savedAt', E.at)).toLocaleTimeString()) : '') + '</p>' + (onList ? '<p><b>' + esc(onList) + '</b></p>' : '') + (note ? '<p>' + esc(note) + '</p>' : '');
+    html += '<p><b>' + (prNote ? 'My prices' : listNote ? 'My catalogs' : onForm() ? 'Watching' : /Front Image/.test(document.body.innerText) ? 'Copying pictures' : 'Open a catalog form') + '</b>' + (E && !onList ? ' · ' + (E.st === 'submitted' ? '⏳ Submitted' : '📝 Draft') + '<br>' + (dirty ? '⏳ saving' : '✅ saved ' + new Date(GM_getValue('savedAt', E.at)).toLocaleTimeString()) : '') + '</p>' + (onList ? '<p><b>' + esc(onList).split(' | ').join('<br>') + '</b></p>' : '') + (note ? '<p>' + esc(note) + '</p>' : '');
     if (E && E.bank && !onList) { var b = E.bank, stale = g.price && b.price !== null && +g.price !== b.price, gst = +g.gst || 0;
       html += stale ? '<p>⚠️ Check price breakdown again for ₹' + esc(g.price) + '</p>' : '<p>You get ₹' + b.settle + (b.buyer ? ' · buyer pays ₹' + b.buyer : '') + (E.cost ? '<br>Profit about ₹' + Math.round(b.settle - (b.price || +g.price) * gst / (100 + gst) - E.cost - E.pack) : '') + '</p>'; }
     Object.keys(els).forEach(function (k) { var v = els[k].value; html += '<div class="l" data-k="' + k + '"><span>' + (!v ? '⚠️' : g[k] === String(v).trim() && !dirty ? '✅' : '⏳') + ' ' + F[k] + '</span><span>' + esc(v || 'empty') + '</span></div>'; });
