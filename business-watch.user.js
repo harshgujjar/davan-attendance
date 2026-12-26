@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      2.3
+// @version      2.4
 // @description  Copies the Meesho catalog form into the My Business app while you fill it. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://www.meesho.com/AlphaGiftsDVG*
@@ -19,7 +19,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '2.3', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '2.4', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -166,6 +166,7 @@
     var b = breakdown();
     if (b && JSON.stringify(b) !== JSON.stringify(E.bank)) { E.bank = b; hist('Price breakdown: you get ₹' + b.settle + (b.buyer ? ', buyer pays ₹' + b.buyer : '')); changed++; }
     if (changed) keep(); else show();
+    autoTable();
     if (!descTold && E.form.desc && els.desc && document.activeElement !== els.desc) { descTold = true; popup('All data saved. ' + emptyText()); }
   }
   function emptyText() { var m = Object.keys(els).filter(function (k) { return !els[k].value && !/^(importer|brand|skuid)/.test(k); }).map(function (k) { return F[k]; }); return m.length ? m.length + (m.length === 1 ? ' box' : ' boxes') + ' still empty: ' + m.join(', ') + '.' : 'No box is empty.'; }
@@ -262,6 +263,7 @@
   /* the same choice is written differently in different categories: "Pack Of 2" or "2", "G" or "Gm" */
   function ways(k, v) { v = String(v).trim(); var L = [v], add = function (a) { a.forEach(function (x) { if (!L.some(function (y) { return gstSame(x, y); })) L.push(x); }); }, m;
     if (k === 'qty' && (m = /(\d+)/.exec(v))) add(['Pack Of ' + m[1], m[1], 'Set Of ' + m[1]]);
+    if (k === 'hsn' && (m = /^(\d{6})(\d\d)?$/.exec(v))) add([m[1], m[1] + '00']);   /* Meesho often lists only the first 6 digits */
     if (k === 'size' && /^(free|one)\b/i.test(v)) add(['Free Size', 'Free', 'One Size']);
     if (k === 'unit' && /^c/i.test(v)) add(['Cm', 'cms', 'Centimeter', 'Centimeters']);
     if (k === 'wunit' && /^g/i.test(v)) add(['G', 'Gm', 'Gms', 'Gram', 'Grams']);
@@ -315,7 +317,7 @@
   async function fillNow(pl, name, c, id) {
     if (FB) return; if (!onForm()) return popup('Open Add Single Catalog first.', 1);
     var o0 = read(), has0 = o0.sku || o0.skuid;
-    if (id && has0 && pl.o.sku && ![o0.sku, o0.skuid].some(function (x) { return x && same_(x, pl.o.sku); })) return popup('This form already has ' + has0 + ' in it. Open a new Add Single Catalog for ' + name + '.', 1);
+    if (id && has0 && pl.o.sku && ![o0.sku, o0.skuid].some(function (x) { return x && sameSku(x, pl.o.sku); })) return popup('This form already has ' + has0 + ' in it. Open a new Add Single Catalog for ' + name + '.', 1);
     FB = true; STOP = false; LISTS = {}; var st = {}, res = { ok: [], ask: [], kept: [], gone: [], id: id, name: name }, path = location.pathname;
     /* an earlier catalog must not get this one's boxes */
     if (newForm(o0)) retire();
@@ -343,6 +345,29 @@
     hist('Filled from ' + name); lg('fill done: ' + res.ok.length + ' ok, to do [' + res.ask.map(function (a) { return a[0]; }).join(' ') + ']' + (res.kept.length ? ', kept [' + res.kept.map(function (a) { return a[0]; }).join(' ') + ']' : '') + (res.gone.length ? ', not on the page [' + res.gone.join(' ') + ']' : '') + (STOP ? ' · stopped' : ''));
     FB = false; FR = { res: res, stop: STOP }; prev = ''; fillBox(); show();
   }
+  /* v2.0 wrote "...-01-2" when the SKU was already in the app: still the same product */
+  function sameSku(a, b) { a = String(a).trim().toUpperCase(); b = String(b).trim().toUpperCase(); var x = /^(.*-\d\d)-\d$/; return a === b || a.replace(x, '$1') === b || b.replace(x, '$1') === a; }
+  /* v2.4: the price boxes come only after the Size is chosen. When they show up empty, the calculator's prices of this SKU go in by themselves, once */
+  var TT = '', TB = false, TN = 0;
+  async function autoTable() {
+    var c = setup(), sku = els.sku && els.sku.value.trim() || els.skuid && els.skuid.value.trim(), g = els.gst && els.gst.value.trim();
+    if (!c || FB || TB || !E || !sku || !g || !els.price || !els.mrp || els.price.value || els.rprice && els.rprice.value || els.mrp.value || now() < TN) return;
+    var key = E.wid + sku + '|' + g; if (TT === key || TABLE.some(function (k) { return els[k] && els[k] === document.activeElement; })) return;
+    TB = true; var p = null, path = location.pathname;
+    try { var j = await getJ(DB + c.b + '/s.json'), D = await open_(j.d, c.k), L = (D.products || []).filter(function (x) { return !x.del && x.price && x.sku; }); p = L.filter(function (x) { return x.sku.toUpperCase() === sku.toUpperCase(); })[0] || L.filter(function (x) { return sameSku(x.sku, sku); })[0]; }
+    catch (e) { TB = false; TN = now() + 15000; lg('❌ prices not read: ' + (e.message || e)); return; }
+    TT = key; TB = false; read();
+    if (FB || location.pathname !== path || !els.price || els.price.value || els.mrp && els.mrp.value) return;
+    if (!p) { note = 'No price in the app for ' + sku + '. Save it in the calculator and approve it.'; lg('no price for ' + sku); return show(); }
+    if (!gstSame(p.gst, g)) { note = '⚠️ Prices not filled: the calculator used GST ' + p.gst + '%, this form has ' + g + '.'; lg('prices not filled, GST ' + p.gst + ' / ' + g); return show(); }
+    FB = true; STOP = false; var o = planOf(p).o, ok = [], no = []; o.skuid = sku; FR0 = FR; FR = { now: 'Prices from the calculator', n: 1 }; fillBox();
+    try { for (var i = 0; i < TABLE.length && !STOP; i++) { var k = TABLE[i]; read(); if (!els[k] || els[k].value) continue; if (o[k] && (await put_(k, o[k])) === 'ok') { ok.push(k); mark(k, '#12B76A'); } else { no.push(k); mark(k, '#F79009'); } } } catch (e) { lg('❌ prices: ' + (e.message || e)); }
+    FB = false; FR = FR0; if (FR && FR.res) { var R = FR.res; ok.forEach(function (k) { if (R.ok.indexOf(k) < 0) R.ok.push(k); }); R.gone = R.gone.filter(function (k) { return TABLE.indexOf(k) < 0; }); R.ask = R.ask.filter(function (a) { return TABLE.indexOf(a[0]) < 0; }).concat(no.map(function (k) { return [k, o[k] ? 'write ' + o[k] : 'empty in the app']; })); FR.t = now(); }
+    if (p.cost) E.cost = p.cost; if (p.pack != null) E.pack = p.pack;
+    note = ok.length ? '✅ From the calculator: ' + ok.map(function (k) { return F[k] + ' ' + o[k]; }).join(', ') + (no.length ? '. You fill: ' + no.map(function (k) { return F[k]; }).join(', ') : '') : 'Type the prices yourself.';
+    lg('prices from the app: ok [' + ok.join(' ') + '] to do [' + no.join(' ') + ']'); prev = ''; fillBox(); show();
+  }
+  var FR0 = null;
   /* "Use": the box on Meesho has something else than the app */
   async function useApp(i) {
     var r = FR && FR.res, a = r && r.kept[i]; if (!a || FB) return; FB = true; STOP = false; var ok = false;
@@ -433,12 +458,13 @@
   /* ---- floating panel ---- */
   var host = document.createElement('div'); host.id = 'mbw'; var sr = host.attachShadow({ mode: 'open' }); var pos = GM_getValue('pos', { r: 14, b: 14 });
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  sr.innerHTML = '<style>#p{position:fixed;z-index:2147483647;width:290px;background:#fff;color:#111;border:1px solid #ccc;border-radius:14px;box-shadow:0 8px 28px #0004;font:13px system-ui,sans-serif;overflow:hidden}#h{background:#0E0F12;color:#fff;padding:9px 12px;cursor:move;display:flex;justify-content:space-between;user-select:none}#x{cursor:pointer;padding:0 6px}#c{padding:8px 12px;max-height:55vh;overflow:auto}.l{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid #eee;cursor:pointer}.l span:last-child{color:#555;max-width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}input,textarea,select{width:100%;box-sizing:border-box;margin:4px 0;padding:6px}button{background:#0E0F12;color:#fff;border:0;border-radius:99px;padding:7px 14px;cursor:pointer}#m{position:fixed;z-index:2147483647;left:50%;top:40%;transform:translate(-50%,-50%);width:340px;background:#fff;color:#111;border-radius:16px;box-shadow:0 12px 60px #0007;padding:18px;font:14px system-ui,sans-serif;display:none;text-align:center}</style><div id="p"><div id="h"><b>My Business v' + VER + '</b><span id="x">—</span></div><div id="c"><div id="w"></div><div id="s"></div><div id="f"></div></div></div><div id="m"><p id="mt"></p><button id="ok">OK</button></div>';
+  sr.innerHTML = '<style>#p{position:fixed;z-index:2147483647;width:290px;background:#fff;color:#111;border:1px solid #ccc;border-radius:14px;box-shadow:0 8px 28px #0004;font:13px system-ui,sans-serif;overflow:hidden}#h{background:#0E0F12;color:#fff;padding:9px 12px;cursor:move;display:flex;justify-content:space-between;user-select:none}#x{cursor:pointer;padding:0 6px}#c{padding:8px 12px;max-height:55vh;overflow:auto}.l{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid #eee;cursor:pointer}.l span:last-child{color:#555;max-width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}input,textarea,select{width:100%;box-sizing:border-box;margin:4px 0;padding:6px}button{background:#0E0F12;color:#fff;border:0;border-radius:99px;padding:7px 14px;cursor:pointer}#m{position:fixed;z-index:2147483647;left:50%;top:40%;transform:translate(-50%,-50%);width:340px;background:#fff;color:#111;border-radius:16px;box-shadow:0 12px 60px #0007;padding:18px;font:14px system-ui,sans-serif;display:none;text-align:center}</style><div id="p"><div id="h"><b>My Business v' + VER + '</b><span id="x">—</span></div><div id="c"><div id="u"></div><div id="w"></div><div id="s"></div><div id="f"></div></div></div><div id="m"><p id="mt"></p><button id="ok">OK</button></div>';
   var $ = function (i) { return sr.getElementById(i); };
   function place() { var p = $('p'); p.style.right = pos.r + 'px'; p.style.bottom = pos.b + 'px'; p.style.width = min ? '190px' : '290px'; $('c').style.display = min ? 'none' : ''; }
   function popup(t, bad) { $('mt').textContent = (bad ? '⚠️ ' : '✅ ') + t; $('m').style.display = 'block'; }
+  var NEWV = '';
   function show() {
-    fillBox();
+    fillBox(); $('u').innerHTML = NEWV ? '<a href="' + APP + 'business-watch.user.js?v=' + esc(NEWV) + '" target="_blank" style="display:block;background:#B42318;color:#fff;border-radius:10px;padding:9px 12px;margin-bottom:8px;font-weight:700;text-decoration:none">Old watcher. Tap here to install v' + esc(NEWV) + ', then refresh this page.</a>' : '';
     var s = $('s'); if (!setup()) { if (!$('code')) { s.innerHTML = '<p>Paste the setup code from the app (Settings → Laptop watcher).</p><input id="code" type="password"><button id="go">Connect</button>'; $('go').onclick = function () { GM_setValue('setup', $('code').value.trim()); if (!setup()) { GM_setValue('setup', ''); $('code').value = ''; $('code').placeholder = 'That code is not right'; return; } s.innerHTML = ''; show(); }; } return; }
     var html = '', g = E ? E.form : {};
     var onList = listNote || prNote;
@@ -459,6 +485,7 @@
     addEventListener('mousemove', mv); addEventListener('mouseup', up); d.preventDefault(); };
   document.body.appendChild(host); place(); show(); lg('started on ' + location.pathname);
   setInterval(function () { try { scan(); } catch (e) { note = '⚠️ ' + e.message; lg('❌ ' + e.message); show(); } send(); sendQc(); sendPrices(); sendLog(); }, 1200);
-  /* a newer watcher is out: say so (Tampermonkey also updates it by itself, usually within a day) */
-  GM_xmlhttpRequest({ method: 'GET', url: APP + 'business-watch.json?t=' + now(), onload: function (r) { try { var v = JSON.parse(r.responseText).ver; if (v !== VER) { note = 'New watcher v' + v + ': click the link in the app to update.'; show(); } } catch (e) {} } });
+  /* a newer watcher is out: a button that installs it (Tampermonkey also updates by itself, but often a day later) */
+  function newer() { GM_xmlhttpRequest({ method: 'GET', url: APP + 'business-watch.json?t=' + now(), onload: function (r) { try { var v = JSON.parse(r.responseText).ver; if (v !== VER) { NEWV = v; show(); } } catch (e) {} } }); }
+  newer(); setInterval(newer, 600000);
 })();
