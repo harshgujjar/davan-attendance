@@ -1,6 +1,6 @@
 # Session handoff - read this first (short, current state only)
 
-🧮 26-Dec: My Business v1.53 LIVE (new calculator + Saved items + safe app, watcher v1.9); before any business.html release run `node tools/test_business.js`; notes + open items: davan-scraper meesho-seller/CALCULATOR.md.
+🧮 26-Dec: My Business v1.54 LIVE (new calculator + Saved items + safe app, watcher v1.9); before any business.html release run `node tools/test_business.js`; notes + open items: davan-scraper meesho-seller/CALCULATOR.md.
 
 **🖥️ 24-Dec: PC Doctor remote server (meshcentral on davan-mesh) is PAUSED till 4-Jan-2027 (back by itself 5-Jan 00:05 IST) - Money + Business jobs run on that machine as a GitHub runner (davan-scraper money/runner.json, Actions -> Runner switch; top of money/MONEY.md). GitHub minutes were over.**
 **26-Dec: a second free cloud machine is being asked for automatically (no space yet) - when the alert says it is ready, move Money + Business there; how to check + steps: money/ORACLE.md in davan-scraper.**

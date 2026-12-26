@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.54 (26-Dec-2026) - Calculator: weight of 1 piece + empty bag (user: delivery depends on weight). Each pack shows its parcel weight and its own delivery, with a warning at the last piece before 250 g / 500 g / 1 kg. A heavier step takes the real delivery of the user's own product of that weight, else an estimate (+20 / +50, store data shipSteps can change it). "Delivery for my pack" takes the real charge from Meesho. Products get a packed weight (pwt), so the calculator learns by itself. Saved items keep the weights; also in the offline file. calG, calStep, calLearn, calDel, shipFor, calWt, calKnown, ACT.pwt.
+
 v1.53 (26-Dec-2026) - "🟢 MY SHOP, Alpha Gifts" on top of every calculator card with the user's own numbers (1 piece, pack, Meesho form, all packs, saved items, a product's lowest safe price) and in the offline file (user: use it in all places). The name comes from the store data, without "DVG". calName, calTag.
 
 v1.52 (26-Dec-2026) - Calculator pack section (user: no difference between other seller and my shop): an orange OTHER SELLER box and a green MY SHOP box, each with its price per piece, one line that says same / cheaper / costlier / loss, and the steps table titled "My shop: how my price is made". Also on saved items and in the offline file. No data change. calWho, calMe, calVs, calHint, calBody, calForm.
