@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.61 (26-Dec-2026) - Calculator: new part 4 "Compare packs side by side" (1 piece and two packs of choice, all steps, the best profit marked), and every part of the page has a serial number and its own colour, with a "Page order" list on top to jump (user asked both). Same numbers on a saved item and in the offline file. The two packs are saved with the item. CSEC, calNo, calIndex, calJump, calSide.
+
 v1.60 (26-Dec-2026) - Calculator: "🔄 Auto price" in the MY SHOP box, and in the pack card after a price is typed (user: give refresh so a typed price can go back to auto). The pack and a typed delivery stay. Also in the offline file. calBack, calBackB.
 
 v1.59 (26-Dec-2026) - Calculator: the "Try my own Meesho price" box is gone (user: remove it), in the app and the offline file. An item saved earlier with its own price keeps it, and shows the box only when that item is changed. calForm.
