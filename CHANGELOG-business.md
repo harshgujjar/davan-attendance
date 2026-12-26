@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.66 + watcher v2.2 (26-Dec-2026) - The bracelet had shaker photos and GST 18 (user's screenshot). Cause: a new Meesho form was written into the last product until its SKU was typed (watcher v1.6, 21:01 to 21:23). Now an empty form or a new photo closes the last product first; unsent data waits in an outbox. GST of the bracelet goes back to 3 once; Edit product shows the photos with ✕ (asks first). The watcher no longer sets packing to 10, and reads the delivery in the price breakdown more loosely (it was never read on the real page; the log keeps the text). retire, newForm, sendOne, send, breakdown, seenFix, phOff.
+
 v1.65 + watcher v2.1 (26-Dec-2026) - A draft on the catalog list was skipped (user's screenshot: Meesho writes "Drafts", the watcher knew only "Draft"), and the closed form's boxes stayed in the panel, so it looked unfinished. Both fixed; each catalog is on its own line. The app matches one left-over draft to the one product waiting for it. qcRows, sendQc, scan, show, watchPull.
 
 v1.64 (26-Dec-2026) - Calculator: "Never go below ₹..." for the chosen pack in no 3 (user: the line was only in the chat): the loss line, the safe price (store.safeProfit, 15) and where my price stands, in red / orange / green; "No loss at" row in no 4. Also on saved items and in the offline file. calFloor, calSide.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      2.1
+// @version      2.2
 // @description  Copies the Meesho catalog form into the My Business app while you fill it. Fills empty boxes from an old product only when you tap Fill. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://www.meesho.com/AlphaGiftsDVG*
@@ -19,7 +19,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '2.1', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '2.2', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -47,12 +47,16 @@
   function money(re) { var m = re.exec(document.body.innerText); return m ? +m[1].replace(/,/g, '') : null; }
   function breakdown() {
     var settle = money(/Bank settlement amount\s*₹?\s*([\d.,]+)/i); if (settle === null) return null;
-    var b = { settle: settle, price: money(/(?:^|\n)\s*(?:Meesho|Selling) price\s*₹?\s*([\d.,]+)/i), commission: money(/Commission fee[^\n]*\s*₹\s*([\d.,]+)/i) || 0, tax: 0, ship: money(/Shipping \(added separately\)\s*₹\s*([\d.,]+)/i) };
+    var b = { settle: settle, price: money(/(?:^|\n)\s*(?:Meesho|Selling) price\s*₹?\s*([\d.,]+)/i), commission: money(/Commission fee[^\n]*\s*₹\s*([\d.,]+)/i) || 0, tax: 0, ship: money(/Shipping[\s\S]{0,40}?added\s+separately[^₹\d]{0,40}₹\s*([\d.,]+)/i) };
+    if (b.ship === null && told !== 'ship' + settle) { told = 'ship' + settle; var ti = document.body.innerText.search(/Shipping[\s\S]{0,40}separately/i); lg('delivery not read' + (ti < 0 ? ', the line is not on the page' : ': ' + JSON.stringify(document.body.innerText.slice(ti, ti + 90)))); }
     if (b.price !== null) b.tax = Math.round((b.price - b.commission - settle) * 100) / 100; /* v1.8: the label is only "Tax" now */
     b.buyer = b.price !== null && b.ship !== null ? b.price + b.ship : null; return b;
   }
   function hist(s) { lg(s.replace(/(Address|Pincode)[^]*/, '$1 changed')); E.hist.push({ t: now(), s: s }); if (E.hist.length > 150) E.hist.shift(); }
-  function fresh() { E = { wid: 'w' + now().toString(36), at: now(), st: 'draft', form: {}, pics: [], picsAt: 0, bank: null, cost: null, pack: 10, hist: [] }; descTold = false; }
+  function fresh() { E = { wid: 'w' + now().toString(36), at: now(), st: 'draft', form: {}, pics: [], picsAt: 0, bank: null, cost: null, pack: null, hist: [] }; descTold = false; }
+  /* v2.2: a new, empty form never writes into the last product. What was not sent yet waits in the outbox */
+  function retire() { if (E && dirty) { var o = GM_getValue('outbox', []); o.push(E); GM_setValue('outbox', o.slice(-5)); } if (E) lg('new form: ' + (E.form.sku || E.wid) + ' closed'); E = null; dirty = false; GM_setValue('entry', null); GM_setValue('dirty', false); }
+  function newForm(o) { return !!(E && E.form.sku && !o.sku && !o.skuid); }
   function keep() { E.at = now(); dirty = true; GM_setValue('entry', E); GM_setValue('dirty', true); show(); }
   /* the catalog list (Single Uploads): each row's File Id, QC status and picture, so the app marks Live / QC error by itself */
   var FID = /\d{10,}\s*-\s*\d+\s*-\s*\d+\s*-\s*[A-Z]{2}/, FIDS = new RegExp(FID.source, 'g'), ST = /QC\s*Pass|QC\s*Error|QC\s*in\s*Progress|Action\s*Required|\bDrafts?\b/i, qcBusy = false, qcTold = '', listNote = '';
@@ -147,8 +151,9 @@
     if (snap !== prev) { prev = snap; show(); return; } /* wait until typing stops */
     var keys = Object.keys(o).join(' ');
     if (keys !== seen) { seen = keys; lg('form read: ' + Object.keys(o).length + ' boxes [' + keys + ']' + (Object.keys(o).length < 30 ? ' ❌ fewer than expected' : '')); }
+    if (newForm(o)) retire();
     var sku = o.sku || o.skuid;
-    if (E && ((sku && E.form.sku && sku !== E.form.sku && sku !== E.form.skuid) || E.st === 'submitted' && o.listing && o.listing !== E.form.listing)) E = null;
+    if (E && ((sku && E.form.sku && sku !== E.form.sku && sku !== E.form.skuid) || E.st === 'submitted' && o.listing && o.listing !== E.form.listing)) retire();
     if (!E) { if (!Object.keys(o).some(function (k) { return o[k]; })) return show(); fresh(); }
     grabPics();
     var changed = 0;
@@ -181,15 +186,18 @@
     try { await req('POST', DB + c.b + '/in.json', JSON.stringify(await lock({ t: 'log', app: 'biz', who: 'watcher', dev: 'Laptop', lines: LG.slice(0, n) }, c.k))); LG = LG.slice(n); GM_setValue('lg', LG);
       GM_xmlhttpRequest({ method: 'GET', url: 'https://davan-release.harshgujjar.workers.dev/?money=1' }); } catch (e) {}
   }
+  async function sendOne(c, e) {
+    if (e.picsAt && GM_getValue('picsSent', '') !== e.wid + e.picsAt) { await req('PUT', DB + c.b + '/wp/' + e.wid + '.json', JSON.stringify({ d: await lock({ pics: e.pics }, c.k) })); GM_setValue('picsSent', e.wid + e.picsAt); }
+    await req('PUT', DB + c.b + '/w/' + e.wid + '.json', JSON.stringify({ at: e.at, d: await lock(Object.assign({}, e, { pics: [], ver: VER }), c.k) }));
+    await req('PUT', DB + c.b + '/wi.json', JSON.stringify(now()));
+  }
   async function send() {
-    var c = setup(); if (!dirty || sending || !c || !E || now() < wait) return;
-    sending = true; var stamp = E.at;
+    var c = setup(), out = GM_getValue('outbox', []); if (!dirty && !out.length || sending || !c || now() < wait) return;
+    sending = true; var e = E, stamp = E && E.at;
     try {
-      if (E.picsAt && GM_getValue('picsSent', '') !== E.wid + E.picsAt) { await req('PUT', DB + c.b + '/wp/' + E.wid + '.json', JSON.stringify({ d: await lock({ pics: E.pics }, c.k) })); GM_setValue('picsSent', E.wid + E.picsAt); }
-      await req('PUT', DB + c.b + '/w/' + E.wid + '.json', JSON.stringify({ at: stamp, d: await lock(Object.assign({}, E, { pics: [], ver: VER }), c.k) }));
-      await req('PUT', DB + c.b + '/wi.json', JSON.stringify(now()));
-      if (E.at === stamp) { dirty = false; GM_setValue('dirty', false); GM_setValue('savedAt', now()); }
-    } catch (e) { wait = now() + 10000; note = '⚠️ Not saved yet: ' + (e.message || e) + '. Trying again.'; lg('❌ not saved: ' + (e.message || e)); }
+      while (out.length) { await sendOne(c, out[0]); out = GM_getValue('outbox', []).slice(1); GM_setValue('outbox', out); }
+      if (dirty && e && e === E) { await sendOne(c, JSON.parse(JSON.stringify(e))); if (E === e && E.at === stamp) { dirty = false; GM_setValue('dirty', false); GM_setValue('savedAt', now()); } }
+    } catch (er) { wait = now() + 10000; note = '⚠️ Not saved yet: ' + (er.message || er) + '. Trying again.'; lg('❌ not saved: ' + (er.message || er)); }
     sending = false; show();
   }
   /* ---- v2.0: fill the form from an old product. Only on a tap, only empty boxes, never Save or Submit ---- */
@@ -281,7 +289,7 @@
     if (FB) return; if (!onForm()) return popup('Open Add Single Catalog first.', 1);
     FB = true; STOP = false; var o0 = read(), pl = plan(src, n, t, FP), res = { ok: [], ask: [], kept: [] }, path = location.pathname;
     /* an earlier catalog must not get this one's boxes */
-    if (E && E.form.sku && !o0.sku) { if (dirty) { try { await send(); } catch (e) {} } if (dirty) { FB = false; return popup('The last product is not saved yet. Check the internet and tap Fill again.', 1); } E = null; }
+    if (newForm(o0)) retire();
     if (!E) fresh(); lg('fill: ' + (src.sku || src.name) + ' → pack of ' + n + (t ? ' · price from ' + t.sku : ''));
     try {
       for (var i = 0; i < ORDER.length && !STOP; i++) { var k = ORDER[i]; if (location.pathname !== path || !onForm()) { STOP = true; break; }
@@ -348,8 +356,8 @@
     });
   }
   if (location.hostname === 'www.meesho.com') { setInterval(function () { sendShop(); sendLog(); }, 2500); return; }   /* the shop page: read only, no panel */
-  document.addEventListener('change', function (ev) { if (ev.target && ev.target.type === 'file') addPics(ev.target.files); }, true);
-  document.addEventListener('drop', function (ev) { if (ev.dataTransfer) addPics(ev.dataTransfer.files); }, true);
+  document.addEventListener('change', function (ev) { if (ev.target && ev.target.type === 'file') { if (newForm(onForm() ? read() : {})) retire(); addPics(ev.target.files); } }, true);
+  document.addEventListener('drop', function (ev) { if (ev.dataTransfer && ev.dataTransfer.files.length) { if (newForm(onForm() ? read() : {})) retire(); addPics(ev.dataTransfer.files); } }, true);
   /* ---- Save and Go Back / Submit Catalog ---- */
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('button'); if (!b || !E) return; var t = clean(b.innerText);
@@ -377,7 +385,7 @@
     var onList = listNote || prNote;
     html += '<p><b>' + (prNote ? 'My prices' : listNote ? 'My catalogs' : onForm() ? 'Watching' : /Front Image/.test(document.body.innerText) ? 'Copying pictures' : 'Open a catalog form') + '</b>' + (E && !onList ? ' · ' + (E.st === 'submitted' ? '⏳ Submitted' : '📝 Draft') + '<br>' + (dirty ? '⏳ saving' : '✅ saved ' + new Date(GM_getValue('savedAt', E.at)).toLocaleTimeString()) : '') + '</p>' + (onList ? '<p><b>' + esc(onList).split(' | ').join('<br>') + '</b></p>' : '') + (note ? '<p>' + esc(note) + '</p>' : '');
     if (E && E.bank && !onList) { var b = E.bank, stale = g.price && b.price !== null && +g.price !== b.price, gst = +g.gst || 0;
-      html += stale ? '<p>⚠️ Check price breakdown again for ₹' + esc(g.price) + '</p>' : '<p>You get ₹' + b.settle + (b.buyer ? ' · buyer pays ₹' + b.buyer : '') + (E.cost ? '<br>Profit about ₹' + Math.round(b.settle - (b.price || +g.price) * gst / (100 + gst) - E.cost - E.pack) : '') + '</p>'; }
+      html += stale ? '<p>⚠️ Check price breakdown again for ₹' + esc(g.price) + '</p>' : '<p>You get ₹' + b.settle + (b.buyer ? ' · buyer pays ₹' + b.buyer : '') + (E.cost ? '<br>Profit about ₹' + Math.round(b.settle - (b.price || +g.price) * gst / (100 + gst) - E.cost - (E.pack == null ? 10 : E.pack)) : '') + '</p>'; }
     Object.keys(els).forEach(function (k) { var v = els[k].value; html += '<div class="l" data-k="' + k + '"><span>' + (!v ? '⚠️' : g[k] === String(v).trim() && !dirty ? '✅' : '⏳') + ' ' + F[k] + '</span><span>' + esc(v || 'empty') + '</span></div>'; });
     s.innerHTML = html;
     if (onList) $('f').innerHTML = ''; else if (E && !$('cost')) { $('f').innerHTML = '<label>Your cost per piece, ₹<input id="cost" type="number"></label>'; $('cost').value = E.cost || ''; $('cost').onchange = function () { E.cost = +this.value || null; hist('Cost: ' + this.value); keep(); }; }
