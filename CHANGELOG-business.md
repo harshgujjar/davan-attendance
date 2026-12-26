@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.69 (26-Dec-2026) - Laptop: every page stands 3 across from 1000 px (user: "all pages make sure in laptop 3 per view"): products, orders, saved items, one product, Statement, Settings, Home; the boxes of Edit product; rows of buttons; the long Meesho form list goes below the cards in 3 columns. A page with only two cards shows two. Phone the same. deskLay, colsFor.
+
 v1.68 (26-Dec-2026) - Laptop: the calculator and a saved item stand in 3 columns side by side, in number order (1-2, 3-5, 6-10); before, one column was nearly empty (user: "3 pages not 2"). From 1000 px wide; the phone is the same. Also in the offline file. calLay, deskLay.
 
 v1.67 (26-Dec-2026) - Full HD photos have "✕ Remove" (asks first; the entry in S.D.pics is marked del, the file stays in Cloudinary and is not added again), and each product in the list has a button to its full page, which only opened by tapping the card (user: "can't delete this one, and this page doesn't show directly"). picGrid, picOff, pCard.
