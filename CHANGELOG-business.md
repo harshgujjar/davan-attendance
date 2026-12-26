@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.72 (26-Dec-2026) - My products: 3 cards in a row on the laptop in place of the full-width table, and on Home it stands below Upcoming (user). Single buttons on a laptop page are one column wide too. pTable, homeList, deskLay.
+
 v1.71 (26-Dec-2026) - New page "My products" (user): number, photo, name, what the customer sees (yellow), my price, my profit, stock; red line for a loss or a price that does not match Meesho. Home shows the first 10 with a button to the page; Products has a button to it too. Table on the laptop, cards on the phone. Reads only what the app has. pTable, plSort, homeList, V.plist, deskLay.
 
 v1.70 (26-Dec-2026) - Laptop: the top of Home (my shop, seller logins, Meesho owes you) stands in one row of 3; v1.69 had left it full width (user's screenshot). deskLay.
