@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.51 (26-Dec-2026) - Every price shows how it is made (user: "Website price 135, how? show all steps in all places"): shop price + packing + GST + Meesho tax + profit = Meesho Price, + delivery = website price. In the 1 piece box and card, both columns of the pack table, each pack of the list, the landing price, saved items, a product's lowest safe price and the offline file, with one line on why it is not a rupee less. Each step is rounded to the paisa so the steps always add up. calParts, calSteps, calWhy, calHow, keepOf, needSet, perPiece.
+
 v1.50 (26-Dec-2026) - The offline calculator now saves too (user: "build that here also"): name, type, SKU, Saved items, Change, Remove, kept on that phone only. Its "Copy for My Business" text is pasted at the bottom of Saved items in the app; pasting twice never doubles an item, a used SKU gets a new number, and everything arrives as Waiting. No new reads. Shared code in the CALC block: skuNew, calBoxes, calBody, calSnap, calPackText, calReadText; app: csPaste.
 
 v1.49 (26-Dec-2026) - Calculator (user: "show per piece cost me how much here only first"): right under the delivery box, "1 piece costs you" = shop + packing + GST + Meesho tax, with the Meesho Price, customer price and profit. Also on a saved item and in the offline file. No data or cost change. calCost, calIn, calForm.
