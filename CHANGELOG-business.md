@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.43 (26-Dec-2026) - Calculator says "Your landing price" (most to pay per piece with GST and transport). calcOut.
+
 v1.42 (26-Dec-2026) - Calculator: website price box on top; alone it shows the most to pay at the shop. calcOut, V.calc.
 
 v1.41 (26-Dec-2026) - Calculator: delivery drop-down by item (67 and 75 seen on own listings, 90 and 120 guesses). V.calc.
