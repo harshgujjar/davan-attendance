@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.59 (26-Dec-2026) - Calculator: the "Try my own Meesho price" box is gone (user: remove it), in the app and the offline file. An item saved earlier with its own price keeps it, and shows the box only when that item is changed. calForm.
+
 v1.58 (26-Dec-2026) - Calculator, yellow "Website price on Meesho" box: choose for how many pieces the price is (1 to 12) and see the Meesho Price, the profit and the most to pay the shop right there (user: "show the result here only, dont change any other boxes"). For 1 piece the rest works as before; for 2 or more nothing else changes. Saved with the item, also in the offline file. calYel, calV (otq, seen).
 
 v1.57 (26-Dec-2026) - Calculator explains every number (user: "show calculation in one line, all places, so I know how you got it"): the sum in small letters under each step, an AUTO / TYPED BY YOU mark with the reason on "My price for 1 piece", what "My website price" and "Meesho Price" are, and an "In simple words" box after the tables. Also on saved items, a product's safe price and in the offline file. calF, calLine, calWords, sub.
