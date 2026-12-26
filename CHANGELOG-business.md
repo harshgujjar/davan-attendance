@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.60 (26-Dec-2026) - Calculator: "🔄 Auto price" in the MY SHOP box, and in the pack card after a price is typed (user: give refresh so a typed price can go back to auto). The pack and a typed delivery stay. Also in the offline file. calBack, calBackB.
+
 v1.59 (26-Dec-2026) - Calculator: the "Try my own Meesho price" box is gone (user: remove it), in the app and the offline file. An item saved earlier with its own price keeps it, and shows the box only when that item is changed. calForm.
 
 v1.58 (26-Dec-2026) - Calculator, yellow "Website price on Meesho" box: choose for how many pieces the price is (1 to 12) and see the Meesho Price, the profit and the most to pay the shop right there (user: "show the result here only, dont change any other boxes"). For 1 piece the rest works as before; for 2 or more nothing else changes. Saved with the item, also in the offline file. calYel, calV (otq, seen).
