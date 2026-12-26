@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.57 (26-Dec-2026) - Calculator explains every number (user: "show calculation in one line, all places, so I know how you got it"): the sum in small letters under each step, an AUTO / TYPED BY YOU mark with the reason on "My price for 1 piece", what "My website price" and "Meesho Price" are, and an "In simple words" box after the tables. Also on saved items, a product's safe price and in the offline file. calF, calLine, calWords, sub.
+
 v1.56 (26-Dec-2026) - Calculator: "What to do now" under the comparison with the other seller (user: "costlier... it should say me what to do now"): lower / raise / keep the price, sell a bigger pack, or the most to pay per piece / leave it, with a button that fills it in. Same numbers as Smart advice. Also on saved items (text only) and in the offline file. calDo, calBest, calUse.
 
 v1.55 (26-Dec-2026) - Calculator: "My price for 1 piece" can be edited in "where the money goes" (6 × 40 = 240) and in the MY SHOP box (user: put 39 or 38 and show the data as soon as typed). It and the website price follow each other; it stays when the pack or the other seller changes (before, the typed price was dropped). Empty the box = the other seller's rate again. Saved with the item, also in the offline file. calEa, calSwap (keeps the keyboard open), calIn, calPack.
