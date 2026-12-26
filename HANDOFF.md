@@ -1,7 +1,7 @@
 # Session handoff - read this first (short, current state only)
 
 **🖥️ 24-Dec: PC Doctor remote server (meshcentral on davan-mesh) is PAUSED till 4-Jan-2027 (back by itself 5-Jan 00:05 IST) - Money + Business jobs run on that machine as a GitHub runner (davan-scraper money/runner.json, Actions -> Runner switch; top of money/MONEY.md). GitHub minutes were over.**
-**26-Dec: a second free cloud machine is being asked for automatically (no space yet) - when the alert says it is ready, move Money + Business there; steps at the top of money/MONEY.md in davan-scraper.**
+**26-Dec: a second free cloud machine is being asked for automatically (no space yet) - when the alert says it is ready, move Money + Business there; how to check + steps: money/ORACLE.md in davan-scraper.**
 Last updated: 03-Dec-2026. Old detail (history, done items, numbers): `HANDOFF-old.md` - grep it only when a task needs it.
 Keep THIS file short: replace old lines, do not append history (history goes in the changelogs / commit messages).
 
