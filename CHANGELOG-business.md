@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.68 (26-Dec-2026) - Laptop: the calculator and a saved item stand in 3 columns side by side, in number order (1-2, 3-5, 6-10); before, one column was nearly empty (user: "3 pages not 2"). From 1000 px wide; the phone is the same. Also in the offline file. calLay, deskLay.
+
 v1.67 (26-Dec-2026) - Full HD photos have "✕ Remove" (asks first; the entry in S.D.pics is marked del, the file stays in Cloudinary and is not added again), and each product in the list has a button to its full page, which only opened by tapping the card (user: "can't delete this one, and this page doesn't show directly"). picGrid, picOff, pCard.
 
 v1.66 + watcher v2.2 (26-Dec-2026) - The bracelet had shaker photos and GST 18 (user's screenshot). Cause: a new Meesho form was written into the last product until its SKU was typed (watcher v1.6, 21:01 to 21:23). Now an empty form or a new photo closes the last product first; unsent data waits in an outbox. GST of the bracelet goes back to 3 once; Edit product shows the photos with ✕ (asks first). The watcher no longer sets packing to 10, and reads the delivery in the price breakdown more loosely (it was never read on the real page; the log keeps the text). retire, newForm, sendOne, send, breakdown, seenFix, phOff.
