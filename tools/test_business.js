@@ -34,6 +34,7 @@ const shots = process.argv[2], root = path.join(__dirname, '..');
   await pg.fill('#c_pw', '260'); const c1 = await txt('#cxc'); ok('typed price: landing the same, extra profit', /Extra profit/.test(c1) && (c1.match(/₹60/g) || []).length === 2, c1);
   await pg.selectOption('#c_pq', '4'); ok('new pack takes the rate again', await val('pw') === '160', await val('pw')); await pg.selectOption('#c_pq', '6');
   if (shots) await pg.screenshot({ path: shots + '/b-calc.png', fullPage: true });
+  const pc = await pg.evaluate(() => calCost(Object.assign(calV({ cost: 40, want: 10, gst: 3, pack: 15, ship: 58 }))).replace(/<[^>]+>/g, ' ')); ok('1 piece costs: 66.48 for the 40 bracelet at 10 profit', /₹66\.48/.test(pc) && /₹77/.test(pc) && /₹135/.test(pc) && /₹10\.52/.test(pc), pc);
   /* 4. save, change, approve, product */
   await pg.click('[data-a=csSave]'); ok('no name, no save', await pg.evaluate(() => calcs().length) === 0); await pg.selectOption('#s_ty', 'Bracelet'); await pg.fill('#s_n', 'Beaded cuff'); ok('SKU made', await val2('s_sku') === 'BR-BEADED-CUFF-01', await val2('s_sku'));
   async function val2(i) { return pg.inputValue('#' + i); }
