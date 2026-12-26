@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      2.2
-// @description  Copies the Meesho catalog form into the My Business app while you fill it. Fills empty boxes from an old product only when you tap Fill. Never submits.
+// @version      2.3
+// @description  Copies the Meesho catalog form into the My Business app while you fill it. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://www.meesho.com/AlphaGiftsDVG*
 // @updateURL    https://harshgujjar.github.io/davan-attendance/business-watch.user.js
@@ -19,7 +19,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '2.2', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '2.3', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -259,73 +259,132 @@
   function esc_(el) { [el, document.activeElement, document.querySelector('[role=listbox],[role=menu]')].forEach(function (x) { if (x && !x.closest('#mbw')) x.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true })); });
     Array.prototype.forEach.call(document.querySelectorAll('[class*=MuiBackdrop]'), function (x) { if (seen_(x) && x.closest('[role=presentation]') && x.closest('[role=presentation]').querySelector('[role=listbox],[role=menu]')) fire(x, 'click'); }); }
   function listy(el) { return el.readOnly || el.getAttribute('aria-hidden') === 'true' || el.getAttribute('role') === 'combobox' || el.hasAttribute('aria-haspopup') || el.hasAttribute('aria-autocomplete') || !!(el.parentElement && el.parentElement.closest('[role=combobox],[aria-haspopup=listbox],[class*=MuiSelect],[class*=MuiAutocomplete]')); }
-  function leaves(v) { return Array.prototype.filter.call(document.querySelectorAll('[role=option],li,label,p,span,div'), function (x) { return !x.closest('#mbw') && x.textContent.length < 200 && gstSame(x.textContent, v) && seen_(x) && !Array.prototype.some.call(x.children, function (c) { return gstSame(c.textContent, v); }); }); }
-  async function pick(el, k, v) {
-    var before = leaves(v), boxes = Array.prototype.slice.call(document.querySelectorAll('input')), t = el;
+  /* the same choice is written differently in different categories: "Pack Of 2" or "2", "G" or "Gm" */
+  function ways(k, v) { v = String(v).trim(); var L = [v], add = function (a) { a.forEach(function (x) { if (!L.some(function (y) { return gstSame(x, y); })) L.push(x); }); }, m;
+    if (k === 'qty' && (m = /(\d+)/.exec(v))) add(['Pack Of ' + m[1], m[1], 'Set Of ' + m[1]]);
+    if (k === 'size' && /^(free|one)\b/i.test(v)) add(['Free Size', 'Free', 'One Size']);
+    if (k === 'unit' && /^c/i.test(v)) add(['Cm', 'cms', 'Centimeter', 'Centimeters']);
+    if (k === 'wunit' && /^g/i.test(v)) add(['G', 'Gm', 'Gms', 'Gram', 'Grams']);
+    return L; }
+  function any_(a, vs) { return vs.some(function (v) { return gstSame(a, v); }); }
+  var INLIST = '[role=option],[role=menuitem],[role=listbox],[role=menu],[role=presentation],[role=dialog],li', LISTS = {};
+  function leaves(vs) { return Array.prototype.filter.call(document.querySelectorAll('[role=option],li,label,p,span,div'), function (x) { return !x.closest('#mbw') && x.textContent.length < 200 && any_(x.textContent, vs) && seen_(x) && !Array.prototype.some.call(x.children, function (c) { return any_(c.textContent, vs); }); }); }
+  function words() { return Array.prototype.filter.call(document.querySelectorAll('[role=option],li,label,p,span,div,button'), function (x) { return !Array.prototype.some.call(x.children, function (c) { return c.textContent.trim(); }) && !x.closest('#mbw') && x.textContent.trim() && x.textContent.length < 60 && seen_(x); }); }
+  /* a tap beside an open list: some lists take the choice only then */
+  function out_() { var b = Array.prototype.filter.call(document.querySelectorAll('[class*=MuiBackdrop]'), seen_).pop() || document.body; ['mousedown', 'mouseup', 'click'].forEach(function (t) { fire(b, t); }); }
+  async function pick(el, k, v, force) {
+    var vs = ways(k, v), before = leaves(vs), old = words(), boxes = Array.prototype.slice.call(document.querySelectorAll('input')), t = el, set = function () { read(); return any_((els[k] || el).value, vs); }, html = '', nth = 0;
     if (!seen_(el) || el.getAttribute('aria-hidden') === 'true') { var w = el.parentElement; t = (w && w.querySelector('[role=combobox],[role=button],[aria-haspopup]')) || w || el; }
     t.scrollIntoView({ block: 'center' }); if (t.focus) t.focus(); press(t);
-    for (var i = 0, typed = false; i < 14 && !STOP; i++) {
+    for (var i = 0; i < (k === 'size' ? 24 : 16) && !STOP; i++) {
       await zz(150);
-      var hit = leaves(v).filter(function (x) { return before.indexOf(x) < 0 && !x.contains(el); }), opt = hit.filter(function (x) { return x.closest('[role=option],[role=menuitem],[role=listbox],li'); })[0] || hit[0];
-      if (opt) { press(opt.closest('[role=option],[role=menuitem],li') || opt); await zz(250);
-        if (!gstSame((read(), els[k] || el).value, v)) { var ok = Array.prototype.filter.call(document.querySelectorAll('button'), function (b) { return /^(apply|done|ok)$/i.test((b.innerText || '').trim()) && seen_(b) && !b.closest('#mbw'); })[0]; if (ok) { press(ok); await zz(250); } }
+      var hit = leaves(vs).filter(function (x) { return before.indexOf(x) < 0 && !x.contains(el); }), inn = hit.filter(function (x) { return x.closest(INLIST); }), opt = null;
+      vs.forEach(function (y, n) { if (!opt) opt = inn.filter(function (x) { return gstSame(x.textContent, y); })[0] || (n ? null : hit.filter(function (x) { return gstSame(x.textContent, y); })[0]); });
+      if (nth === 0) { var nw = words().filter(function (x) { return old.indexOf(x) < 0; }).map(function (x) { return x.textContent.trim(); }).filter(function (x, n, a) { return a.indexOf(x) === n && !/^(apply|done|ok|clear|clear all|cancel|search|select all|select)$/i.test(x) && x.length > 0 && !/^[\u200B*]+$/.test(x); }); if (nw.length) LISTS[k] = nw.slice(0, 40); }
+      if (opt) {
+        var line = opt.closest('[role=option],[role=menuitem],li') || opt; html = (line.parentElement || line).outerHTML.replace(/ (class|style|d)="[^"]*"/g, ''); press(line); await zz(250);
+        if (!set()) { /* a tick box beside the words */
+          var row = line; for (var up = 0; up < 3 && row && !row.querySelector('input[type=checkbox],input[type=radio]'); up++) row = row.parentElement;
+          var cb = row && row.querySelectorAll('input[type=checkbox],input[type=radio]'); if (cb && cb.length === 1 && !cb[0].checked && line.isConnected) { cb[0].click(); await zz(250); } }
+        if (!set()) { var ok = Array.prototype.filter.call(document.querySelectorAll('button,[role=button]'), function (b) { return /^(apply|done|ok|confirm)$/i.test((b.innerText || '').trim()) && seen_(b) && !b.closest('#mbw'); })[0]; if (ok) { press(ok); await zz(300); } }
+        if (!set()) { out_(); await zz(300); }
         break; }
-      if (!typed && i >= 2) { typed = true; var sb = Array.prototype.filter.call(document.querySelectorAll('input'), function (b) { return boxes.indexOf(b) < 0 && seen_(b) && !b.readOnly && /^(text|search|)$/.test(b.type); })[0] || (seen_(el) && !el.readOnly && el.getAttribute('aria-hidden') !== 'true' ? el : null); if (sb) { sb.focus(); type_(sb, v); } }
+      if (i >= 2 && (i - 2) % 5 === 0 && nth < vs.length) { var sb = Array.prototype.filter.call(document.querySelectorAll('input'), function (b) { return boxes.indexOf(b) < 0 && seen_(b) && !b.readOnly && /^(text|search|)$/.test(b.type); })[0] || (seen_(el) && !el.readOnly && el.getAttribute('aria-hidden') !== 'true' ? el : null); if (sb) { sb.focus(); type_(sb, vs[nth]); } nth++; }
     }
-    read(); var now_ = els[k] || el, good = gstSame(now_.value, v); if (!good) { esc_(now_); await zz(150); if (!listy(now_) || !now_.readOnly) { if (now_.value && !now_.readOnly && now_.getAttribute('aria-hidden') !== 'true') type_(now_, ''); } }
+    var good = set(), now_ = els[k] || el; if (!good) { lg('not chosen: ' + F[k] + ' · want ' + v + ' · list [' + (LISTS[k] || []).slice(0, 20).join(', ') + ']'); if (html) lg('list code ' + k + ': ' + html);
+      esc_(now_); await zz(150); if (!force && (!listy(now_) || !now_.readOnly)) { if (now_.value && !now_.readOnly && now_.getAttribute('aria-hidden') !== 'true') type_(now_, ''); } }
     if (now_.blur) now_.blur(); return good;
   }
-  async function put_(k, v) {
-    read(); var el = els[k]; if (!el) return 'no'; if (String(el.value || '').trim()) return gstSame(el.value, v) ? 'ok' : 'kept';
+  /* force = he tapped "Use": put the app's value over what stands there */
+  async function put_(k, v, force) {
+    read(); var el = els[k], vs = ways(k, v); if (!el) return 'no'; if (String(el.value || '').trim()) { if (any_(el.value, vs)) return 'ok'; if (!force) return 'kept'; }
     if (el.disabled) return 'ask';
-    if (el.tagName === 'SELECT') { var op = Array.prototype.filter.call(el.options, function (x) { return gstSame(x.text, v) || gstSame(x.value, v); })[0]; if (!op) return 'ask'; type_(el, op.value); await zz(120); return el.value === op.value ? 'ok' : 'ask'; }
-    if (listy(el)) return (await pick(el, k, v)) ? 'ok' : 'ask';
-    el.scrollIntoView({ block: 'center' }); el.focus(); type_(el, v); await zz(160); el.blur(); el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); await zz(160);
-    read(); el = els[k] || el; if (same_(el.value, v)) return 'ok';
-    return !el.value && (await pick(el, k, v)) ? 'ok' : 'ask';
+    if (el.tagName === 'SELECT') { var op = Array.prototype.filter.call(el.options, function (x) { return any_(x.text, vs) || any_(x.value, vs); })[0]; if (!op) { LISTS[k] = Array.prototype.map.call(el.options, function (x) { return x.text; }).filter(Boolean).slice(0, 40); return 'ask'; } type_(el, op.value); await zz(120); return el.value === op.value ? 'ok' : 'ask'; }
+    if (listy(el)) return (await pick(el, k, v, force)) ? 'ok' : 'ask';
+    for (var i = 0; i < vs.length; i++) {
+      el.scrollIntoView({ block: 'center' }); el.focus(); type_(el, vs[i]); await zz(160); el.blur(); el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); await zz(160);
+      read(); el = els[k] || el; if (any_(el.value, [vs[i]])) return 'ok'; if (el.value) break; }
+    return !el.value && (await pick(el, k, v, force)) ? 'ok' : 'ask';
   }
   function mark(k, c) { var el = els[k]; if (!el) return; var t = seen_(el) ? el : el.parentElement; if (t) { t.style.outline = '3px solid ' + c; t.style.outlineOffset = '2px'; } }
-  async function fillNow(src, n, t) {
+  /* v2.3: the product exactly as he saved it on the app's Watcher page. Nothing comes from another product */
+  var OPT = /^(importer|brand|features)/;
+  function planOf(p) { var o = formOf(p), ask = {}; if (!o.skuid && o.sku) o.skuid = o.sku; if (!(+o.stock > 0)) delete o.stock; ORDER.forEach(function (k) { if (!o[k] && !OPT.test(k)) ask[k] = 'empty in the app'; }); return { o: o, ask: ask }; }
+  function readyList() { return FP.filter(function (p) { return p.wr && !p.live && p.status !== 'submitted'; }).sort(function (a, b) { return b.wr - a.wr; }); }
+  function whyNot(k, v) { var L = LISTS[k]; return 'write ' + v.slice(0, 60) + (L && L.length ? '. Not in Meesho\'s list: ' + L.slice(0, 8).join(', ') + (L.length > 8 ? ' …' : '') : ''); }
+  async function fillNow(pl, name, c, id) {
     if (FB) return; if (!onForm()) return popup('Open Add Single Catalog first.', 1);
-    FB = true; STOP = false; var o0 = read(), pl = plan(src, n, t, FP), res = { ok: [], ask: [], kept: [] }, path = location.pathname;
+    var o0 = read(), has0 = o0.sku || o0.skuid;
+    if (id && has0 && pl.o.sku && ![o0.sku, o0.skuid].some(function (x) { return x && same_(x, pl.o.sku); })) return popup('This form already has ' + has0 + ' in it. Open a new Add Single Catalog for ' + name + '.', 1);
+    FB = true; STOP = false; LISTS = {}; var st = {}, res = { ok: [], ask: [], kept: [], gone: [], id: id, name: name }, path = location.pathname;
     /* an earlier catalog must not get this one's boxes */
     if (newForm(o0)) retire();
-    if (!E) fresh(); lg('fill: ' + (src.sku || src.name) + ' → pack of ' + n + (t ? ' · price from ' + t.sku : ''));
+    if (!E) fresh(); lg('fill: ' + name + (id ? ' (saved in the app)' : '') + ' · ' + Object.keys(pl.o).length + ' values');
+    var here = function () { if (location.pathname !== path || !onForm()) STOP = true; return !STOP; };
+    var one = async function (k, i) {
+      FR = { now: F[k], n: i + 1 }; fillBox(); read(); if (!els[k]) { st[k] = 'no'; return; }
+      if (!pl.o[k]) { st[k] = els[k].value ? 'his' : 'empty'; return; }
+      try { st[k] = await put_(k, pl.o[k]); } catch (e) { st[k] = 'ask'; lg('❌ box ' + F[k] + ': ' + (e.message || e)); }
+      if (k === 'size' && st[k] === 'ok') for (var w = 0; w < 20 && !els.price && !STOP; w++) { await zz(150); read(); } /* the price table comes only after the size */
+    };
     try {
-      for (var i = 0; i < ORDER.length && !STOP; i++) { var k = ORDER[i]; if (location.pathname !== path || !onForm()) { STOP = true; break; }
-        FR = { now: F[k], n: i + 1 }; fillBox(); read();
-        if (pl.ask[k]) { if (els[k] && !els[k].value) { res.ask.push([k, pl.ask[k]]); mark(k, '#F79009'); } continue; }
-        if (!pl.o[k]) { if (els[k] && !els[k].value && !/^(importer|brand)/.test(k)) { res.ask.push([k, 'not in the old product']); mark(k, '#F79009'); } continue; }
-        var x = await put_(k, pl.o[k]); if (x === 'no') continue; read(); if (x === 'ok') { res.ok.push(k); mark(k, '#12B76A'); } else if (x === 'kept') res.kept.push(k); else { res.ask.push([k, 'write ' + pl.o[k].slice(0, 60)]); mark(k, '#F79009'); if (k === 'size') await zz(200); } }
-      /* a later box can clear an earlier one: look once more at the end */
-      await zz(300); read(); res.ok = res.ok.filter(function (k) { if (els[k] && gstSame(els[k].value, pl.o[k])) return true; res.ask.push([k, 'write ' + pl.o[k].slice(0, 60)]); mark(k, '#F79009'); return false; });
-      var c = t || (has(src.cost) ? { cost: src.cost / packIn(formOf(src)) * n, pack: src.pack } : null); if (c && c.cost) E.cost = c.cost; if (c && c.pack != null) E.pack = c.pack;
-      hist('Filled from ' + (src.name || src.sku)); lg('fill done: ' + res.ok.length + ' ok, to do [' + res.ask.map(function (a) { return a[0]; }).join(' ') + ']' + (res.kept.length ? ', kept [' + res.kept.join(' ') + ']' : '') + (STOP ? ' · stopped' : ''));
+      for (var i = 0; i < ORDER.length && here(); i++) await one(ORDER[i], i);
+      /* a later box can clear an earlier one, and a slow list can be missed: go over those once more */
+      if (!STOP) { await zz(300); read(); for (i = 0; i < ORDER.length && here(); i++) { var k = ORDER[i]; if (pl.o[k] && (st[k] === 'ask' || st[k] === 'ok' && !(els[k] && any_(els[k].value, ways(k, pl.o[k]))) || st[k] === 'no' && els[k])) await one(k, i); } }
+      await zz(300);
     } catch (e) { lg('❌ fill: ' + (e.message || e)); note = '⚠️ Filling stopped: ' + (e.message || e); }
+    read();
+    ORDER.forEach(function (k) { var el = els[k], v = pl.o[k], s_ = st[k]; if (s_ === undefined) return;
+      if (!el) { if (v || pl.ask[k]) res.gone.push(k); return; }
+      if (v && any_(el.value, ways(k, v))) { res.ok.push(k); mark(k, '#12B76A'); }
+      else if (el.value && v) { res.kept.push([k, String(el.value).slice(0, 60), v]); mark(k, '#2E90FA'); }
+      else if (!el.value && (v || !OPT.test(k))) { res.ask.push([k, v ? whyNot(k, v) : pl.ask[k] || 'not in the old product']); mark(k, '#F79009'); } });
+    if (c && c.cost) E.cost = c.cost; if (c && c.pack != null) E.pack = c.pack;
+    hist('Filled from ' + name); lg('fill done: ' + res.ok.length + ' ok, to do [' + res.ask.map(function (a) { return a[0]; }).join(' ') + ']' + (res.kept.length ? ', kept [' + res.kept.map(function (a) { return a[0]; }).join(' ') + ']' : '') + (res.gone.length ? ', not on the page [' + res.gone.join(' ') + ']' : '') + (STOP ? ' · stopped' : ''));
     FB = false; FR = { res: res, stop: STOP }; prev = ''; fillBox(); show();
   }
-  var FS = { a: 0, n: 2, t: '' };
-  async function fillOpen() {
-    var c = setup(); if (!c) return; FR = { load: 1 }; fillBox();
-    try { var j = await getJ(DB + c.b + '/s.json'), D = await open_(j.d, c.k); FP = (D.products || []).filter(function (p) { return !p.del; }); FR = { ask: 1 }; } catch (e) { lg('❌ fill list: ' + (e.message || e)); FR = { err: e.message || String(e) }; }
-    fillBox();
+  /* "Use": the box on Meesho has something else than the app */
+  async function useApp(i) {
+    var r = FR && FR.res, a = r && r.kept[i]; if (!a || FB) return; FB = true; STOP = false; var ok = false;
+    try { ok = (await put_(a[0], a[2], true)) === 'ok'; } catch (e) { lg('❌ use ' + a[0] + ': ' + (e.message || e)); }
+    FB = false; prev = ''; if (ok) { r.kept.splice(i, 1); r.ok.push(a[0]); mark(a[0], '#12B76A'); } else popup('Could not change ' + F[a[0]] + '. Write it yourself: ' + a[2], 1);
+    lg('use the app value: ' + a[0] + (ok ? ' ok' : ' ❌')); FR = { res: r, stop: FR.stop, t: now() }; fillBox(); show();
   }
+  var FS = { a: 0, n: 2, t: '' };
+  var PIC = {};
+  async function fillOpen(again) {
+    var c = setup(); if (!c || FB) return; FR = { load: 1 }; fillBox();
+    try { var j = await getJ(DB + c.b + '/s.json'), D = await open_(j.d, c.k); FP = (D.products || []).filter(function (p) { return !p.del; }); FR = { ask: 1 }; } catch (e) { lg('❌ fill list: ' + (e.message || e)); FR = { err: 'The products could not be read. ' + (e.message || String(e)) }; }
+    var L = FR.ask ? readyList() : [], p = typeof again === 'string' && L.filter(function (x) { return x.id === again; })[0]; if (p) return fillSaved(p); fillBox();
+    for (var i = 0; i < L.length && i < 8; i++) if (L[i].ph && !PIC[L[i].id + L[i].ph]) try { var v = await getJ(DB + c.b + '/p/' + L[i].id + '.json'); PIC[L[i].id + L[i].ph] = v && ((await open_(v, c.k)).imgs || [])[0] || 'x'; fillBox(); } catch (e) { PIC[L[i].id + L[i].ph] = 'x'; }
+  }
+  function fillSaved(p) { return fillNow(planOf(p), p.name || p.sku, { cost: p.cost, pack: p.pack }, p.id).then(function () { if (!FB && FR && !FR.res) { FR = { ask: 1 }; fillBox(); } }); }
   function srcs() { return FP.filter(function (p) { return Object.keys(formOf(p)).length >= 12; }).sort(function (a, b) { return (b.live ? 1 : 0) - (a.live ? 1 : 0); }); }
   function news() { return FP.filter(function (p) { return !p.live && p.status !== 'submitted' && p.price && p.calcId; }); }
   function fillBox() {
-    var w = $('w'), on = setup() && onForm(), sig = JSON.stringify([on, FR, FB, FS, FP ? FP.length : 0]); if (w.getAttribute('data-s') === sig) return; w.setAttribute('data-s', sig); if (!on) { w.innerHTML = ''; return; }
+    var w = $('w'), on = setup() && onForm(), sig = JSON.stringify([on, FR, FB, FS, FP ? FP.length : 0, Object.keys(PIC).length]); if (w.getAttribute('data-s') === sig) return; w.setAttribute('data-s', sig); if (!on) { w.innerHTML = ''; return; }
     var B = function (id, t, y) { return '<button id="' + id + '" style="width:100%;margin:6px 0' + (y ? ';background:#fff;color:#111;border:1px solid #999' : '') + '">' + t + '</button>'; }, h = '';
     if (FB) h = '<p><b>✍️ Filling ' + (FR ? FR.n + ' of ' + ORDER.length + '</b><br>' + esc(FR.now || '') : '</b>') + '<br>Please do not touch the page.</p>' + B('fx', 'Stop', 1);
     else if (!FR) h = B('fo', '✍️ Fill from my product');
     else if (FR.load) h = '<p>Reading your products…</p>';
     else if (FR.err) h = '<p>⚠️ ' + esc(FR.err) + '</p>' + B('fo', 'Try again');
-    else if (FR.ask) { var A = srcs(), N = news(); if (!A[FS.a]) FS.a = 0;
+    else if (FR.ask) { var R = readyList();
+      h = (R.length ? '<p><b>Which product is this form for?</b></p>' + R.map(function (p) { var pl = planOf(p), n = Object.keys(pl.ask).length, im = PIC[p.id + p.ph];
+        return '<div class="rp" data-id="' + esc(p.id) + '" role="button" tabindex="0" style="display:flex;gap:8px;align-items:center;border:1px solid #ccc;border-radius:12px;padding:8px;margin:6px 0;cursor:pointer">' + (im && im !== 'x' ? '<img src="' + esc(im) + '" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:8px;flex:none">' : '') + '<span style="min-width:0"><b>' + esc(p.name || p.sku) + '</b><br><small>' + esc(p.sku || '') + ' · ₹' + esc(p.price || '?') + (p.cat ? '<br>' + esc(p.cat) : '') + '<br>' + (n ? '🟠 ' + n + (n === 1 ? ' box' : ' boxes') + ' empty in the app' : '✅ Ready') + '</small></span></div>'; }).join('') : '<p>No product is saved for the watcher yet. In My Business tap the <b>Watcher</b> chip of a product, check the boxes and tap Save.</p>') +
+        B('fo', 'Read the app again', 1) + B('fold', 'Copy from an old product', 1) + B('fc', 'Close', 1); }
+    else if (FR.old) { var A = srcs(), N = news(); if (!A[FS.a]) FS.a = 0;
       h = !A.length ? '<p>No product with a filled Meesho form is in the app yet.</p>' + B('fc', 'Close', 1) : '<p><b>Copy the details from</b><select id="fa">' + A.map(function (p, i) { return '<option value="' + i + '"' + (i === FS.a ? ' selected' : '') + '>' + esc(p.name + (p.sku ? ' · ' + p.sku : '')) + '</option>'; }).join('') + '</select></p><p><b>Pieces in the new pack</b><select id="fn">' + [1, 2, 3, 4, 5, 6, 10, 12].map(function (i) { return '<option' + (i === FS.n ? ' selected' : '') + '>' + i + '</option>'; }).join('') + '</select></p><p><b>New price from</b><select id="ft"><option value="">I will type the price</option>' + N.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === FS.t ? ' selected' : '') + '>' + esc(p.name + ' · ₹' + p.price) + '</option>'; }).join('') + '</select>' + (N.length ? '' : '<small>No new price yet: save the pack in the calculator and approve it.</small>') + '</p>' + B('fg', 'Fill now') + B('fc', 'Cancel', 1); }
-    else if (FR.res) { var q = FR.res; h = '<p><b>' + (FR.stop ? '⏹ Stopped. ' : '') + '🟢 Filled ' + q.ok.length + '</b>' + (q.kept.length ? '<br>Left as you typed: ' + esc(q.kept.map(function (k) { return F[k]; }).join(', ')) : '') + '</p>' + (q.ask.length ? '<p><b>🟠 You fill ' + q.ask.length + ':</b></p>' + q.ask.map(function (a) { return '<div class="l j" data-k="' + a[0] + '" style="display:block"><b>' + F[a[0]] + '</b><br><small>' + esc(a[1]) + '</small></div>'; }).join('') : '') + '<p>Add the photo, check every box, then submit it yourself.</p>' + B('fo', 'Fill again', 1) + B('fc', 'Close', 1); }
+    else if (FR.res) { var q = FR.res, row = function (a, t) { return '<div class="l j" data-k="' + a[0] + '" style="display:block"><b>' + F[a[0]] + '</b><br><small>' + t + '</small></div>'; };
+      h = '<p><b>' + (FR.stop ? '⏹ Stopped. ' : '') + '🟢 Filled ' + q.ok.length + '</b></p>' + (q.ask.length ? '<p><b>🟠 You fill ' + q.ask.length + ':</b></p>' + q.ask.map(function (a) { return row(a, esc(a[1])); }).join('') : '') +
+        (q.kept.length ? '<p><b>🔵 Different from the app, left as it is:</b></p>' + q.kept.map(function (a, i) { return row(a, 'Here: ' + esc(a[1]) + '<br>App: ' + esc(a[2].slice(0, 60))) + '<button class="us" data-i="' + i + '" style="margin:4px 0">Use the app\'s</button>'; }).join('') : '') +
+        (q.gone.length ? (q.gone.indexOf('price') >= 0 ? '<p>⚠️ The price boxes are not on the page yet. Choose the <b>Size</b>, then tap Fill the rest.</p>' : '<p><small>Not on this Meesho form: ' + esc(q.gone.map(function (k) { return F[k]; }).join(', ')) + '</small></p>') : '') +
+        '<p>Add the photo and check every box. You can change any box here, the app gets it too. Then submit it yourself.</p>' + B(q.id ? 'fr' : 'fo', q.id ? 'Fill the rest' : 'Fill again', 1) + B('fc', 'Close', 1); }
     w.innerHTML = h; var on_ = function (i, f, ev) { if ($(i)) $(i)[ev || 'onclick'] = f; };
-    on_('fo', fillOpen); on_('fc', function () { FR = null; fillBox(); }); on_('fx', function () { STOP = true; });
+    on_('fo', function () { fillOpen(); }); on_('fr', function () { fillOpen(FR.res.id); }); on_('fold', function () { FR = { old: 1 }; fillBox(); }); on_('fc', function () { FR = null; fillBox(); }); on_('fx', function () { STOP = true; });
     on_('fa', function () { FS.a = +this.value; }, 'onchange'); on_('fn', function () { FS.n = +this.value; }, 'onchange'); on_('ft', function () { FS.t = this.value; var t = FP.filter(function (p) { return p.id === FS.t; })[0]; if (t && t.calcQ) { FS.n = t.calcQ; } fillBox(); }, 'onchange');
-    on_('fg', function () { var t = FP.filter(function (p) { return p.id === FS.t; })[0] || null, n = FS.n; if (t && t.calcQ && t.calcQ !== n) return popup('This price is for a pack of ' + t.calcQ + '. Choose the same number of pieces.', 1); fillNow(srcs()[FS.a], n, t); });
+    on_('fg', function () { var t = FP.filter(function (p) { return p.id === FS.t; })[0] || null, n = FS.n; if (t && t.calcQ && t.calcQ !== n) return popup('This price is for a pack of ' + t.calcQ + '. Choose the same number of pieces.', 1); var src = srcs()[FS.a]; fillNow(plan(src, n, t, FP), src.name || src.sku, t || (has(src.cost) ? { cost: src.cost / packIn(formOf(src)) * n, pack: src.pack } : null)); });
+    Array.prototype.forEach.call(w.querySelectorAll('.rp'), function (l) { l.onclick = function () { var p = FP.filter(function (x) { return x.id === l.getAttribute('data-id'); })[0]; if (p) fillSaved(p); }; });
+    Array.prototype.forEach.call(w.querySelectorAll('.us'), function (l) { l.onclick = function () { useApp(+l.getAttribute('data-i')); }; });
     Array.prototype.forEach.call(w.querySelectorAll('.j'), function (l) { l.onclick = function () { read(); var el = els[l.getAttribute('data-k')]; if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }; });
   }
   /* ---- pictures: a small copy of each file you choose ---- */
