@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.63 (26-Dec-2026) - Calculator (user: "see there is problem", an empty page with grey numbers that looked typed): a grey number now says "example 10" or "auto 67"; parts 2, 4 and 5 stay hidden until there is a result; a "Start here" line on top; the app keeps the boxes after a refresh (encrypted, on this phone only, localStorage `calc`; no Firebase cost). calShow, calOpen, calKeepState, calLoad.
+
 v1.62 (26-Dec-2026) - The amount the customer pays is marked yellow everywhere (user: only this number with yellow): all calculator parts, saved items, products, Meesho pricing and the offline file. The "Meesho Price" rows are light blue now, so the two are never mixed. hi().
 
 v1.61 (26-Dec-2026) - Calculator: new part 4 "Compare packs side by side" (1 piece and two packs of choice, all steps, the best profit marked), and every part of the page has a serial number and its own colour, with a "Page order" list on top to jump (user asked both). Same numbers on a saved item and in the offline file. The two packs are saved with the item. CSEC, calNo, calIndex, calJump, calSide.
