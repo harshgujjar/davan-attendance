@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      1.9
-// @description  Copies the Meesho catalog form into the My Business app while you fill it. Reads only; never types, fills or submits.
+// @version      2.0
+// @description  Copies the Meesho catalog form into the My Business app while you fill it. Fills empty boxes from an old product only when you tap Fill. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://www.meesho.com/AlphaGiftsDVG*
 // @updateURL    https://harshgujjar.github.io/davan-attendance/business-watch.user.js
@@ -19,11 +19,11 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '1.9', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '2.0', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
-  var TABLE = ['price', 'rprice', 'mrp', 'stock', 'skuid'], Q = 'input:not([type=hidden]):not([type=file]):not([type=password]):not([type=checkbox]):not([type=radio]),textarea,select';
+  var TABLE = ['price', 'rprice', 'mrp', 'stock', 'skuid'], Q = 'input:not([type=hidden]):not([type=file]):not([type=password]):not([type=checkbox]):not([type=radio]),textarea:not([aria-hidden=true]),select';
   var E = GM_getValue('entry', null), dirty = GM_getValue('dirty', false), sending = false, wait = 0, prev = '', descTold = false, els = {}, note = '', min = GM_getValue('min', false);
   function now() { return Date.now(); }
   var LG = GM_getValue('lg', []), lgAt = 0, told = '';
@@ -139,6 +139,7 @@
     prBusy = false;
   }
   function scan() {
+    if (FB) return;   /* the boxes are being filled: read them after that */
     var page = document.body.innerText, form = onForm();
     if (/Front Image/.test(page) && told !== 'p' + location.pathname + form) { told = 'p' + location.pathname + form; lg('picture page ' + location.pathname + ' · form ' + form + ' · boxes ' + document.querySelectorAll(Q).length); }
     if (!form) { if (E && E.form.listing && /Front Image/.test(page) && page.indexOf(E.form.listing.slice(0, 40)) >= 0) grabPics(); show(); return; } /* a catalog shown without boxes */
@@ -191,6 +192,134 @@
     } catch (e) { wait = now() + 10000; note = '⚠️ Not saved yet: ' + (e.message || e) + '. Trying again.'; lg('❌ not saved: ' + (e.message || e)); }
     sending = false; show();
   }
+  /* ---- v2.0: fill the form from an old product. Only on a tap, only empty boxes, never Save or Submit ---- */
+  var FB = false, FP = null, FR = null, STOP = false, NUM = ['price', 'rprice', 'mrp'];
+  var PF = ['gst', 'hsn', 'sku', 'listing', 'size', 'price', 'rprice', 'mrp', 'stock', 'material', 'maker', 'desc'];
+  var ORDER = ['size', 'gst', 'hsn', 'netw', 'sku', 'listing', 'price', 'rprice', 'mrp', 'stock', 'skuid', 'color', 'features', 'generic', 'material', 'qty', 'breadth', 'height', 'length', 'unit', 'pweight', 'wunit', 'origin', 'maker', 'makerAddr', 'makerPin', 'packer', 'packerAddr', 'packerPin', 'importer', 'importerAddr', 'importerPin', 'brand', 'desc'];
+  /* the app's data is zlib packed; opened here without browser streams, like zwrap */
+  function unz(u) {
+    var p = 2, bb = 0, bn = 0, out = [], LB = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], DB_ = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+    function bits(n) { while (bn < n) { bb |= u[p++] << bn; bn += 8; } var v = bb & ((1 << n) - 1); bb >>>= n; bn -= n; return v; }
+    function tree(len) { var c = new Array(16).fill(0), o = [0, 0], y = [], i; len.forEach(function (l) { c[l]++; }); c[0] = 0; for (i = 1; i < 15; i++) o[i + 1] = o[i] + c[i]; len.forEach(function (l, k) { if (l) y[o[l]++] = k; }); return { c: c, y: y }; }
+    function sym(t) { var code = 0, first = 0, idx = 0; for (var l = 1; l < 16; l++) { code |= bits(1); var n = t.c[l]; if (code - n < first) return t.y[idx + code - first]; idx += n; first = (first + n) << 1; code <<= 1; } throw new Error('data not readable'); }
+    for (var last = 0; !last;) {
+      last = bits(1); var ty = bits(2), lt, dt, i;
+      if (ty === 0) { bb = 0; bn = 0; var n = u[p] | u[p + 1] << 8; p += 4; while (n--) out.push(u[p++]); continue; }
+      if (ty === 1) { lt = []; for (i = 0; i < 288; i++) lt.push(i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8); lt = tree(lt); dt = tree(new Array(30).fill(5)); }
+      else if (ty === 2) { var hl = bits(5) + 257, hd = bits(5) + 1, hc = bits(4) + 4, cl = new Array(19).fill(0), L = []; for (i = 0; i < hc; i++) cl[[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15][i]] = bits(3); var ct = tree(cl);
+        while (L.length < hl + hd) { var y = sym(ct), q; if (y < 16) { L.push(y); continue; } var pv = y === 16 ? L[L.length - 1] : 0; q = y === 16 ? 3 + bits(2) : y === 17 ? 3 + bits(3) : 11 + bits(7); while (q--) L.push(pv); }
+        lt = tree(L.slice(0, hl)); dt = tree(L.slice(hl)); }
+      else throw new Error('data not readable');
+      for (;;) { var x = sym(lt); if (x === 256) break; if (x < 256) { out.push(x); continue; } x -= 257; var len = LB[x] + bits(x < 8 || x === 28 ? 0 : (x >> 2) - 1), d = sym(dt), far = DB_[d] + bits(d < 4 ? 0 : (d >> 1) - 1); while (len--) out.push(out[out.length - far]); }
+    }
+    return new Uint8Array(out);
+  }
+  function getJ(url) { return new Promise(function (res, rej) { GM_xmlhttpRequest({ method: 'GET', url: url, timeout: 30000, onload: function (r) { try { r.status === 200 ? res(JSON.parse(r.responseText)) : rej(new Error('database said ' + r.status)); } catch (e) { rej(e); } }, onerror: function () { rej(new Error('no internet')); }, ontimeout: function () { rej(new Error('too slow')); } }); }); }
+  async function open_(d, k) { var b = b64d(d), key = await crypto.subtle.importKey('raw', b64d(k), 'AES-GCM', false, ['decrypt']); return JSON.parse(new TextDecoder().decode(unz(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)))))); }
+  function has(x) { return x !== undefined && x !== null && String(x).trim() !== ''; }
+  function formOf(p) { var o = {}; ORDER.forEach(function (k) { var v = PF.indexOf(k) >= 0 ? p[k] : (p.ms || {})[k]; if (has(v)) o[k] = String(v).trim(); }); return o; }
+  function packIn(o) { var m = /pack\s*of\s*(\d+)/i.exec((o.qty || '') + ' ' + (o.listing || '')); return m ? +m[1] : +o.qty || 1; }
+  function skuP(k, n) { k = k.replace(/-P\d+(?=-|$)/, ''); return n === 1 ? k : /-\d+$/.test(k) ? k.replace(/-(\d+)$/, '-P' + n + '-$1') : k + '-P' + n; }
+  /* src = the old product, n = pieces in the new pack, t = the approved product with the new price (or none). Gives the boxes and what he must do himself */
+  function plan(src, n, t, all) {
+    var o = formOf(src), was = packIn(o), same = was === n, ask = {}, num = function (k, w) { var x = parseFloat(o[k]); return x > 0 ? String(Math.round(x / was * n * 100) / 100) : w; };
+    delete o.stock; ask.stock = 'how many you have'; NUM.concat(['sku', 'skuid']).forEach(function (k) { delete o[k]; });
+    if (!same) {
+      var pk = 'Pack of ' + n, re = /pack\s*of\s*\d+/i, un = n === 1 ? '1 piece' : n + ' pieces';
+      if (o.listing) o.listing = re.test(o.listing) ? o.listing.replace(re, pk) : o.listing + ', ' + pk;
+      if (o.qty) o.qty = o.qty.replace(/\d+/, n);
+      if (o.desc) { var d = o.desc.replace(/pack\s*of\s*\d+/gi, pk).replace(new RegExp('\\b' + was + '\\s*pieces?\\b', 'gi'), un); o.desc = d === o.desc ? o.desc + ' ' + pk + '.' : d; }
+      if (o.pweight) o.pweight = num('pweight', o.pweight);
+      delete o.netw; ask.netw = 'weigh the packed parcel';
+    } else if (!o.netw) ask.netw = 'weigh the packed parcel';
+    if (t) { NUM.forEach(function (k) { if (has(t[k])) o[k] = String(t[k]); });
+      if (has(t.gst) && has(o.gst) && parseFloat(t.gst) !== parseFloat(o.gst)) { NUM.forEach(function (k) { delete o[k]; ask[k] = 'the calculator used GST ' + t.gst + '%, the old product has ' + o.gst + '%. Fix it in the calculator first'; }); } }
+    NUM.forEach(function (k) { if (!o[k] && !ask[k]) ask[k] = 'approve the pack in the calculator, or type it'; });
+    var used = all.map(function (p) { return String(p.sku || '').toUpperCase(); }), sk = t && t.sku;
+    if (!sk) { sk = skuP(String(src.sku || ''), n); for (var i = 2, z = sk; used.indexOf(sk.toUpperCase()) >= 0; i++) sk = z + '-' + i; }
+    if (sk) { o.sku = sk; o.skuid = sk; } else { ask.sku = ask.skuid = 'a new SKU'; }
+    return { o: o, ask: ask };
+  }
+  function zz(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function same_(a, b) { a = clean(a); b = clean(b); return a === b || (a !== '' && b !== '' && !isNaN(+a) && +a === +b); }
+  function gstSame(a, b) { return same_(String(a).replace(/%/g, ''), String(b).replace(/%/g, '')); }
+  function seen_(el) { var r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden'; }
+  function fire(el, t) { el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })); }
+  /* the only place that presses anything; a Save, Submit, Next or Delete button is never pressed */
+  function press(el) { var b = el.closest('button,[role=button]') || el; if (/submit|save|next|delete|discard|remove|logout/i.test((b.tagName === 'BUTTON' ? b.innerText : '') || '')) return; ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(function (t) { fire(el, t); }); }
+  function type_(el, v) { var P = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement : el.tagName === 'SELECT' ? HTMLSelectElement : HTMLInputElement; Object.getOwnPropertyDescriptor(P.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+  function esc_(el) { [el, document.activeElement, document.querySelector('[role=listbox],[role=menu]')].forEach(function (x) { if (x && !x.closest('#mbw')) x.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true })); });
+    Array.prototype.forEach.call(document.querySelectorAll('[class*=MuiBackdrop]'), function (x) { if (seen_(x) && x.closest('[role=presentation]') && x.closest('[role=presentation]').querySelector('[role=listbox],[role=menu]')) fire(x, 'click'); }); }
+  function listy(el) { return el.readOnly || el.getAttribute('aria-hidden') === 'true' || el.getAttribute('role') === 'combobox' || el.hasAttribute('aria-haspopup') || el.hasAttribute('aria-autocomplete') || !!(el.parentElement && el.parentElement.closest('[role=combobox],[aria-haspopup=listbox],[class*=MuiSelect],[class*=MuiAutocomplete]')); }
+  function leaves(v) { return Array.prototype.filter.call(document.querySelectorAll('[role=option],li,label,p,span,div'), function (x) { return !x.closest('#mbw') && x.textContent.length < 200 && gstSame(x.textContent, v) && seen_(x) && !Array.prototype.some.call(x.children, function (c) { return gstSame(c.textContent, v); }); }); }
+  async function pick(el, k, v) {
+    var before = leaves(v), boxes = Array.prototype.slice.call(document.querySelectorAll('input')), t = el;
+    if (!seen_(el) || el.getAttribute('aria-hidden') === 'true') { var w = el.parentElement; t = (w && w.querySelector('[role=combobox],[role=button],[aria-haspopup]')) || w || el; }
+    t.scrollIntoView({ block: 'center' }); if (t.focus) t.focus(); press(t);
+    for (var i = 0, typed = false; i < 14 && !STOP; i++) {
+      await zz(150);
+      var hit = leaves(v).filter(function (x) { return before.indexOf(x) < 0 && !x.contains(el); }), opt = hit.filter(function (x) { return x.closest('[role=option],[role=menuitem],[role=listbox],li'); })[0] || hit[0];
+      if (opt) { press(opt.closest('[role=option],[role=menuitem],li') || opt); await zz(250);
+        if (!gstSame((read(), els[k] || el).value, v)) { var ok = Array.prototype.filter.call(document.querySelectorAll('button'), function (b) { return /^(apply|done|ok)$/i.test((b.innerText || '').trim()) && seen_(b) && !b.closest('#mbw'); })[0]; if (ok) { press(ok); await zz(250); } }
+        break; }
+      if (!typed && i >= 2) { typed = true; var sb = Array.prototype.filter.call(document.querySelectorAll('input'), function (b) { return boxes.indexOf(b) < 0 && seen_(b) && !b.readOnly && /^(text|search|)$/.test(b.type); })[0] || (seen_(el) && !el.readOnly && el.getAttribute('aria-hidden') !== 'true' ? el : null); if (sb) { sb.focus(); type_(sb, v); } }
+    }
+    read(); var now_ = els[k] || el, good = gstSame(now_.value, v); if (!good) { esc_(now_); await zz(150); if (!listy(now_) || !now_.readOnly) { if (now_.value && !now_.readOnly && now_.getAttribute('aria-hidden') !== 'true') type_(now_, ''); } }
+    if (now_.blur) now_.blur(); return good;
+  }
+  async function put_(k, v) {
+    read(); var el = els[k]; if (!el) return 'no'; if (String(el.value || '').trim()) return gstSame(el.value, v) ? 'ok' : 'kept';
+    if (el.disabled) return 'ask';
+    if (el.tagName === 'SELECT') { var op = Array.prototype.filter.call(el.options, function (x) { return gstSame(x.text, v) || gstSame(x.value, v); })[0]; if (!op) return 'ask'; type_(el, op.value); await zz(120); return el.value === op.value ? 'ok' : 'ask'; }
+    if (listy(el)) return (await pick(el, k, v)) ? 'ok' : 'ask';
+    el.scrollIntoView({ block: 'center' }); el.focus(); type_(el, v); await zz(160); el.blur(); el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); await zz(160);
+    read(); el = els[k] || el; if (same_(el.value, v)) return 'ok';
+    return !el.value && (await pick(el, k, v)) ? 'ok' : 'ask';
+  }
+  function mark(k, c) { var el = els[k]; if (!el) return; var t = seen_(el) ? el : el.parentElement; if (t) { t.style.outline = '3px solid ' + c; t.style.outlineOffset = '2px'; } }
+  async function fillNow(src, n, t) {
+    if (FB) return; if (!onForm()) return popup('Open Add Single Catalog first.', 1);
+    FB = true; STOP = false; var o0 = read(), pl = plan(src, n, t, FP), res = { ok: [], ask: [], kept: [] }, path = location.pathname;
+    /* an earlier catalog must not get this one's boxes */
+    if (E && E.form.sku && !o0.sku) { if (dirty) { try { await send(); } catch (e) {} } if (dirty) { FB = false; return popup('The last product is not saved yet. Check the internet and tap Fill again.', 1); } E = null; }
+    if (!E) fresh(); lg('fill: ' + (src.sku || src.name) + ' → pack of ' + n + (t ? ' · price from ' + t.sku : ''));
+    try {
+      for (var i = 0; i < ORDER.length && !STOP; i++) { var k = ORDER[i]; if (location.pathname !== path || !onForm()) { STOP = true; break; }
+        FR = { now: F[k], n: i + 1 }; fillBox(); read();
+        if (pl.ask[k]) { if (els[k] && !els[k].value) { res.ask.push([k, pl.ask[k]]); mark(k, '#F79009'); } continue; }
+        if (!pl.o[k]) { if (els[k] && !els[k].value && !/^(importer|brand)/.test(k)) { res.ask.push([k, 'not in the old product']); mark(k, '#F79009'); } continue; }
+        var x = await put_(k, pl.o[k]); if (x === 'no') continue; read(); if (x === 'ok') { res.ok.push(k); mark(k, '#12B76A'); } else if (x === 'kept') res.kept.push(k); else { res.ask.push([k, 'write ' + pl.o[k].slice(0, 60)]); mark(k, '#F79009'); if (k === 'size') await zz(200); } }
+      /* a later box can clear an earlier one: look once more at the end */
+      await zz(300); read(); res.ok = res.ok.filter(function (k) { if (els[k] && gstSame(els[k].value, pl.o[k])) return true; res.ask.push([k, 'write ' + pl.o[k].slice(0, 60)]); mark(k, '#F79009'); return false; });
+      var c = t || (has(src.cost) ? { cost: src.cost / packIn(formOf(src)) * n, pack: src.pack } : null); if (c && c.cost) E.cost = c.cost; if (c && c.pack != null) E.pack = c.pack;
+      hist('Filled from ' + (src.name || src.sku)); lg('fill done: ' + res.ok.length + ' ok, to do [' + res.ask.map(function (a) { return a[0]; }).join(' ') + ']' + (res.kept.length ? ', kept [' + res.kept.join(' ') + ']' : '') + (STOP ? ' · stopped' : ''));
+    } catch (e) { lg('❌ fill: ' + (e.message || e)); note = '⚠️ Filling stopped: ' + (e.message || e); }
+    FB = false; FR = { res: res, stop: STOP }; prev = ''; fillBox(); show();
+  }
+  var FS = { a: 0, n: 2, t: '' };
+  async function fillOpen() {
+    var c = setup(); if (!c) return; FR = { load: 1 }; fillBox();
+    try { var j = await getJ(DB + c.b + '/s.json'), D = await open_(j.d, c.k); FP = (D.products || []).filter(function (p) { return !p.del; }); FR = { ask: 1 }; } catch (e) { lg('❌ fill list: ' + (e.message || e)); FR = { err: e.message || String(e) }; }
+    fillBox();
+  }
+  function srcs() { return FP.filter(function (p) { return Object.keys(formOf(p)).length >= 12; }).sort(function (a, b) { return (b.live ? 1 : 0) - (a.live ? 1 : 0); }); }
+  function news() { return FP.filter(function (p) { return !p.live && p.status !== 'submitted' && p.price && p.calcId; }); }
+  function fillBox() {
+    var w = $('w'), on = setup() && onForm(), sig = JSON.stringify([on, FR, FB, FS, FP ? FP.length : 0]); if (w.getAttribute('data-s') === sig) return; w.setAttribute('data-s', sig); if (!on) { w.innerHTML = ''; return; }
+    var B = function (id, t, y) { return '<button id="' + id + '" style="width:100%;margin:6px 0' + (y ? ';background:#fff;color:#111;border:1px solid #999' : '') + '">' + t + '</button>'; }, h = '';
+    if (FB) h = '<p><b>✍️ Filling ' + (FR ? FR.n + ' of ' + ORDER.length + '</b><br>' + esc(FR.now || '') : '</b>') + '<br>Please do not touch the page.</p>' + B('fx', 'Stop', 1);
+    else if (!FR) h = B('fo', '✍️ Fill from my product');
+    else if (FR.load) h = '<p>Reading your products…</p>';
+    else if (FR.err) h = '<p>⚠️ ' + esc(FR.err) + '</p>' + B('fo', 'Try again');
+    else if (FR.ask) { var A = srcs(), N = news(); if (!A[FS.a]) FS.a = 0;
+      h = !A.length ? '<p>No product with a filled Meesho form is in the app yet.</p>' + B('fc', 'Close', 1) : '<p><b>Copy the details from</b><select id="fa">' + A.map(function (p, i) { return '<option value="' + i + '"' + (i === FS.a ? ' selected' : '') + '>' + esc(p.name + (p.sku ? ' · ' + p.sku : '')) + '</option>'; }).join('') + '</select></p><p><b>Pieces in the new pack</b><select id="fn">' + [1, 2, 3, 4, 5, 6, 10, 12].map(function (i) { return '<option' + (i === FS.n ? ' selected' : '') + '>' + i + '</option>'; }).join('') + '</select></p><p><b>New price from</b><select id="ft"><option value="">I will type the price</option>' + N.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === FS.t ? ' selected' : '') + '>' + esc(p.name + ' · ₹' + p.price) + '</option>'; }).join('') + '</select>' + (N.length ? '' : '<small>No new price yet: save the pack in the calculator and approve it.</small>') + '</p>' + B('fg', 'Fill now') + B('fc', 'Cancel', 1); }
+    else if (FR.res) { var q = FR.res; h = '<p><b>' + (FR.stop ? '⏹ Stopped. ' : '') + '🟢 Filled ' + q.ok.length + '</b>' + (q.kept.length ? '<br>Left as you typed: ' + esc(q.kept.map(function (k) { return F[k]; }).join(', ')) : '') + '</p>' + (q.ask.length ? '<p><b>🟠 You fill ' + q.ask.length + ':</b></p>' + q.ask.map(function (a) { return '<div class="l j" data-k="' + a[0] + '" style="display:block"><b>' + F[a[0]] + '</b><br><small>' + esc(a[1]) + '</small></div>'; }).join('') : '') + '<p>Add the photo, check every box, then submit it yourself.</p>' + B('fo', 'Fill again', 1) + B('fc', 'Close', 1); }
+    w.innerHTML = h; var on_ = function (i, f, ev) { if ($(i)) $(i)[ev || 'onclick'] = f; };
+    on_('fo', fillOpen); on_('fc', function () { FR = null; fillBox(); }); on_('fx', function () { STOP = true; });
+    on_('fa', function () { FS.a = +this.value; }, 'onchange'); on_('fn', function () { FS.n = +this.value; }, 'onchange'); on_('ft', function () { FS.t = this.value; var t = FP.filter(function (p) { return p.id === FS.t; })[0]; if (t && t.calcQ) { FS.n = t.calcQ; } fillBox(); }, 'onchange');
+    on_('fg', function () { var t = FP.filter(function (p) { return p.id === FS.t; })[0] || null, n = FS.n; if (t && t.calcQ && t.calcQ !== n) return popup('This price is for a pack of ' + t.calcQ + '. Choose the same number of pieces.', 1); fillNow(srcs()[FS.a], n, t); });
+    Array.prototype.forEach.call(w.querySelectorAll('.j'), function (l) { l.onclick = function () { read(); var el = els[l.getAttribute('data-k')]; if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }; });
+  }
   /* ---- pictures: a small copy of each file you choose ---- */
   function addPics(files) {
     Array.prototype.slice.call(files || []).filter(function (f) { return /^image\//.test(f.type); }).forEach(function (f) {
@@ -237,11 +366,12 @@
   /* ---- floating panel ---- */
   var host = document.createElement('div'); host.id = 'mbw'; var sr = host.attachShadow({ mode: 'open' }); var pos = GM_getValue('pos', { r: 14, b: 14 });
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  sr.innerHTML = '<style>#p{position:fixed;z-index:2147483647;width:290px;background:#fff;color:#111;border:1px solid #ccc;border-radius:14px;box-shadow:0 8px 28px #0004;font:13px system-ui,sans-serif;overflow:hidden}#h{background:#0E0F12;color:#fff;padding:9px 12px;cursor:move;display:flex;justify-content:space-between;user-select:none}#x{cursor:pointer;padding:0 6px}#c{padding:8px 12px;max-height:55vh;overflow:auto}.l{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid #eee;cursor:pointer}.l span:last-child{color:#555;max-width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}input,textarea{width:100%;box-sizing:border-box;margin:4px 0;padding:6px}button{background:#0E0F12;color:#fff;border:0;border-radius:99px;padding:7px 14px;cursor:pointer}#m{position:fixed;z-index:2147483647;left:50%;top:40%;transform:translate(-50%,-50%);width:340px;background:#fff;color:#111;border-radius:16px;box-shadow:0 12px 60px #0007;padding:18px;font:14px system-ui,sans-serif;display:none;text-align:center}</style><div id="p"><div id="h"><b>My Business v' + VER + '</b><span id="x">—</span></div><div id="c"><div id="s"></div><div id="f"></div></div></div><div id="m"><p id="mt"></p><button id="ok">OK</button></div>';
+  sr.innerHTML = '<style>#p{position:fixed;z-index:2147483647;width:290px;background:#fff;color:#111;border:1px solid #ccc;border-radius:14px;box-shadow:0 8px 28px #0004;font:13px system-ui,sans-serif;overflow:hidden}#h{background:#0E0F12;color:#fff;padding:9px 12px;cursor:move;display:flex;justify-content:space-between;user-select:none}#x{cursor:pointer;padding:0 6px}#c{padding:8px 12px;max-height:55vh;overflow:auto}.l{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid #eee;cursor:pointer}.l span:last-child{color:#555;max-width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}input,textarea,select{width:100%;box-sizing:border-box;margin:4px 0;padding:6px}button{background:#0E0F12;color:#fff;border:0;border-radius:99px;padding:7px 14px;cursor:pointer}#m{position:fixed;z-index:2147483647;left:50%;top:40%;transform:translate(-50%,-50%);width:340px;background:#fff;color:#111;border-radius:16px;box-shadow:0 12px 60px #0007;padding:18px;font:14px system-ui,sans-serif;display:none;text-align:center}</style><div id="p"><div id="h"><b>My Business v' + VER + '</b><span id="x">—</span></div><div id="c"><div id="w"></div><div id="s"></div><div id="f"></div></div></div><div id="m"><p id="mt"></p><button id="ok">OK</button></div>';
   var $ = function (i) { return sr.getElementById(i); };
   function place() { var p = $('p'); p.style.right = pos.r + 'px'; p.style.bottom = pos.b + 'px'; p.style.width = min ? '190px' : '290px'; $('c').style.display = min ? 'none' : ''; }
-  function popup(t) { $('mt').textContent = '✅ ' + t; $('m').style.display = 'block'; }
+  function popup(t, bad) { $('mt').textContent = (bad ? '⚠️ ' : '✅ ') + t; $('m').style.display = 'block'; }
   function show() {
+    fillBox();
     var s = $('s'); if (!setup()) { if (!$('code')) { s.innerHTML = '<p>Paste the setup code from the app (Settings → Laptop watcher).</p><input id="code" type="password"><button id="go">Connect</button>'; $('go').onclick = function () { GM_setValue('setup', $('code').value.trim()); if (!setup()) { GM_setValue('setup', ''); $('code').value = ''; $('code').placeholder = 'That code is not right'; return; } s.innerHTML = ''; show(); }; } return; }
     var html = '', g = E ? E.form : {};
     var onList = listNote || prNote;
