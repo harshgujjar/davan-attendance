@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      2.4
+// @version      2.5
 // @description  Copies the Meesho catalog form into the My Business app while you fill it. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://www.meesho.com/AlphaGiftsDVG*
@@ -19,7 +19,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '2.4', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '2.5', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -31,6 +31,7 @@
   function clean(s) { return String(s || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\(optional\)|\(gms\)|\(n\)|[\/*%:]/gi, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); }
   var BY = {}; Object.keys(F).forEach(function (k) { BY[clean(F[k])] = k; }); BY[clean('Wrong/Defective Returns Price')] = 'rprice'; BY[clean('Enter Description')] = 'desc';
   function onForm() { return /Product, Size and Inventory|Add Product Details|Front Image/.test(document.body.innerText) && !!document.querySelector(Q); }
+  var LT = [];
   function read() {
     var o = {}, bare = [], at = {};
     Array.prototype.forEach.call(document.querySelectorAll(Q), function (el) {
@@ -41,7 +42,11 @@
       var v = String(el.value || '').trim();
       if (key) { o[key] = v; at[key] = el; } else if (!label.length) bare.push(el);
     });
-    if (bare.length >= 5) TABLE.forEach(function (k, i) { o[k] = String(bare[i].value || '').trim(); at[k] = bare[i]; });
+    /* the 5 price boxes have no name of their own. v2.5: Meesho writes words beside the price while it works out the breakdown, so the
+       same 5 boxes are remembered, or the row of 5 around a nameless box is taken */
+    var five = LT.length === 5 && LT.every(function (x) { return x.isConnected; }) ? LT : bare.length >= 5 ? bare.slice(0, 5) : null;
+    if (!five && bare.length >= 3) { var up = bare[0]; while (up && up !== document.body && up.querySelectorAll(Q).length < 5) up = up.parentElement; var row = up && up !== document.body ? Array.prototype.slice.call(up.querySelectorAll(Q)) : []; if (row.length === 5 && !Object.keys(at).some(function (k) { return row.indexOf(at[k]) >= 0; })) five = row; }
+    if (five) { LT = five; TABLE.forEach(function (k, i) { o[k] = String(five[i].value || '').trim(); at[k] = five[i]; }); }
     els = at; return o;
   }
   function money(re) { var m = re.exec(document.body.innerText); return m ? +m[1].replace(/,/g, '') : null; }
@@ -324,7 +329,7 @@
     if (!E) fresh(); lg('fill: ' + name + (id ? ' (saved in the app)' : '') + ' · ' + Object.keys(pl.o).length + ' values');
     var here = function () { if (location.pathname !== path || !onForm()) STOP = true; return !STOP; };
     var one = async function (k, i) {
-      FR = { now: F[k], n: i + 1 }; fillBox(); read(); if (!els[k]) { st[k] = 'no'; return; }
+      FR = { now: F[k], n: i + 1 }; fillBox(); read(); if (!els[k] && pl.o[k] && TABLE.indexOf(k) >= 0 && st.size === 'ok') await back(k); if (!els[k]) { st[k] = 'no'; return; }
       if (!pl.o[k]) { st[k] = els[k].value ? 'his' : 'empty'; return; }
       try { st[k] = await put_(k, pl.o[k]); } catch (e) { st[k] = 'ask'; lg('❌ box ' + F[k] + ': ' + (e.message || e)); }
       if (k === 'size' && st[k] === 'ok') for (var w = 0; w < 20 && !els.price && !STOP; w++) { await zz(150); read(); } /* the price table comes only after the size */
@@ -347,27 +352,42 @@
   }
   /* v2.0 wrote "...-01-2" when the SKU was already in the app: still the same product */
   function sameSku(a, b) { a = String(a).trim().toUpperCase(); b = String(b).trim().toUpperCase(); var x = /^(.*-\d\d)-\d$/; return a === b || a.replace(x, '$1') === b || b.replace(x, '$1') === a; }
-  /* v2.4: the price boxes come only after the Size is chosen. When they show up empty, the calculator's prices of this SKU go in by themselves, once */
-  var TT = '', TB = false, TN = 0;
+  /* after a price Meesho takes the price boxes away for a moment: wait until they are back, at most 8 s */
+  async function back(k) { for (var w = 0; w < 54 && !STOP; w++) { read(); if (els[k] && !els[k].disabled) return true; await zz(150); } return false; }
+  /* v2.4 / v2.5: the price boxes come only after the Size is chosen. Whenever one of them stands empty, the calculator's value of this SKU goes in by
+     itself. A box he typed or emptied himself is left alone (TD), a box that did not take the value is tried 3 times */
+  var TD = {}, TB = false, TN = 0, TP = null;
   async function autoTable() {
-    var c = setup(), sku = els.sku && els.sku.value.trim() || els.skuid && els.skuid.value.trim(), g = els.gst && els.gst.value.trim();
-    if (!c || FB || TB || !E || !sku || !g || !els.price || !els.mrp || els.price.value || els.rprice && els.rprice.value || els.mrp.value || now() < TN) return;
-    var key = E.wid + sku + '|' + g; if (TT === key || TABLE.some(function (k) { return els[k] && els[k] === document.activeElement; })) return;
-    TB = true; var p = null, path = location.pathname;
-    try { var j = await getJ(DB + c.b + '/s.json'), D = await open_(j.d, c.k), L = (D.products || []).filter(function (x) { return !x.del && x.price && x.sku; }); p = L.filter(function (x) { return x.sku.toUpperCase() === sku.toUpperCase(); })[0] || L.filter(function (x) { return sameSku(x.sku, sku); })[0]; }
-    catch (e) { TB = false; TN = now() + 15000; lg('❌ prices not read: ' + (e.message || e)); return; }
-    TT = key; TB = false; read();
-    if (FB || location.pathname !== path || !els.price || els.price.value || els.mrp && els.mrp.value) return;
-    if (!p) { note = 'No price in the app for ' + sku + '. Save it in the calculator and approve it.'; lg('no price for ' + sku); return show(); }
-    if (!gstSame(p.gst, g)) { note = '⚠️ Prices not filled: the calculator used GST ' + p.gst + '%, this form has ' + g + '.'; lg('prices not filled, GST ' + p.gst + ' / ' + g); return show(); }
-    FB = true; STOP = false; var o = planOf(p).o, ok = [], no = []; o.skuid = sku; FR0 = FR; FR = { now: 'Prices from the calculator', n: 1 }; fillBox();
-    try { for (var i = 0; i < TABLE.length && !STOP; i++) { var k = TABLE[i]; read(); if (!els[k] || els[k].value) continue; if (o[k] && (await put_(k, o[k])) === 'ok') { ok.push(k); mark(k, '#12B76A'); } else { no.push(k); mark(k, '#F79009'); } } } catch (e) { lg('❌ prices: ' + (e.message || e)); }
-    FB = false; FR = FR0; if (FR && FR.res) { var R = FR.res; ok.forEach(function (k) { if (R.ok.indexOf(k) < 0) R.ok.push(k); }); R.gone = R.gone.filter(function (k) { return TABLE.indexOf(k) < 0; }); R.ask = R.ask.filter(function (a) { return TABLE.indexOf(a[0]) < 0; }).concat(no.map(function (k) { return [k, o[k] ? 'write ' + o[k] : 'empty in the app']; })); FR.t = now(); }
+    var c = setup(), val = function (k) { return els[k] ? String(els[k].value || '').trim() : ''; }, sku = val('sku') || val('skuid'), g = val('gst');
+    if (!c || FB || TB || !E || !sku || !g || !els.price || !els.mrp || now() < TN) return;
+    var key = E.wid + '|' + sku + '|' + g, tries = function (k) { return TD[key + k] || 0; };
+    TABLE.forEach(function (k) { if (val(k)) TD[key + k] = 9; });
+    var todo = TABLE.filter(function (k) { return els[k] && !val(k) && tries(k) < 3; }); if (!todo.length || TABLE.some(function (k) { return els[k] && els[k] === document.activeElement; })) return;
+    var path = location.pathname; TB = true;
+    if (!TP || TP.key !== key || now() - TP.at > 60000) {
+      try { var j = await getJ(DB + c.b + '/s.json'), D = await open_(j.d, c.k), L = (D.products || []).filter(function (x) { return !x.del && x.price && x.sku; }); TP = { key: key, at: now(), p: L.filter(function (x) { return x.sku.toUpperCase() === sku.toUpperCase(); })[0] || L.filter(function (x) { return sameSku(x.sku, sku); })[0] || null }; }
+      catch (e) { TB = false; TN = now() + 15000; lg('❌ prices not read: ' + (e.message || e)); return; } }
+    TB = false; var p = TP.p, stop = function (t) { TABLE.forEach(function (k) { TD[key + k] = 9; }); note = t; lg(t); show(); };
+    read(); if (FB || location.pathname !== path || !els.price) return;
+    if (!p) return stop('No price in the app for ' + sku + '. Save it in the calculator and approve it.');
+    if (!gstSame(p.gst, g)) return stop('⚠️ Prices not filled: the calculator used GST ' + p.gst + '%, this form has ' + g + '.');
+    var o = planOf(p).o, own = val('price') && !same_(val('price'), o.price); o.skuid = sku;
+    if (own) { note = 'The price here is ' + val('price') + ', the app has ' + o.price + '. Returns Price and MRP are left to you.'; ['rprice', 'mrp'].forEach(function (k) { TD[key + k] = 9; }); }
+    todo = todo.filter(function (k) { return tries(k) < 3; }); FB = true; STOP = false; var ok = [], no = [], FR0 = FR;
+    try { for (var i = 0; i < todo.length && !STOP && location.pathname === path; i++) { var k = todo[i]; FR = { now: F[k] + ' from the calculator', n: i + 1, of: todo.length }; fillBox();
+      if (!o[k]) { TD[key + k] = 9; no.push(k); if (await back(k)) mark(k, '#F79009'); continue; }
+      TD[key + k] = tries(k) + 1; if (!(await back(k))) { no.push(k); continue; } if (val(k)) continue;
+      if ((await put_(k, o[k])) === 'ok') { ok.push(k); mark(k, '#12B76A'); } else { no.push(k); mark(k, '#F79009'); } }
+      /* Meesho can bring the boxes back empty: look once more, an empty one is done again at the next look */
+      if (ok.length) { await back(ok[ok.length - 1]); ok = ok.filter(function (k) { if (val(k)) { TD[key + k] = 9; return true; } no.push(k); return false; }); }
+    } catch (e) { lg('❌ prices: ' + (e.message || e)); }
+    var stopped = STOP; if (stopped) todo.forEach(function (k) { TD[key + k] = 9; });
+    FB = false; FR = FR0; if (FR && FR.res) { var R = FR.res; TABLE.forEach(function (k) { if (val(k) && same_(val(k), o[k]) && R.ok.indexOf(k) < 0) R.ok.push(k); }); R.gone = R.gone.filter(function (k) { return TABLE.indexOf(k) < 0; }); R.ask = R.ask.filter(function (a) { return TABLE.indexOf(a[0]) < 0; }).concat(TABLE.filter(function (k) { return !val(k); }).map(function (k) { return [k, o[k] ? 'write ' + o[k] : 'empty in the app']; })); FR.t = now(); }
     if (p.cost) E.cost = p.cost; if (p.pack != null) E.pack = p.pack;
-    note = ok.length ? '✅ From the calculator: ' + ok.map(function (k) { return F[k] + ' ' + o[k]; }).join(', ') + (no.length ? '. You fill: ' + no.map(function (k) { return F[k]; }).join(', ') : '') : 'Type the prices yourself.';
-    lg('prices from the app: ok [' + ok.join(' ') + '] to do [' + no.join(' ') + ']'); prev = ''; fillBox(); show();
+    var got = TABLE.filter(function (k) { return val(k) && same_(val(k), o[k]); }), left = TABLE.filter(function (k) { return !val(k); });
+    if (!own) note = (got.length ? '✅ From the calculator: ' + got.map(function (k) { return F[k] + ' ' + o[k]; }).join(', ') : '') + (left.length ? '. You fill: ' + left.map(function (k) { return F[k] + (o[k] ? ' ' + o[k] : ''); }).join(', ') : '');
+    lg('prices from the app: ok [' + ok.join(' ') + '] not yet [' + no.join(' ') + ']' + (stopped ? ' · stopped' : '')); prev = ''; fillBox(); show();
   }
-  var FR0 = null;
   /* "Use": the box on Meesho has something else than the app */
   async function useApp(i) {
     var r = FR && FR.res, a = r && r.kept[i]; if (!a || FB) return; FB = true; STOP = false; var ok = false;
@@ -389,7 +409,7 @@
   function fillBox() {
     var w = $('w'), on = setup() && onForm(), sig = JSON.stringify([on, FR, FB, FS, FP ? FP.length : 0, Object.keys(PIC).length]); if (w.getAttribute('data-s') === sig) return; w.setAttribute('data-s', sig); if (!on) { w.innerHTML = ''; return; }
     var B = function (id, t, y) { return '<button id="' + id + '" style="width:100%;margin:6px 0' + (y ? ';background:#fff;color:#111;border:1px solid #999' : '') + '">' + t + '</button>'; }, h = '';
-    if (FB) h = '<p><b>✍️ Filling ' + (FR ? FR.n + ' of ' + ORDER.length + '</b><br>' + esc(FR.now || '') : '</b>') + '<br>Please do not touch the page.</p>' + B('fx', 'Stop', 1);
+    if (FB) h = '<p><b>✍️ Filling ' + (FR ? FR.n + ' of ' + (FR.of || ORDER.length) + '</b><br>' + esc(FR.now || '') : '</b>') + '<br>Please do not touch the page.</p>' + B('fx', 'Stop', 1);
     else if (!FR) h = B('fo', '✍️ Fill from my product');
     else if (FR.load) h = '<p>Reading your products…</p>';
     else if (FR.err) h = '<p>⚠️ ' + esc(FR.err) + '</p>' + B('fo', 'Try again');
