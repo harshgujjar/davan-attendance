@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.53 (26-Dec-2026) - "🟢 MY SHOP, Alpha Gifts" on top of every calculator card with the user's own numbers (1 piece, pack, Meesho form, all packs, saved items, a product's lowest safe price) and in the offline file (user: use it in all places). The name comes from the store data, without "DVG". calName, calTag.
+
 v1.52 (26-Dec-2026) - Calculator pack section (user: no difference between other seller and my shop): an orange OTHER SELLER box and a green MY SHOP box, each with its price per piece, one line that says same / cheaper / costlier / loss, and the steps table titled "My shop: how my price is made". Also on saved items and in the offline file. No data change. calWho, calMe, calVs, calHint, calBody, calForm.
 
 v1.51 (26-Dec-2026) - Every price shows how it is made (user: "Website price 135, how? show all steps in all places"): shop price + packing + GST + Meesho tax + profit = Meesho Price, + delivery = website price. In the 1 piece box and card, both columns of the pack table, each pack of the list, the landing price, saved items, a product's lowest safe price and the offline file, with one line on why it is not a rupee less. Each step is rounded to the paisa so the steps always add up. calParts, calSteps, calWhy, calHow, keepOf, needSet, perPiece.
