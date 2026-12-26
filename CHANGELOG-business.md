@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.58 (26-Dec-2026) - Calculator, yellow "Website price on Meesho" box: choose for how many pieces the price is (1 to 12) and see the Meesho Price, the profit and the most to pay the shop right there (user: "show the result here only, dont change any other boxes"). For 1 piece the rest works as before; for 2 or more nothing else changes. Saved with the item, also in the offline file. calYel, calV (otq, seen).
+
 v1.57 (26-Dec-2026) - Calculator explains every number (user: "show calculation in one line, all places, so I know how you got it"): the sum in small letters under each step, an AUTO / TYPED BY YOU mark with the reason on "My price for 1 piece", what "My website price" and "Meesho Price" are, and an "In simple words" box after the tables. Also on saved items, a product's safe price and in the offline file. calF, calLine, calWords, sub.
 
 v1.56 (26-Dec-2026) - Calculator: "What to do now" under the comparison with the other seller (user: "costlier... it should say me what to do now"): lower / raise / keep the price, sell a bigger pack, or the most to pay per piece / leave it, with a button that fills it in. Same numbers as Smart advice. Also on saved items (text only) and in the offline file. calDo, calBest, calUse.
