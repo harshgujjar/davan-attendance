@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.39 + watcher v1.7 (26-Dec-2026) - The Pricing page is read (DB3 biz/<id>/pr): price, stock, catalog ID, Meesho's suggestion and Losing Views; each product shows profit at both prices and keep / accept (floor store.minProfit, 20). priceRows, sendPrices, profitAt, marketCard.
+
 v1.38 (24-Dec-2026) - Product photos were huge on a wide screen: now 88 px thumbnails, tap or click to zoom. .ph style.
 
 v1.37 (24-Dec-2026) - Share sends a WhatsApp message with the product name, text, Meesho link and shop link; asks for the link once. shareP.

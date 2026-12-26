@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      1.6
+// @version      1.7
 // @description  Copies the Meesho catalog form into the My Business app while you fill it. Reads only; never types, fills or submits.
 // @match        https://supplier.meesho.com/*
 // @updateURL    https://harshgujjar.github.io/davan-attendance/business-watch.user.js
@@ -18,7 +18,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '1.6', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '1.7', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -88,6 +88,33 @@
       rows.forEach(function (r) { lg('list: ' + r.st + ' · ' + r.cat + ' · ' + r.img.slice(0, 120)); }); show();
     } catch (e) { lg('❌ list not saved: ' + (e.message || e)); }
     qcBusy = false;
+  }
+  /* the Pricing page: your price, Meesho's suggested price and the warning, matched to the app by Style ID */
+  var prBusy = false, prNote = '';
+  function priceRows() {
+    var out = [];
+    Array.prototype.forEach.call(document.querySelectorAll('tr'), function (tr) {
+      var t = tr.innerText || '', sku = /Style ID:\s*(\S+)/.exec(t), m = t.match(/₹\s*[\d,.]+/g); if (!sku || !m || m.length < 2) return;
+      var n = function (s) { return +String(s).replace(/[^\d.]/g, ''); }, bank = (t.match(/Bank Transfer:\s*₹\s*[\d,.]+/g) || []).map(function (s) { return n(s); });
+      var cust = t.replace(/Bank Transfer:\s*₹\s*[\d,.]+/g, '').match(/₹\s*[\d,.]+/g) || [], stock = /Size:[^\n]*\s+(\d+)\s/.exec(t), img = tr.querySelector('img');
+      out.push({ sku: sku[1], catalog: (/Catalog ID:\s*(\d+)/.exec(t) || [])[1] || '', stock: stock ? +stock[1] : null, cust: cust[0] ? n(cust[0]) : null, bank: bank[0] || null, rcust: cust[1] ? n(cust[1]) : null, rbank: bank[1] || null,
+        insight: (/Losing Views|Losing Orders|Best Priced?/i.exec(t) || [''])[0], img: img ? img.src : '' });
+    });
+    return out;
+  }
+  async function sendPrices() {
+    var c = setup(); if (!c || prBusy) return;
+    if (!/Recommended[\s\S]{0,20}Customer Price/i.test(document.body.innerText)) { prNote = ''; return; }
+    var rows = priceRows(), snap = JSON.stringify(rows);
+    prNote = rows.length ? rows.map(function (r) { return r.sku + ' · ₹' + r.bank + (r.rbank ? ' (Meesho suggests ₹' + r.rbank + ')' : ''); }).join(' | ') + (snap === GM_getValue('pr', '') ? ' · sent ✅' : '') : '⚠️ Pricing list not read';
+    show(); if (!rows.length || snap === GM_getValue('pr', '')) return;
+    prBusy = true;
+    try {
+      await req('PUT', DB + c.b + '/pr.json', JSON.stringify({ at: now(), d: await lock({ rows: rows }, c.k) }));
+      await req('PUT', DB + c.b + '/wi.json', JSON.stringify(now()));
+      GM_setValue('pr', snap); lg('pricing: ' + rows.length + ' rows sent'); show();
+    } catch (e) { lg('❌ prices not saved: ' + (e.message || e)); }
+    prBusy = false;
   }
   function scan() {
     var page = document.body.innerText, form = onForm();
@@ -194,12 +221,13 @@
   function show() {
     var s = $('s'); if (!setup()) { if (!$('code')) { s.innerHTML = '<p>Paste the setup code from the app (Settings → Laptop watcher).</p><input id="code" type="password"><button id="go">Connect</button>'; $('go').onclick = function () { GM_setValue('setup', $('code').value.trim()); if (!setup()) { GM_setValue('setup', ''); $('code').value = ''; $('code').placeholder = 'That code is not right'; return; } s.innerHTML = ''; show(); }; } return; }
     var html = '', g = E ? E.form : {};
-    html += '<p><b>' + (listNote ? 'My catalogs' : onForm() ? 'Watching' : /Front Image/.test(document.body.innerText) ? 'Copying pictures' : 'Open a catalog form') + '</b>' + (E && !listNote ? ' · ' + (E.st === 'submitted' ? '⏳ Submitted' : '📝 Draft') + '<br>' + (dirty ? '⏳ saving' : '✅ saved ' + new Date(GM_getValue('savedAt', E.at)).toLocaleTimeString()) : '') + '</p>' + (listNote ? '<p><b>' + esc(listNote) + '</b></p>' : '') + (note ? '<p>' + esc(note) + '</p>' : '');
-    if (E && E.bank && !listNote) { var b = E.bank, stale = g.price && b.price !== null && +g.price !== b.price, gst = +g.gst || 0;
+    var onList = listNote || prNote;
+    html += '<p><b>' + (prNote ? 'My prices' : listNote ? 'My catalogs' : onForm() ? 'Watching' : /Front Image/.test(document.body.innerText) ? 'Copying pictures' : 'Open a catalog form') + '</b>' + (E && !onList ? ' · ' + (E.st === 'submitted' ? '⏳ Submitted' : '📝 Draft') + '<br>' + (dirty ? '⏳ saving' : '✅ saved ' + new Date(GM_getValue('savedAt', E.at)).toLocaleTimeString()) : '') + '</p>' + (onList ? '<p><b>' + esc(onList) + '</b></p>' : '') + (note ? '<p>' + esc(note) + '</p>' : '');
+    if (E && E.bank && !onList) { var b = E.bank, stale = g.price && b.price !== null && +g.price !== b.price, gst = +g.gst || 0;
       html += stale ? '<p>⚠️ Check price breakdown again for ₹' + esc(g.price) + '</p>' : '<p>You get ₹' + b.settle + (b.buyer ? ' · buyer pays ₹' + b.buyer : '') + (E.cost ? '<br>Profit about ₹' + Math.round(b.settle - (b.price || +g.price) * gst / (100 + gst) - E.cost - E.pack) : '') + '</p>'; }
     Object.keys(els).forEach(function (k) { var v = els[k].value; html += '<div class="l" data-k="' + k + '"><span>' + (!v ? '⚠️' : g[k] === String(v).trim() && !dirty ? '✅' : '⏳') + ' ' + F[k] + '</span><span>' + esc(v || 'empty') + '</span></div>'; });
     s.innerHTML = html;
-    if (listNote) $('f').innerHTML = ''; else if (E && !$('cost')) { $('f').innerHTML = '<label>Your cost per piece, ₹<input id="cost" type="number"></label>'; $('cost').value = E.cost || ''; $('cost').onchange = function () { E.cost = +this.value || null; hist('Cost: ' + this.value); keep(); }; }
+    if (onList) $('f').innerHTML = ''; else if (E && !$('cost')) { $('f').innerHTML = '<label>Your cost per piece, ₹<input id="cost" type="number"></label>'; $('cost').value = E.cost || ''; $('cost').onchange = function () { E.cost = +this.value || null; hist('Cost: ' + this.value); keep(); }; }
     if (E && $('cost') && sr.activeElement !== $('cost')) $('cost').value = E.cost || '';
     Array.prototype.forEach.call(sr.querySelectorAll('.l'), function (l) { l.onclick = function () { var el = els[l.getAttribute('data-k')]; if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }; });
   }
@@ -210,7 +238,7 @@
     function up() { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); GM_setValue('pos', pos); }
     addEventListener('mousemove', mv); addEventListener('mouseup', up); d.preventDefault(); };
   document.body.appendChild(host); place(); show(); lg('started on ' + location.pathname);
-  setInterval(function () { try { scan(); } catch (e) { note = '⚠️ ' + e.message; lg('❌ ' + e.message); show(); } send(); sendQc(); sendLog(); }, 1200);
+  setInterval(function () { try { scan(); } catch (e) { note = '⚠️ ' + e.message; lg('❌ ' + e.message); show(); } send(); sendQc(); sendPrices(); sendLog(); }, 1200);
   /* a newer watcher is out: say so (Tampermonkey also updates it by itself, usually within a day) */
   GM_xmlhttpRequest({ method: 'GET', url: APP + 'business-watch.json?t=' + now(), onload: function (r) { try { var v = JSON.parse(r.responseText).ver; if (v !== VER) { note = 'New watcher v' + v + ': click the link in the app to update.'; show(); } } catch (e) {} } });
 })();
