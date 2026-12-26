@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      1.8
+// @version      1.9
 // @description  Copies the Meesho catalog form into the My Business app while you fill it. Reads only; never types, fills or submits.
 // @match        https://supplier.meesho.com/*
+// @match        https://www.meesho.com/AlphaGiftsDVG*
 // @updateURL    https://harshgujjar.github.io/davan-attendance/business-watch.user.js
 // @downloadURL  https://harshgujjar.github.io/davan-attendance/business-watch.user.js
 // @grant        GM_getValue
@@ -18,7 +19,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '1.8', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '1.9', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -45,8 +46,8 @@
   }
   function money(re) { var m = re.exec(document.body.innerText); return m ? +m[1].replace(/,/g, '') : null; }
   function breakdown() {
-    var settle = money(/Bank settlement amount\s*₹\s*([\d.,]+)/i); if (settle === null) return null;
-    var b = { settle: settle, price: money(/Meesho price\s*₹\s*([\d.,]+)/i), commission: money(/Commission fee[^\n]*\s*₹\s*([\d.,]+)/i) || 0, tax: 0, ship: money(/Shipping \(added separately\)\s*₹\s*([\d.,]+)/i) };
+    var settle = money(/Bank settlement amount\s*₹?\s*([\d.,]+)/i); if (settle === null) return null;
+    var b = { settle: settle, price: money(/(?:^|\n)\s*(?:Meesho|Selling) price\s*₹?\s*([\d.,]+)/i), commission: money(/Commission fee[^\n]*\s*₹\s*([\d.,]+)/i) || 0, tax: 0, ship: money(/Shipping \(added separately\)\s*₹\s*([\d.,]+)/i) };
     if (b.price !== null) b.tax = Math.round((b.price - b.commission - settle) * 100) / 100; /* v1.8: the label is only "Tax" now */
     b.buyer = b.price !== null && b.ship !== null ? b.price + b.ship : null; return b;
   }
@@ -103,6 +104,26 @@
     });
     return out;
   }
+  /* prices and shop page travel together, so one never wipes the other */
+  async function putPrices(c) { var a = GM_getValue('prRows', { rows: [], at: 0 }), b = GM_getValue('shRows', { rows: [], at: 0 }); await req('PUT', DB + c.b + '/pr.json', JSON.stringify({ at: now(), d: await lock({ rows: a.rows, rowsAt: a.at, shop: b.rows, shopAt: b.at }, c.k) })); }
+  /* v1.9: the shop page as customers see it (www.meesho.com): each product's link, name and price */
+  function shopRows() {
+    var out = [], done = {};
+    Array.prototype.forEach.call(document.querySelectorAll('a[href*="/p/"]'), function (a) {
+      var code = (/\/p\/(\w+)/.exec(a.getAttribute('href')) || [])[1], t = a.innerText || '', m = /₹\s*([\d,]+)/.exec(t); if (!code || !m || done[code]) return; done[code] = 1;
+      out.push({ code: code, price: +m[1].replace(/,/g, ''), name: (t.split('\n').map(function (s) { return s.trim(); }).filter(function (s) { return s && !/^[₹+\d]/.test(s); })[0] || '').slice(0, 60), url: a.href.split('?')[0] });
+    });
+    return out;
+  }
+  var shPrev = '', shBusy = false;
+  async function sendShop() {
+    var c = setup(); if (!c || shBusy || !/^\/AlphaGiftsDVG/i.test(location.pathname)) return;
+    var rows = shopRows(), snap = JSON.stringify(rows), day = new Date(now() + 19800000).toISOString().slice(0, 10); if (!rows.length) { if (told !== 'noshop') { told = 'noshop'; lg('shop page: no products read yet'); } return; }
+    if (snap !== shPrev) { shPrev = snap; return; } if (GM_getValue('shSnap', '') === day + snap) return;
+    shBusy = true;
+    try { GM_setValue('shRows', { rows: rows, at: now() }); await putPrices(c); await req('PUT', DB + c.b + '/wi.json', JSON.stringify(now())); GM_setValue('shSnap', day + snap); lg('shop page: ' + rows.map(function (r) { return r.code + ' ' + r.price; }).join(', ')); } catch (e) { lg('❌ shop prices not saved: ' + (e.message || e)); }
+    shBusy = false;
+  }
   async function sendPrices() {
     var c = setup(); if (!c || prBusy) return;
     if (!/Recommended[\s\S]{0,20}Customer Price/i.test(document.body.innerText)) { prNote = ''; return; }
@@ -111,7 +132,7 @@
     show(); if (!rows.length || snap === GM_getValue('pr', '')) return;
     prBusy = true;
     try {
-      await req('PUT', DB + c.b + '/pr.json', JSON.stringify({ at: now(), d: await lock({ rows: rows }, c.k) }));
+      GM_setValue('prRows', { rows: rows, at: now() }); await putPrices(c);
       await req('PUT', DB + c.b + '/wi.json', JSON.stringify(now()));
       GM_setValue('pr', snap); lg('pricing: ' + rows.length + ' rows sent'); show();
     } catch (e) { lg('❌ prices not saved: ' + (e.message || e)); }
@@ -197,6 +218,7 @@
       }); });
     });
   }
+  if (location.hostname === 'www.meesho.com') { setInterval(function () { sendShop(); sendLog(); }, 2500); return; }   /* the shop page: read only, no panel */
   document.addEventListener('change', function (ev) { if (ev.target && ev.target.type === 'file') addPics(ev.target.files); }, true);
   document.addEventListener('drop', function (ev) { if (ev.dataTransfer) addPics(ev.dataTransfer.files); }, true);
   /* ---- Save and Go Back / Submit Catalog ---- */
