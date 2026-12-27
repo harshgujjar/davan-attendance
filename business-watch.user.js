@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      2.8
+// @version      2.9
 // @description  Copies the Meesho catalog form and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://sellercentral.amazon.in/*
@@ -20,7 +20,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '2.8', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '2.9', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -57,7 +57,8 @@
       return o;
     }
     function lines() { var L = []; (function go(n) { if (n === box) return; if (n.nodeType === 3) { var t = n.textContent.trim(); if (t) L.push(t); return; } if (/^(SCRIPT|STYLE|OPTION|SELECT)$/.test(n.nodeName)) return; if (n.shadowRoot) go(n.shadowRoot); for (var c = n.firstChild; c; c = c.nextSibling) go(c); })(document.body); return L; }
-    var STAT = /^(Active|Inactive|Missing Offer|Incomplete|Search Suppressed|Out of Stock|Detail Page Removed|Blocked|Inactive \(.*\))$/i;
+    var STAT = /^(Active|Inactive|Missing Offer|Incomplete|Search Suppressed|Out of Stock|Detail Page Removed|Blocked|Pending additional checks|Under Review|Inactive \(.*\))$/i;
+    var SKIP = /^(Add missing offer details|Listing status|Your listing is|We are reviewing|Recently created|Product Type|No image)/i;
     function readList() {
       var L = lines(), rows = [], from = 0;
       for (var i = 0; i < L.length; i++) {
@@ -65,7 +66,10 @@
         var a = /\bB0[A-Z0-9]{8}\b/.exec(L.slice(i, i + 3).join(' ')); if (!a) continue;
         var row = { asin: a[0], sku: '', title: '', status: '' }, j, m;
         for (j = i; j < Math.min(L.length, i + 6); j++) if (/^SKU\b/.test(L[j])) { m = L[j].replace(/^SKU\s*:?\s*/, '') || L[j + 1] || ''; row.sku = m.trim(); break; }
-        for (j = i - 1; j >= Math.max(from, i - 25); j--) { if (!row.status && STAT.test(L[j])) row.status = L[j]; if (L[j].length > row.title.length && L[j].length > 20 && !/^Listing status/i.test(L[j]) && i - j < 6) row.title = L[j]; }
+        /* the name comes first in the row, the highlights and description after it: take the first long line, not the longest */
+        for (j = Math.max(from, i - 6); j < i; j++) if (L[j].length > 20 && !SKIP.test(L[j]) && !STAT.test(L[j])) { row.title = L[j].split(' | ')[0].trim(); break; }
+        for (j = i - 1; j >= Math.max(from, i - 25) && !row.status; j--) if (STAT.test(L[j])) row.status = L[j];
+        for (j = i + 1; j < Math.min(L.length, i + 12) && !row.status && !/^ASIN\b/.test(L[j]); j++) { m = /^Listing status\s*:?\s*(.*)$/i.exec(L[j]); if (m) row.status = (m[1] || L[j + 1] || '').trim(); }
         from = i + 1; rows.push(row);
       }
       return rows;
@@ -86,10 +90,25 @@
     function takeList(rows) {
       var n = 0;
       rows.forEach(function (x) { var id = find(x) || x.asin, p = IT[id] || (IT[id] = { id: id, f: {} }), before = [p.asin, p.sku, p.title, p.status].join('|');
-        p.asin = x.asin; if (x.sku) p.sku = x.sku; if (x.title && !p.title) p.title = x.title; if (x.status) p.status = x.status;
+        p.asin = x.asin; if (x.sku) p.sku = x.sku; if (x.title && !p.f['item_name-0-value']) p.title = x.title; if (x.status) p.status = x.status;
         if ([p.asin, p.sku, p.title, p.status].join('|') !== before) { mark(id); n++; } });
       if (n) lg('amazon list: ' + n + ' of ' + rows.length + ' changed');
       status(rows.length + (rows.length === 1 ? ' listing read' : ' listings read'));
+    }
+    /* v2.9: photos. Those dropped or chosen on Amazon's page are copied small, for the app */
+    function addPhotos(files) {
+      var p = IT[CUR]; if (!p || !files) return;
+      Array.prototype.slice.call(files, 0, 4).forEach(function (f) { if (!/^image\//.test(f.type)) return; createImageBitmap(f).then(function (m) {
+        var z = Math.min(1, 400 / Math.max(m.width, m.height)), c = document.createElement('canvas'); c.width = Math.round(m.width * z); c.height = Math.round(m.height * z); var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(m, 0, 0, c.width, c.height);
+        var u = c.toDataURL('image/jpeg', 0.75); p.pics = p.pics || []; if (p.pics.length < 4 && p.pics.indexOf(u) < 0) { p.pics.push(u); mark(CUR); lg('amazon photo saved'); } }).catch(function (e) { lg('❌ amazon photo: ' + e.message); }); });
+    }
+    document.addEventListener('drop', function (e) { if (e.dataTransfer) addPhotos(e.dataTransfer.files); }, true);
+    var seenIn = new WeakSet();
+    function watchFiles() { walk(document, function (el) { if (el.tagName === 'INPUT' && el.type === 'file' && !seenIn.has(el)) { seenIn.add(el); el.addEventListener('change', function () { addPhotos(el.files); }, true); } }); }
+    function pagePhotos() {
+      var p = IT[CUR]; if (!p) return; var got = [];
+      walk(document, function (el) { if (el.tagName === 'IMG' && /media-amazon\.com\/images\/I\//.test(el.src) && el.naturalWidth > 60 && got.indexOf(el.src) < 0) got.push(el.src); });
+      if (got.length && !(p.pics || []).length) { p.pics = got.slice(0, 4); mark(CUR); }
     }
     async function push() {
       var c = setup(), ids = Object.keys(OUT); if (!c || !ids.length || busy || now() < hold) return; busy = true;
@@ -104,7 +123,8 @@
         if (!setup()) return ask();
         var o = readForm(), rows = Object.keys(o).length ? [] : readList(), snap = JSON.stringify([location.href, o, rows]);
         if (snap !== last) { last = snap; return; }   /* wait until the page and the typing are still */
-        if (Object.keys(o).filter(function (k) { return o[k]; }).length) takeForm(o); else if (rows.length) takeList(rows); else status('Open Add product or Manage All Inventory');
+        watchFiles();
+        if (Object.keys(o).filter(function (k) { return o[k]; }).length) { takeForm(o); pagePhotos(); } else if (rows.length) takeList(rows); else status('Open Add product or Manage All Inventory');
       } catch (e) { status('⚠️ ' + e.message); lg('❌ amazon: ' + e.message); }
     }
     document.body.appendChild(box); lg('started on amazon ' + location.pathname);

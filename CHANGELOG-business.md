@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.84 + watcher v2.9 (27-Dec-2026) - The Amazon pages broke the 3-across laptop rule (user): now a .azg grid, each listing as listing / photos / boxes cards. Photos can be added in the app and are copied from Amazon uploads. The inventory reader took the highlights as the name and no status. azCards, azPhoto, readList, addPhotos. Data: up to 4 photos of 400 px in the listing (about 100 KB). Home and the product list show the marketplace logo beside each product, Amazon included. mkLogo, azRows.
+
 v1.83 (27-Dec-2026) - Products has Meesho / Amazon / Flipkart tabs; Amazon cards look like the Meesho cards, the Meesho tab is unchanged. mkTabs, azCard, mkPage, V.products.
 
 v1.82 (27-Dec-2026) - Amazon listings also show on the Products page under "On Amazon", apart from the Meesho products. azCards, V.products.

@@ -311,3 +311,7 @@ Every on/off switch button in any app: the WHOLE button is green when On (staff 
 ## My Kit marks (user, 24-Dec-2026)
 Code between `KIT:<model> start` / `end` comments belongs to the user's kit. Keep the marks, put new code of that model inside them, and in the
 same session run `python3 kit/build.py` in davan-scraper (see its CLAUDE.md).
+
+## My Business laptop layout = 3 across, ALWAYS (user, 27-Dec-2026 - HARD rule, said twice)
+From 1000 px wide EVERY page, tab and new list in business.html stands 3 across (phone = 1 column). A new page is not done until it is checked at 1366 px;
+`node tools/test_business.js` checks it and must say ALL PASS - add the new page to that check in the same change.
