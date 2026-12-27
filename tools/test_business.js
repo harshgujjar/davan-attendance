@@ -148,6 +148,10 @@ const shots = process.argv[2], root = path.join(__dirname, '..');
   const mkB = await pg.evaluate(() => { CAL = { cost: '10', gst: 18, pack: '15', ship: '75' }; go('calc'); const t = $('v').innerText; calIn('mkq', '5'); mkPick(1); mkPick(2); return [/Meesho, Amazon or Flipkart/.test(t), /pack of 5/.test($('cx10').innerText), calSnap().mkon, calSnap().mkq, document.documentElement.scrollWidth]; });
   ok('part 10 shows, updates, is saved and fits the phone', mkB[0] && mkB[1] && mkB[2] === 3 && String(mkB[3]) === "5" && mkB[4] <= 390, mkB);
   await pg.evaluate(() => { CAL = {}; go('home'); });
+  const sw = await pg.evaluate(() => { CAL = { cost: '10', gst: 18, pack: '15', ship: '75', pq: 5 }; go('calc'); const m = calFor(calV(CAL), 5).web; mkSwitchTo(1); const t = $('v').innerText, a = inMk(1, () => { const v = calV(CAL), p = calParts(v, 5, 134); return [p.set + p.ship, p.keep, r2(p.shop + p.pack + p.gst + p.tax + p.keep) === p.set, calNeed(v, 5, 25) + v.ship]; });
+    calIn('ship', '70'); const o = [CAL.ship, CAL.amsh]; calIn('pq', '10'); const t2 = $('v').innerText.split('Meesho, Amazon or Flipkart')[0]; const kept = [calSnap().mkt, calSnap().ship]; mkSwitchTo(0); const back = calFor(calV(CAL), 5).web; calIn('pq', '5'); const b2 = calFor(calV(CAL), 5).web; CAL = {}; go('home'); return { t: /Website price on Amazon/.test(t), a, o, t2: (t2.match(/Meesho/g) || []).length, kept, same: m === b2, cmk: CMK }; });
+  ok('switch: Amazon sums on a pack of 5 at 199', sw.a[0] === 199 && Math.abs(sw.a[1] - 23.57) < 0.02 && sw.a[2] && sw.a[3] === 201, sw.a);
+  ok('switch: labels say Amazon, own delivery box, Meesho back unchanged', sw.t && sw.t2 === 1 && sw.o.join() === '75,70' && String(sw.kept[0]) === '1' && sw.same && sw.cmk === 0, sw);
   /* HARD RULE (user): 3 across on a laptop, also every Amazon page */
   await pg.setViewportSize({ width: 1366, height: 800 });
   for (const [name, page, mkt] of [['Amazon page', 'amz', 'meesho'], ['Products, Amazon tab', 'products', 'amazon']]) {
