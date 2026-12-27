@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.86 (27-Dec-2026) - Bug: Amazon sends ACTIVE in capitals, so an active listing was not treated as live and had no Share. Now shows Live. azCards, azRows.
+
 v1.85 (27-Dec-2026) - Every box in the Amazon "All boxes" list has a serial number (user). azCards.
 
 v1.84 + watcher v2.9 (27-Dec-2026) - The Amazon pages broke the 3-across laptop rule (user): now a .azg grid, each listing as listing / photos / boxes cards. Photos can be added in the app and are copied from Amazon uploads. The inventory reader took the highlights as the name and no status. azCards, azPhoto, readList, addPhotos. Data: up to 4 photos of 400 px in the listing (about 100 KB). Home and the product list show the marketplace logo beside each product, Amazon included. mkLogo, azRows.
