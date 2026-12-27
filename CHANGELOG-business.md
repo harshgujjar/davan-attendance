@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.94 + Price Calculator v1.4 (28-Dec-2026) - In the calculator every Meesho / Amazon / Flipkart word has its small logo inline, letter height (user). mkLogos.
+
 v1.93 (28-Dec-2026) - Meesho product cards have Open Supplier Panel and Check as a buyer, like Amazon (user); the link is asked once. pCard, meeBuyer.
 
 v1.92 + Price Calculator v1.3 (27-Dec-2026) - A logo switch at the top of the calculator (Meesho / Amazon / Flipkart, user): every part uses that site's charges; part 10 has the logos; the Price Calculator app now has parts 10 and 11 too. Saved items keep the site (mkt). inMk, mkFee, mkG, mkSwitch, calForm, calBody.
