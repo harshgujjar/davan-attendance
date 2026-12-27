@@ -10,7 +10,7 @@
 // US company facts (v12, money.html v2.27): uf=AMZN -> uf: {AMZN: {name, sector, about, mcap, pe, fpe, pm, rg, eg, beta}, SPY: {pe}}
 // US shares (v2, money.html v1.46): u=AAPL,NVDA (prices in $), uh=AAPL (2 years of closes), fx=1 (USD -> INR rate)
 //   -> us: { AAPL: { p, prev, t, src } }, uhist: { AAPL: {...} }, fx: { p, prev, t }, fxhist (when fx=2)
-// Shares: Yahoo chart (NSE, .NS) -> Google Finance page fallback. Crypto: CoinDCX public ticker (last / ask = buy / bid = sell).
+// Shares: Yahoo chart (NSE, .NS) -> Moneycontrol -> NSE (v30). Crypto: CoinDCX public ticker (last / ask = buy / bid = sell).
 // v11 (11-Dec-2026, money.html v2.22): news - Workers AI now answers chat.completion style (response = parsed object) -> aiText(); headlines must
 //   name the company; + up to 6 🌍 market / world headlines (w: 1) rated for this share; more models.
 // v10 (08-Dec-2026, money.html v1.70): NSE SME shares (e.g. ICELCO = IC Electricals): Yahoo knows them only as SYM-SM.NS, with little or no
@@ -28,6 +28,8 @@
 // v27 (17-Dec-2026, money.html v3.71 ⏱ Today chart): i5=DLF,TCS (up to 3 NSE symbols) -> i5: { DLF: [[unix sec, close], ...] } - today's 5-minute line (Yahoo, cached 60 s).
 // v28 (17-Dec-2026, money.html v3.74): i5 gives the last 5 market days of 5-minute closes (Today chart uses the last day; 'the other way' since an alert was set uses all).
 // v29 (17-Dec-2026, money.html v3.75): i5 points are [t, close, low, high] - the dip inside a 5-minute bar counts for 'the other way'.
+// v30 (27-Dec-2026, money.html v5.62): no Google for prices. Yahoo -> Moneycontrol -> NSE. A price that stands still for 3 working days is checked with
+//      Moneycontrol. Changed NSE codes (ICICIPRULI -> ICICILIFE) come from NSE's own list, answers keep the old name. &via=yahoo|moneycontrol|nse = that source only (tests, backup job).
 // Sees only symbol names, never amounts. Each answer is cached 60 s so taps never hammer the sources.
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36', 'Accept': '*/*' };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' };
@@ -52,13 +54,60 @@ async function yahoo1(sym, hist, sfx) {
   }
   return null;
 }
-async function google(sym) {
+/* NSE's list of changed share codes: { old: new }, read once a day; {} when it cannot be read (Moneycontrol follows changed codes by itself) */
+let REN = {}, RENT = 0;
+async function ren() {
+  if (Date.now() - RENT < 6 * 3600e3) return REN;
   try {
-    const r = await fetch(`https://www.google.com/finance/quote/${encodeURIComponent(sym)}:NSE?hl=en`, { headers: UA, cf: { cacheTtl: 60 } });
-    const h = await r.text(), m = h.match(/data-last-price="([\d.]+)"/), pv = h.match(/Previous close<\/div>.*?₹([\d,]+\.?\d*)/s);
-    if (m) return { p: +m[1], prev: pv ? +pv[1].replace(/,/g, '') : null, t: Math.floor(Date.now() / 1000), src: 'google' };
+    const r = await fetch('https://nsearchives.nseindia.com/content/equities/symbolchange.csv', { headers: { 'User-Agent': 'Mozilla/5.0' }, cf: { cacheTtl: 43200 } });
+    if (r.ok) {
+      const st = {}, now = Date.now(), o = {};
+      for (const l of (await r.text()).split(/\r?\n/).slice(1)) { const m = l.toUpperCase().match(/,([^,]+),([^,]+),(\d\d-[A-Z]{3}-\d{4})\s*$/); if (!m) continue; const t = Date.parse(m[3].replace(/-/g, ' ') + ' UTC'); if (t <= now && t > now - 5 * 366 * 864e5) (st[m[1].trim()] = st[m[1].trim()] || []).push([t, m[2].trim()]); }
+      for (const k of Object.keys(st)) { let c = k, t = 0; for (let i = 0; i < 5; i++) { const n = (st[c] || []).filter((x) => x[0] > t).sort((x, y) => x[0] - y[0])[0]; if (!n) break; t = n[0]; c = n[1]; } if (c !== k) o[k] = c; }
+      if (Object.keys(o).length) REN = o;
+    }
+  } catch (e) { /* the last good list stays */ }
+  RENT = Date.now(); return REN;
+}
+const rn = (x) => REN[x] || x, istDay = (t) => new Date((t + 19800) * 1000).toISOString().slice(0, 10);
+/* working days between the price's day and today */
+function wdOld(t) { let n = 0; for (let d = Date.parse(istDay(t)) + 864e5, e = Date.parse(istDay(Date.now() / 1000)); d <= e && n < 9; d += 864e5) if (![0, 6].includes(new Date(d).getUTCDay())) n++; return n; }
+async function moneycontrol(sym, hist) {
+  try {
+    const n = Math.floor(Date.now() / 1000), r = await fetch(`https://priceapi.moneycontrol.com/techCharts/indianMarket/stock/history?symbol=${encodeURIComponent(sym)}&resolution=1D&from=${n - (hist ? 731 : 20) * 86400}&to=${n}&countback=${hist ? 520 : 12}&currencyCode=INR`, { headers: { 'User-Agent': 'Mozilla/5.0' }, cf: { cacheTtl: 60 } });
+    const j = await r.json(); if (j.s !== 'ok' || !j.t || !j.t.length) return null;
+    const k = j.t.length - 1, d = istDay(Math.min(j.t[k], n)), h = {}; j.t.forEach((t, i) => { const y = istDay(t); if (j.c[i] && y < d) h[y] = Math.round(j.c[i] * 100) / 100; });
+    const ks = Object.keys(h).sort(), end = Date.parse(d + 'T10:00:00Z') / 1000;   /* 3:30 pm */
+    return { v: { p: +j.c[k], prev: ks.length ? h[ks[ks.length - 1]] : null, t: Math.min(n, end), src: 'moneycontrol', lo: (j.l || [])[k] || null, hi: (j.h || [])[k] || null }, h: hist ? h : null };
+  } catch (e) { return null; }
+}
+/* NSE's open data service (MCP over HTTP): live quotes one by one */
+async function nseLive(syms) {
+  const U = 'https://mcp.nseindia.in/cmmkt/mcp', H = { 'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream', 'User-Agent': 'Mozilla/5.0' }, out = {}; let id = 0;
+  const call = async (method, params) => {
+    const b = { jsonrpc: '2.0', method }; if (params) { b.id = ++id; b.params = params; }
+    const my = b.id, r = await fetch(U, { method: 'POST', headers: H, body: JSON.stringify(b) }), t = await r.text(); if (r.headers.get('mcp-session-id')) H['Mcp-Session-Id'] = r.headers.get('mcp-session-id');
+    if (!params) return null;
+    for (const l of (t.trim()[0] === '{' ? [t] : t.split('\n').filter((x) => x.startsWith('data:')).map((x) => x.slice(5)))) { const j = JSON.parse(l); if (j.id === my) return j.result; }
+    return null;
+  };
+  try {
+    await call('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'price-check', version: '1' } }); await call('notifications/initialized');
+    await Promise.all(syms.map(async (s) => { try {
+      const q = JSON.parse(((await call('tools/call', { name: 'cm_get_stock_quote', arguments: { symbol: s } })).content || []).map((c) => c.text || '').join('')).stock;
+      if (q && q.lastTradedPrice > 0 && q.latestTimestamp) out[s] = { v: { p: q.lastTradedPrice, prev: q.preClosePrice || null, t: Date.parse(q.latestTimestamp.slice(0, 19).replace(' ', 'T') + '+05:30') / 1000, src: 'nse', lo: q.lowPrice || null, hi: q.highPrice || null }, h: null };
+    } catch (e) { /* this share only */ } }));
   } catch (e) { /* none */ }
-  return null;
+  return out;
+}
+/* all shares of one request: Yahoo; what is missing or stands still -> Moneycontrol -> NSE; the newest price wins */
+async function shares(s, hs, via) {
+  const got = {}, put = (x, y) => { if (y && y.v && y.v.p > 0 && (!got[x] || y.v.t > got[x].v.t)) got[x] = { v: y.v, h: y.h || (got[x] || {}).h }; };
+  if (!via || via === 'yahoo') await Promise.all(s.map(async (x) => put(x, await yahoo(rn(x), hs.includes(x)))));
+  const weak = () => s.filter((x) => !got[x] || wdOld(got[x].v.t) >= 3);
+  if (!via || via === 'moneycontrol') await Promise.all(weak().map(async (x) => put(x, await moneycontrol(rn(x), hs.includes(x)))));
+  if (!via || via === 'nse') { const w = weak(); if (w.length) { const q = await nseLive(w.map(rn)); w.forEach((x) => put(x, q[rn(x)])); } }
+  return got;
 }
 // ch=BTC,SOL (v4, money.html v1.55): up to 3 coins -> chist: { BTC: { 'yyyy-mm-dd': ₹ close } } (Yahoo BTC-INR), for coins not held.
 // nh=1 (v3, money.html v1.51): NSE trading holidays -> nsehol: { 'yyyy-mm-dd': name } (NSE refuses GitHub's servers).
@@ -374,23 +423,24 @@ export default {
     const u = new URL(req.url), cache = caches.default, key = new Request(u.toString(), { method: 'GET' });
     const hit = await cache.match(key); if (hit) return hit;
     const hs = list(u, 'h').slice(0, 5), s = [...new Set(list(u, 's').concat(hs))].slice(0, 40), c = list(u, 'c'), sh = {}, hist = {};
-    await Promise.all(s.map(async (x) => { const y = await yahoo(x, hs.includes(x)); if (y) { sh[x] = y.v; if (y.h) hist[x] = y.h; } else { const g = await google(x); if (g) sh[x] = g; } }));
+    await ren();
+    { const g = s.length ? await shares(s, hs, u.searchParams.get('via') || '') : {}; Object.keys(g).forEach((x) => { sh[x] = g[x].v; if (g[x].h) hist[x] = g[x].h; }); }
     const uh = list(u, 'uh').slice(0, 5), us = [...new Set(list(u, 'u').concat(uh))].slice(0, 30), usd = {}, uhist = {}, fq = u.searchParams.get('fx'), out = {};
     await Promise.all(us.map(async (x) => { const y = await yahoo(x, uh.includes(x), ''); if (y) { usd[x] = y.v; if (y.h) uhist[x] = y.h; } }));
     if (u.searchParams.get('nh')) out.nsehol = await nseHol();
     if (u.searchParams.get('ix')) out.ix = await indices();
     const ixi = (u.searchParams.get('ixi') || '').toUpperCase().split(',').filter((k) => IX.some((x) => x[0] === k)).slice(0, 7);
     const cxi = list(u, 'cxi').slice(0, 7); if (cxi.length) { out.cxi = {}; await Promise.all(cxi.map(async (k) => { const v = await cxLine(k); if (v) out.cxi[k] = v; })); }
-    const i5 = (u.searchParams.get('i5') || '').split(',').map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z0-9&\-_.]{1,20}$/.test(x)).slice(0, 3); if (i5.length) { out.i5 = {}; await Promise.all(i5.map(async (x) => { const v = await intra(x.includes('.') ? x : x + '.NS', '5d', true); if (v) out.i5[x] = v; })); }
+    const i5 = (u.searchParams.get('i5') || '').split(',').map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z0-9&\-_.]{1,20}$/.test(x)).slice(0, 3); if (i5.length) { out.i5 = {}; await Promise.all(i5.map(async (x) => { const v = await intra(x.includes('.') ? x : rn(x) + '.NS', '5d', true); if (v) out.i5[x] = v; })); }
     if (ixi.length) { out.ixi = {}; await Promise.all(ixi.map(async (k) => { const v = await intra(IX.find((x) => x[0] === k)[1]); if (v) out.ixi[k] = v; })); }
     const ch = list(u, 'ch').slice(0, 3); if (ch.length) { out.chist = {}; await Promise.all(ch.map(async (x) => { const y = await yahoo(x + '-INR', true, ''); if (y && y.h) out.chist[x] = y.h; })); }
     const xl = (u.searchParams.get('x') || '').split(',').map((x) => x.trim()).filter((x) => /^[A-Za-z0-9&\-_.^=]{1,20}$/.test(x)).slice(0, 10), xr = ['1y', '2y', '5y', '10y'].includes(u.searchParams.get('xr')) ? u.searchParams.get('xr') : '2y', xraw = !!u.searchParams.get('xs');
     const dvl = (u.searchParams.get('dv') || '').split(',').map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z0-9&\-_.]{1,20}$/.test(x)).slice(0, 10);
-    if (dvl.length) { out.dv = {}; await Promise.all(dvl.map(async (x) => { const y = await divHist(x); if (y) out.dv[x] = y; })); }
-    if (xl.length) { out.ohlc = {}; await Promise.all(xl.map(async (x) => { const y = await ohlc(xraw ? x : x.toUpperCase(), xr, xraw); if (y) out.ohlc[x] = y; })); }
+    if (dvl.length) { out.dv = {}; await Promise.all(dvl.map(async (x) => { const y = await divHist(rn(x)); if (y) out.dv[x] = y; })); }
+    if (xl.length) { out.ohlc = {}; await Promise.all(xl.map(async (x) => { const y = await ohlc(xraw ? x : rn(x.toUpperCase()), xr, xraw); if (y) out.ohlc[x] = y; })); }
     const fq2 = (u.searchParams.get('q') || '').slice(0, 60).trim(); if (fq2) out.find = await find(fq2);
     const uf = list(u, 'uf').slice(0, 2); if (uf.length) { out.uf = {}; await Promise.all(uf.concat(['SPY']).filter((x, i, A) => A.indexOf(x) === i).map(async (x) => { out.uf[x] = await usFacts(x); })); }
-    const fl = list(u, 'f').slice(0, 3); if (fl.length) { out.fund = {}; await Promise.all(fl.map(async (x) => { out.fund[x] = await company(x); })); }
+    const fl = list(u, 'f').slice(0, 3); if (fl.length) { out.fund = {}; await Promise.all(fl.map(async (x) => { out.fund[x] = await company(rn(x)); })); }
     const ns = (u.searchParams.get('n') || '').toUpperCase().trim(); if (ok(ns) && u.searchParams.get('ai') !== 'tip') out.news = await news(ns, (u.searchParams.get('nn') || '').slice(0, 80), env);
     const ev = u.searchParams.get('ev'); if (ev) out.ev = await evCal();
     const ai = u.searchParams.get('ai') === 'tip' && ok(ns) ? 1 : 0; if (ai) { delete out.news; out.tipai = await tipAi(ns, (u.searchParams.get('nn') || '').slice(0, 80), (u.searchParams.get('c') || '').slice(0, 900), env); }
