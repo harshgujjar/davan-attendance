@@ -157,6 +157,12 @@ const shots = process.argv[2], root = path.join(__dirname, '..');
   ok('small logo beside every marketplace word in the calculator, nowhere else', JSON.stringify(lg) === '[0,true,0,true,true,390,0]', lg);
   const lo = await pg.evaluate(() => inMk(1, () => { const d = calSide(calV({ cost: 10, gst: 18, pack: '10', op: '83', oq: 5, pq: 5, sa: 2, sb: 3 })).replace(/<[^>]+>/g, ' '); return [/-₹|− ₹81\.26/.test(d), /means the price does not even cover/.test(d), />-</.test(d)]; }));
   ok('Amazon packs below the delivery show the loss amount', lo[0] && !lo[1], lo);
+  const nl = await pg.evaluate(() => { const o = [S.D.products, S.D.amz, S.D.calc]; S.D.calc = [{ id: 'c9', n: 'Comb', sku: 'GF-COMB', st: 1, at: 1, sell: [2], b: { cost: '20', gst: 18, pack: '10', ship: '60', mkon: 3 } }];
+    S.D.products = [{ id: 'm1', name: 'Bracelet', sku: 'BR', price: 110, gst: 3, cost: 40, live: true, hist: [], u: 1 }, { id: 'm2', name: 'Comb', sku: 'GF-COMB-P2', calcId: 'c9', calcQ: 2, price: 100, gst: 18, cost: 40, hist: [], u: 1 }]; S.D.amz = [{ id: 'a1', at: 1, title: 'Glue', sku: 'GL', status: 'ACTIVE', f: {} }];
+    let dbg = ''; const txt = () => { const t = $('v').innerText.replace(/\s+/g, ' '); dbg += ' || ' + t.slice(0, 160); return t; }, out = []; PID = null; go('products'); ACT.mkt('meesho'); out.push(/All \(3\).*Not listed \(2\).*Live \(1\)/.test(txt())); ACT.mfl('nl'); out.push(/Glue/.test(txt()) && /Comb/.test(txt()) && !/Bracelet/.test(txt()));
+    ACT.mkt('amazon'); out.push(/Not listed \(2\)/.test(txt())); ACT.mfl('nl'); out.push(/Price from your calculator: ₹\d+/.test(txt())); ACT.mkt('flipkart'); out.push(/All \(2\)/.test(txt()) && !/Comb/.test(txt())); out.push(document.documentElement.scrollWidth <= 390);
+    S.D.products = o[0]; S.D.amz = o[1]; S.D.calc = o[2]; MKT = 'meesho'; MFL = 'all'; PID = null; go('home'); return out.concat(out.every(Boolean) ? [] : [dbg]); });
+  ok('Not listed filter per site, calculator choice decides the sites', nl.every(Boolean), nl);
   /* HARD RULE (user): 3 across on a laptop, also every Amazon page */
   await pg.setViewportSize({ width: 1366, height: 800 });
   for (const [name, page, mkt] of [['Amazon page', 'amz', 'meesho'], ['Products, Amazon tab', 'products', 'amazon']]) {
