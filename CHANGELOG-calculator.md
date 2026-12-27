@@ -4,5 +4,7 @@ Page: edit `src/calculator.src.html` (screens, saving, log) or the CALC block in
 run `node tools/build_calc.js`, then `node tools/test_calc.js`. Every open app reloads itself within a minute. APK: source in davan-scraper widgets/calculator,
 `DavanCalculator.apk` + `calc-app-version.json`.
 
+v1.1 (27-Dec-2026) - Add photo / Change photo on every saved item. Full photo goes to Cloudinary (waits on the phone without internet), small one to My Business. addPhoto, hdRun. Pairs with My Business v1.77.
+
 v1.0, app c1 (27-Dec-2026) - First version (user: separate web app and APK, own version, log of what I enter, saved items show in My Business). Works without a login; connecting once
 sends saved items to My Business (biz/<id>/cx) and the log to Claude (biz/<id>/in). My Business data is only read. Pairs with My Business v1.76.

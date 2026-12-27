@@ -18,7 +18,7 @@ input,select{width:100%;font:inherit;color:inherit;background:#fff;border:1px so
 var CC_VER = '@VER@', CC_DATE = '@DATE@', CC_STAMP = '@STAMP@';
 var IN_APP = /DavanCalcApp/.test(navigator.userAgent), G = IN_APP && window.GROCAPP ? GROCAPP : null;
 var S = { D: null, key: null, id: '', PH: {}, synced: 0, err: '' };
-/*@FN $,ls,esc,uid,ist,dstr,b64d,b64e,deriveRaw,keyFrom,stream,dec,enc,sha,vnum,mergeList,prods,calcs,calc1,cst,skuUsed,setFrom,seenPrice,calDef,calKnown,calShips,shipSeen@*/
+/*@FN $,ls,esc,uid,ist,dstr,b64d,b64e,deriveRaw,keyFrom,stream,dec,enc,sha,vnum,mergeList,prods,calcs,calc1,cst,skuUsed,setFrom,seenPrice,calDef,calKnown,calShips,shipSeen,sheet,picRead@*/
 var MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 function blank() { return { store: { name: 'Alpha Gifts' }, products: [], calc: [] }; }
 S.D = blank();
@@ -62,7 +62,7 @@ function newer(x) { var h = (S.D.calc || []).filter(function (y) { return y.id =
 function items() { var m = {}; (S.D.calc || []).forEach(function (x) { m[x.id] = x; }); IT.forEach(function (x) { if (newer(x)) m[x.id] = Object.assign({}, m[x.id], x, { st: 0, del: x.del, mine: 1 }); }); return Object.keys(m).map(function (k) { return m[k]; }).filter(function (x) { return !x.del && x.b; }).sort(function (a, b) { return b.at - a.at; }); }
 function one(id) { return items().filter(function (x) { return x.id === id; })[0]; }
 function used(k, id) { return items().some(function (x) { return x.sku === k && x.id !== id; }) || skuUsed(k, id); }
-function pic(x) { return x.pic || (x.ph && S.PH[x.id + x.ph]) || ''; }
+function pic(x) { var w = NEWP[x.id]; if (w && (!w.ph || w.ph > (x.ph || 0))) return w.pic; return x.pic || (x.ph && S.PH[x.id + x.ph]) || ''; }
 async function sendAll() {
   for (var i = 0; i < IT.length; i++) { var x = IT[i], at = x.at; if (x.sent) continue;
     if (x.pic && !x.ph) { await api('PUT', 'p/' + x.id, await enc({ imgs: [x.pic] }, S.key)); x.ph = Date.now(); S.PH[x.id + x.ph] = x.pic; }
@@ -78,7 +78,7 @@ async function sync(manual) {
     if (!at) throw Object.assign(new Error('The passkey of My Business has changed. Connect again.'), { lost: 1 });
     if (at !== S.at || manual) { var r = await api('GET', 's'), D = await dec(r.d, S.key); S.D = { store: Object.assign({ name: 'Alpha Gifts' }, D.store), calc: D.calc || [], products: (D.products || []).map(function (p) { var o = {}; SLIM.forEach(function (k) { if (p[k] !== undefined) o[k] = p[k]; }); return o; }) }; S.at = at; ls('calc_d', await enc(S.D, S.key)); }
     var n = IT.length; IT = IT.filter(function (x) { return !x.sent || newer(x); }); if (IT.length !== n) { keep('calc_items', IT); log('✅ My Business has the saved items'); }
-    S.synced = Date.now(); S.err = ''; await pics();
+    S.synced = Date.now(); S.err = ''; await hdRun(); await pics();
   } catch (e) { S.err = e.name === 'OperationError' || e.lost ? 'The passkey of My Business has changed. Connect again.' : e.message || String(e); if (e.name === 'OperationError' || e.lost) { log('❌ ' + S.err); S.key = null; S.lost = 1; ls('calc_k', null); } else log('⚠️ not online: ' + S.err); }
   SY = 0; if (TAB !== 0 && TAB !== 3 && before !== JSON.stringify([items().map(function (x) { return [x.id, x.at, x.st, x.sent]; }), S.err])) show(1);
   else if (TAB === 0) head1();
@@ -97,15 +97,31 @@ async function connect() {
 function say(t, ms) { $('msg').textContent = t; clearTimeout(say.t); say.t = setTimeout(function () { $('msg').textContent = ''; }, ms || 3500); }
 function b(t, js, c) { return '<button class="' + (c || '') + '" onclick="' + js + '">' + t + '</button>'; }
 function csIn(k, v) { CS[k] = v; if (k === 'sku') CS.own = v !== ''; else if (!CS.own && !CS.ed) { CS.sku = skuNew(CS.ty, CS.n, used); $('s_sku').value = CS.sku; } }
-function csPic() { var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
-  i.onchange = async function () { if (!i.files[0]) return; try { var bm = await createImageBitmap(i.files[0], { imageOrientation: 'from-image' }), r = Math.min(1, 480 / Math.max(bm.width, bm.height)), c = document.createElement('canvas'); c.width = Math.round(bm.width * r); c.height = Math.round(bm.height * r); var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bm, 0, 0, c.width, c.height); CS.pic = c.toDataURL('image/jpeg', 0.8); CS.newPic = 1; $('s_p').innerHTML = '<img src="' + CS.pic + '" alt="Photo">'; } catch (e) { log('❌ photo not read: ' + (e.message || e)); say('Could not read this photo'); } };
-  i.click(); }
+function pick(fn) { var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = async function () { if (!i.files[0]) return; var g; try { g = await picRead(i.files[0]); } catch (e) { log('❌ photo not read: ' + (e.message || e)); return say('Could not read this photo'); } fn(g); }; i.click(); }
+function csPic() { pick(function (g) { CS.pic = g.sm; CS.hd = g.hd; CS.newPic = 1; $('s_p').innerHTML = '<img src="' + g.sm + '" alt="Photo">'; }); }
+/* full photos wait here (phone database) until Cloudinary has them; "only" = also a new small photo for an item that is already saved */
+function hq(mode, fn) { return new Promise(function (res, rej) { var o = indexedDB.open('calc_cq', 1); o.onupgradeneeded = function () { o.result.createObjectStore('q', { keyPath: 'id' }); }; o.onerror = function () { rej(o.error); }; o.onsuccess = function () { var t = o.result.transaction('q', mode), r = fn(t.objectStore('q')); t.oncomplete = function () { o.result.close(); res(r && r.result); }; t.onerror = t.onabort = function () { rej(t.error); }; }; }); }
+async function hdKeep(x, g, only) { var id = (await sha(g.hd)).slice(0, 32); await hq('readwrite', function (q) { return q.put({ id: id, item: x.id, n: x.n, hd: g.hd, sm: only ? g.sm : '', only: only ? 1 : 0 }); }); }
+function addPhoto(id) { pick(async function (g) { var x = one(id); try { await hdKeep(x, g, 1); } catch (e) { log('❌ photo not kept: ' + (e.message || e)); return say('Photo not saved. The phone storage may be full.', 4500); } NEWP[id] = { pic: g.sm, ph: 0 }; log('📷 photo added: ' + x.n); show(1); say(S.key ? 'Photo saved. It goes to My Business now.' : 'Photo saved on this phone.'); await sync(); logSend(true); }); }
+var NEWP = {}, HB = 0;   /* photos added here that My Business has not taken yet */
+async function hdRun() {
+  if (HB) return; HB = 1;
+  try { var L = await hq('readonly', function (q) { return q.getAll(); }) || [];
+    for (var i = 0; i < L.length; i++) { var w = L[i], t;
+      if (w.only) { t = Date.now(); await api('PUT', 'p/' + w.item, await enc({ imgs: [w.sm] }, S.key)); await api('PUT', 'cx/' + w.item + '_' + t, await enc({ id: w.item, only: 1, ph: t, at: t }, S.key)); await api('PUT', 'cxi', t); ls('calc_ph_' + w.item, t + '|' + w.sm); NEWP[w.item] = { pic: w.sm, ph: t }; w.only = 0; w.sm = ''; await hq('readwrite', function (q) { return q.put(w); }); log('☁️ photo sent to My Business: ' + w.n); }
+      var s = S.D.store; if (!s.cldName || !s.cldPreset) continue;
+      var fd = new FormData(); fd.append('file', w.hd); fd.append('upload_preset', s.cldPreset); fd.append('public_id', 'biz-' + w.id);
+      var r = await fetch('https://api.cloudinary.com/v1_1/' + encodeURIComponent(s.cldName) + '/image/upload', { method: 'POST', body: fd }), j = await r.json(); if (!j.secure_url) { log('⚠️ Cloudinary did not take the photo: ' + ((j.error && j.error.message) || r.status)); continue; }
+      t = Date.now(); await api('PUT', 'cx/' + w.item + '_' + t, await enc({ id: w.item, n: w.n, hd: { id: w.id, url: j.secure_url }, at: t }, S.key)); await api('PUT', 'cxi', t); await hq('readwrite', function (q) { return q.delete(w.id); }); log('☁️ full photo is in Cloudinary: ' + w.n);
+    } } catch (e) { log('⚠️ photo waits: ' + (e.message || e)); } finally { HB = 0; }
+}
 function save() {
   var n = String(CS.n || '').trim(), k = String(CS.sku || '').trim().toUpperCase(), v = calV(CAL);
   if (!n) return say('Type a name'); if (!v.cost) return say('Type the shop price of 1 piece first'); if (!k) return say('Type the SKU ID'); if (used(k, CS.ed)) return say('This SKU ID is already used. Change it.');
   var o = CS.ed ? one(CS.ed) || {} : {}, x = { id: CS.ed || 'c' + uid(), n: n, ty: CS.ty, sku: k, b: calSnap(), at: Math.max(Date.now(), (o.at || 0) + 1), ph: CS.newPic ? 0 : o.ph || 0, pic: CS.newPic ? CS.pic : o.ph ? '' : o.pic || '' };
   var L = [x].concat(IT.filter(function (y) { return y.id !== x.id; })); if (!keep('calc_items', L)) return say('Not saved. The phone storage is full or saving is not allowed here.', 5000);
   noteNow(); log('💾 saved “' + n + '” · ' + k + ' · ' + CKEYS.filter(function (i) { return x.b[i] !== '' && x.b[i] != null; }).map(function (i) { return LN[i] + ' ' + x.b[i]; }).join(', ') + ' = ' + line(calV(x.b)));
+  if (CS.hd) { delete NEWP[x.id]; hdKeep(x, { hd: CS.hd }).then(function () { if (S.key && !SY) hdRun(); }).catch(function (e) { log('⚠️ full photo not kept: ' + (e.message || e)); }); }
   IT = L; if (CS.ed) { CAL = CS.prev || {}; WAS = Object.assign({}, CAL); } CS = {}; calKeepState(); OPEN = x.id; TAB = 1; show(); say(S.key ? 'Saved. It goes to My Business now.' : 'Saved on this phone. Connect once to see it in My Business.', 4500);
   sync().then(function () { logSend(true); });
 }
@@ -116,7 +132,7 @@ function clearAll() { noteNow(); CAL = {}; CS = {}; WAS = {}; calKeepState(); lo
 
 /* ---------- screens ---------- */
 function state(x) { return x.mine ? (x.sent ? ['', '☁️ Sent. My Business takes it when you open it'] : ['', S.key ? '⏳ Waiting for internet' : '📱 Only on this phone. Connect once']) : x.st ? ['ok', cst(x) === 2 ? '✅ Live on Meesho' : '✅ Approved in My Business'] : ['ok', '✅ In My Business, waiting for your OK']; }
-function top1(x) { var s = state(x), g = pic(x); return '<div class="it">' + (g ? '<img src="' + g + '" alt="Photo of ' + esc(x.n) + '">' : '<span class="no">🧮</span>') + '<div><b>' + esc(x.n) + '</b><div class="lab">' + esc(x.sku) + '<br>Saved ' + dstr(x.at, 1) + '</div></div></div><span class="bd ' + s[0] + '">' + s[1] + '</span>'; }
+function top1(x) { var s = state(x), g = pic(x); return '<div class="it">' + (g ? '<img src="' + g + '" alt="Photo of ' + esc(x.n) + '">' : '<button class="no" onclick="addPhoto(\'' + x.id + '\')" aria-label="Add photo">Add photo</button>') + '<div><b>' + esc(x.n) + '</b><div class="lab">' + esc(x.sku) + '<br>Saved ' + dstr(x.at, 1) + '</div></div></div><span class="bd ' + s[0] + '">' + s[1] + '</span>'; }
 function verText() { var a = ''; try { a = G ? ' ' + G.ver() : ''; } catch (e) {} return 'v' + CC_VER + a + ' · ' + CC_STAMP; }
 function conn() { return S.key ? (S.err ? '🟠 ' + S.err : '🟢 Connected to My Business') : '⚪ Not connected'; }
 function head1() { $('ver').innerHTML = esc(verText()) + '<br>' + esc(conn()); }
@@ -139,7 +155,7 @@ function show(quiet) {
   } else if (TAB === 3) {
     h += '<h1>Connect to My Business</h1><div class="c"><p style="margin:0 0 6px"><b>One time only.</b> Type your business passkey. It is the same one you use in My Business.</p><label for="k_p">Business passkey or connect code</label><input id="k_p" type="password" autocomplete="off"><p id="k_m" style="color:#B42318;min-height:22px;margin:6px 0 0" role="alert"></p><button class="g" id="k_b" onclick="connect()">Connect</button>' + b('Not now', 'tab(0)') + '</div><div class="c lab"><b style="color:#0E0F12">No passkey at hand?</b><br>1. Open My Business, Settings, Calculator app.<br>2. Tap “Copy connect code”.<br>3. Come back and paste it above.</div>';
   } else if (x) { var v = calV(x.b);
-    h += b('‹ All saved items', "OPEN='';show()") + '<div style="height:12px"></div>' + calNo(1, 'My item') + '<div class="c">' + top1(x) + calBoxes(v) + '</div>' + calBody(v) + calNo(10, 'What next', 'h2') + '<div class="c"><div class="lab">' + (x.st ? 'Approved in My Business. If you change it here, approve it there again.' : 'Approve it in My Business. Then it becomes a product.') + '</div>' + b('Open My Business', 'openBiz()', 'g') + b('Change', "change('" + x.id + "')") + b('Remove this saved item', "gone('" + x.id + "')") + '</div>';
+    h += b('‹ All saved items', "OPEN='';show()") + '<div style="height:12px"></div>' + calNo(1, 'My item') + '<div class="c">' + top1(x) + b(pic(x) ? '📷 Change photo' : '📷 Add photo', "addPhoto('" + x.id + "')") + '<div class="lab" style="margin:6px 0 8px">The full photo goes to Cloudinary, a small one to My Business.</div>' + calBoxes(v) + '</div>' + calBody(v) + calNo(10, 'What next', 'h2') + '<div class="c"><div class="lab">' + (x.st ? 'Approved in My Business. If you change it here, approve it there again.' : 'Approve it in My Business. Then it becomes a product.') + '</div>' + b('Open My Business', 'openBiz()', 'g') + b('Change', "change('" + x.id + "')") + b('Remove this saved item', "gone('" + x.id + "')") + '</div>';
   } else { var L = items(); h += joinCard() + (L.length ? '<div class="grid">' + L.map(function (x) { var v = calV(x.b); return '<div class="c">' + top1(x) + [1, v.pq].map(function (n) { var z = calFor(v, n); return crow((n === 1 ? '1 piece' : 'Pack of ' + n) + ', customer pays ' + hi(z.web), '<span style="color:' + (z.keep < 0 ? '#B42318' : '#1E7B3A') + '">' + (z.keep < 0 ? 'loss ' : 'profit ') + rs2(Math.abs(z.keep)) + '</span>'); }).join('') + b('Open', "OPEN='" + x.id + "';show()") + '</div>'; }).join('') + '</div>' : '<div class="c" style="text-align:center"><b>Nothing saved yet</b><div class="lab">Type your prices in the calculator, give a name and tap Save.</div></div>'); }
   $('v').innerHTML = h; calLay($('v')); head1(); $('foot').textContent = 'Price Calculator ' + verText() + ' · same sums as My Business'; scrollTo(0, quiet ? y : 0);
 }
@@ -174,6 +190,7 @@ var WD = innerWidth >= CWIDE; addEventListener('resize', function () { var w = i
   log('▶ opened (' + (G ? 'app ' + G.ver() : 'browser') + ')');
   var k = ls('calc_k') || (!ls('calc_off') && ls('biz_k'));   /* My Business in the same browser is already open: connected without asking */
   if (k) try { await setRaw(b64d(k)); if (!ls('calc_k')) { ls('calc_k', k); log('🔗 connected (My Business is on this browser)'); } var c = ls('calc_d'); if (c) S.D = Object.assign(blank(), await dec(c, S.key)); } catch (e) { S.key = null; }
+  try { (await hq('readonly', function (q) { return q.getAll(); }) || []).forEach(function (w) { if (w.only) NEWP[w.item] = { pic: w.sm, ph: 0 }; }); } catch (e) {}
   show(); checkVer(); await sync(); if (!typing() && TAB === 0) show(1); logSend();
 })();
 </script></body></html>
