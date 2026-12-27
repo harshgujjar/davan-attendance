@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.95 + Price Calculator v1.5 (28-Dec-2026) - Compare packs on Amazon / Flipkart showed "-" when the price was below the delivery; now every row and the loss amount show (user). calSide.
+
 v1.94 + Price Calculator v1.4 (28-Dec-2026) - In the calculator every Meesho / Amazon / Flipkart word has its small logo inline, letter height (user). mkLogos.
 
 v1.93 (28-Dec-2026) - Meesho product cards have Open Supplier Panel and Check as a buyer, like Amazon (user); the link is asked once. pCard, meeBuyer.

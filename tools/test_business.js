@@ -155,6 +155,8 @@ const shots = process.argv[2], root = path.join(__dirname, '..');
   const lg = await pg.evaluate(async () => { const wait = () => new Promise(r => setTimeout(r, 80)); CAL = { cost: '10', gst: 18, pack: '15', ship: '75' }; go('calc'); await wait(); const bare = () => { const w = document.createTreeWalker($('v'), 4); let n, b = 0; while ((n = w.nextNode())) if (/Meesho|Amazon|Flipkart/.test(n.nodeValue) && !n.parentElement.closest('.mkl,.mksw,option,select,textarea,style')) b++; return b; };
     const a = [bare(), document.querySelectorAll('#v .mkl img').length > 8]; mkSwitchTo(1); calIn('pq', '5'); await wait(); a.push(bare(), [...document.querySelectorAll('#cxk .mkl img')].length >= 3, Math.max(...[...document.querySelectorAll('#v .mkl img')].map(i => i.getBoundingClientRect().height)) < 40, document.documentElement.scrollWidth); go('products'); await wait(); a.push(document.querySelectorAll('#v .mkl').length); CAL = {}; go('home'); return a; });
   ok('small logo beside every marketplace word in the calculator, nowhere else', JSON.stringify(lg) === '[0,true,0,true,true,390,0]', lg);
+  const lo = await pg.evaluate(() => inMk(1, () => { const d = calSide(calV({ cost: 10, gst: 18, pack: '10', op: '83', oq: 5, pq: 5, sa: 2, sb: 3 })).replace(/<[^>]+>/g, ' '); return [/-₹|− ₹81\.26/.test(d), /means the price does not even cover/.test(d), />-</.test(d)]; }));
+  ok('Amazon packs below the delivery show the loss amount', lo[0] && !lo[1], lo);
   /* HARD RULE (user): 3 across on a laptop, also every Amazon page */
   await pg.setViewportSize({ width: 1366, height: 800 });
   for (const [name, page, mkt] of [['Amazon page', 'amz', 'meesho'], ['Products, Amazon tab', 'products', 'amazon']]) {
