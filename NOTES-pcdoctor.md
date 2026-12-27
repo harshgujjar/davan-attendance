@@ -1,6 +1,6 @@
 # NOTES - PC Doctor (Davan PC Doctor, Console lab.html, agent, tray, Android app, Phone Doctor)
 
-**🖥️ 24-Dec: PC Doctor remote server (meshcentral on davan-mesh) is PAUSED till 4-Jan-2027 (back by itself 5-Jan 00:05 IST) - Money + Business jobs run on that machine as a GitHub runner (davan-scraper money/runner.json, Actions -> Runner switch; top of money/MONEY.md). GitHub minutes were over.**
+**🖥️ 27-Dec: PC Doctor's remote server (davan-mesh) is BACK. Money + Business have their own cloud machine; notes: money/ORACLE.md in davan-scraper.**
 Read this for ANY PC Doctor work. Newest first. Session story: SESSION-2026-12-04-pcdoctor.md. History: CHANGELOG-lab.md. Plan: ROADMAP-pcdoctor.md.
 Tools to read PCs: davan-scraper Actions DB5 cmd / peek / book / remove PC (CLAUDE.md has the rules).
 
