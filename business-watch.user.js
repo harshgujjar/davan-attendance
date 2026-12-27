@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      2.6
+// @version      2.7
 // @description  Copies the Meesho catalog form into the My Business app while you fill it. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://www.meesho.com/AlphaGiftsDVG*
@@ -19,7 +19,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '2.6', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '2.7', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -84,8 +84,39 @@
     }
     return out;
   }
+  /* v2.7: the Inventory page. The catalog list can say QC Pass while the product is Blocked here, so this page has the last word.
+     Only the chosen catalog's rows are on the page, so each SKU is remembered with its tab, the reason and the time */
+  var INVT = { active: '✅ Active', activation_pending: '⏳ Activation pending', blocked: '⛔ Blocked', paused: '⏸ Paused' };
+  function invRows() {
+    var on = Object.keys(INVT).filter(function (k) { var b = document.getElementById('tab-' + k); return b && b.getAttribute('aria-selected') === 'true'; })[0]; if (!on || !document.getElementById('tab-blocked')) return null;
+    var why = -1, sub = '', total = 0, subs = [];
+    if (on === 'blocked') { total = +(/\((\d+)\)/.exec(document.getElementById('tab-blocked').innerText) || [])[1] || 0;
+      ['duplicate', 'poor_quality', 'verification_failed', 'account_paused', 'late_dispatch', 'others'].forEach(function (k) { var b = document.getElementById('tab-' + k), t = b && b.innerText || '', n = +(/\((\d+)\)/.exec(t) || [])[1] || 0, w = t.replace(/\(\d+\)/, '').trim(); if (b && b.getAttribute('aria-selected') === 'true') sub = w; if (n) subs.push([w, n]); });
+      if (!sub && subs.length === 1 && subs[0][1] === total) sub = subs[0][0]; }
+    var out = [];
+    Array.prototype.forEach.call(document.querySelectorAll('table'), function (tb) {
+      why = Array.prototype.findIndex.call(tb.querySelectorAll('th'), function (h) { return /^Reason/i.test((h.innerText || '').trim()); });
+      Array.prototype.forEach.call(tb.querySelectorAll('tr'), function (tr) { var t = tr.innerText || '', st = /Style ID:\s*(\S+)/.exec(t), sk = /SKU:\s*(\S+)/.exec(t), td = tr.querySelectorAll('td'); if (!st && !sk) return;
+        out.push({ sku: (st || sk)[1], skuid: (sk || st)[1], tab: on, sub: sub, why: on === 'blocked' && why >= 0 && td[why] ? (td[why].innerText || '').trim().replace(/\s+/g, ' ').slice(0, 300) : '' }); });
+    });
+    return out;
+  }
+  async function sendInv(c, rows) {
+    var old = GM_getValue('inv', {}), all = Object.assign({}, old), moved = [];
+    rows.forEach(function (x) { var k = x.skuid, o = old[k]; if (o && o.tab === x.tab && o.why === x.why && (o.sub === x.sub || !x.sub)) return; all[k] = Object.assign({}, x, { at: now() }); moved.push(x); });
+    listNote = rows.length ? rows.map(function (x) { return INVT[x.tab] + ' · ' + x.sku + (x.why ? ' · ' + x.why : ''); }).join(' | ') + (moved.length ? '' : ' · sent ✅') : 'Inventory: open a catalog on the left';
+    show(); if (!moved.length) return;
+    qcBusy = true;
+    try {
+      await req('PUT', DB + c.b + '/qc.json', JSON.stringify({ at: now(), d: await lock({ rows: JSON.parse(GM_getValue('qc', '') || '[]'), inv: all }, c.k) }));
+      await req('PUT', DB + c.b + '/wi.json', JSON.stringify(now()));
+      GM_setValue('inv', all); note = 'Status sent to the app'; moved.forEach(function (x) { lg('inventory: ' + x.tab + ' · ' + x.sku + (x.sub ? ' · ' + x.sub : '') + (x.why ? ' · ' + x.why : '')); }); show();
+    } catch (e) { lg('❌ inventory not saved: ' + (e.message || e)); }
+    qcBusy = false;
+  }
   async function sendQc() {
     var c = setup(); if (!c || qcBusy) return;
+    var iv = invRows(); if (iv) return sendInv(c, iv);
     var page = document.body.innerText; if (!/QC Status|QC Pass/i.test(page)) { listNote = ''; return; }
     var rows = qcRows(), snap = JSON.stringify(rows), ids = (page.match(FIDS) || []).length, seenNow = ids + ':' + rows.length;
     listNote = rows.length ? rows.map(function (r) { return (r.st === 'qc pass' ? '✅ Live' : r.st === 'qc error' ? '❌ QC error' : r.st === 'draft' ? '📝 Draft, not submitted' : r.st === 'action required' ? '⚠️ Action required' : '⏳ ' + r.st.replace('qc', 'QC')) + ' · ' + r.cat; }).join(' | ') + (snap === GM_getValue('qc', '') ? ' · sent ✅' : '') : '⚠️ Catalog list not read (' + ids + ' File Ids seen)';
@@ -93,7 +124,7 @@
     show(); if (!rows.length || snap === GM_getValue('qc', '')) return;
     qcBusy = true;
     try {
-      await req('PUT', DB + c.b + '/qc.json', JSON.stringify({ at: now(), d: await lock({ rows: rows }, c.k) }));
+      await req('PUT', DB + c.b + '/qc.json', JSON.stringify({ at: now(), d: await lock({ rows: rows, inv: GM_getValue('inv', {}) }, c.k) }));
       await req('PUT', DB + c.b + '/wi.json', JSON.stringify(now()));
       GM_setValue('qc', snap); qcTold = ''; note = 'Status of ' + rows.length + (rows.length === 1 ? ' catalog' : ' catalogs') + ' sent to the app';
       rows.forEach(function (r) { lg('list: ' + r.st + ' · ' + r.cat + ' · ' + r.img.slice(0, 120)); }); show();
