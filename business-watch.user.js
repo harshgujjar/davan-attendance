@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      2.9
+// @version      3.0
 // @description  Copies the Meesho catalog form and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://sellercentral.amazon.in/*
@@ -20,7 +20,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '2.9', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '3.0', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -82,7 +82,8 @@
       var id = find({ asin: asin, sku: sku, title: title }), cur = IT[CUR];
       if (!id) id = cur && !(title && cur.title && norm(title) !== norm(cur.title)) && !(sku && cur.sku && sku !== cur.sku) && !(asin && cur.asin && asin !== cur.asin) && now() - cur.at < 6 * 3600000 ? CUR : 'z' + now().toString(36);
       var p = IT[id] || (IT[id] = { id: id, f: {} }), changed = 0;
-      Object.keys(o).forEach(function (k) { if (o[k]) { if (p.f[k] !== o[k]) { p.f[k] = o[k]; changed++; } } else if (p.f[k]) { delete p.f[k]; changed++; } });
+      /* v3.0: a saved box is never removed: Amazon shows the boxes empty while the page loads or closes */
+      Object.keys(o).forEach(function (k) { if (o[k] && p.f[k] !== o[k]) { p.f[k] = o[k]; changed++; } });
       if (title) p.title = title; if (sku) p.sku = sku; if (asin) p.asin = asin;
       if (changed) { mark(id); lg('amazon form: ' + Object.keys(p.f).length + ' boxes saved'); }
       status((p.title || 'New product').slice(0, 40) + ' · ' + Object.keys(p.f).length + ' boxes saved');

@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.87 + watcher v3.0 (27-Dec-2026) - Bug: the Amazon boxes vanished (user). The watcher removed a saved box when the page showed it empty (loading or closing). Saved boxes are now kept, in the watcher and in the app. takeForm, azPull.
+
 v1.86 (27-Dec-2026) - Bug: Amazon sends ACTIVE in capitals, so an active listing was not treated as live and had no Share. Now shows Live. azCards, azRows.
 
 v1.85 (27-Dec-2026) - Every box in the Amazon "All boxes" list has a serial number (user). azCards.
