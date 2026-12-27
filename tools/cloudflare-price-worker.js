@@ -10,7 +10,7 @@
 // US company facts (v12, money.html v2.27): uf=AMZN -> uf: {AMZN: {name, sector, about, mcap, pe, fpe, pm, rg, eg, beta}, SPY: {pe}}
 // US shares (v2, money.html v1.46): u=AAPL,NVDA (prices in $), uh=AAPL (2 years of closes), fx=1 (USD -> INR rate)
 //   -> us: { AAPL: { p, prev, t, src } }, uhist: { AAPL: {...} }, fx: { p, prev, t }, fxhist (when fx=2)
-// Shares: Yahoo chart (NSE, .NS) -> Moneycontrol -> NSE (v30). Crypto: CoinDCX public ticker (last / ask = buy / bid = sell).
+// Shares: Moneycontrol -> NSE -> Yahoo chart (.NS) (v31). Crypto: CoinDCX public ticker (last / ask = buy / bid = sell).
 // v11 (11-Dec-2026, money.html v2.22): news - Workers AI now answers chat.completion style (response = parsed object) -> aiText(); headlines must
 //   name the company; + up to 6 🌍 market / world headlines (w: 1) rated for this share; more models.
 // v10 (08-Dec-2026, money.html v1.70): NSE SME shares (e.g. ICELCO = IC Electricals): Yahoo knows them only as SYM-SM.NS, with little or no
@@ -30,6 +30,7 @@
 // v29 (17-Dec-2026, money.html v3.75): i5 points are [t, close, low, high] - the dip inside a 5-minute bar counts for 'the other way'.
 // v30 (27-Dec-2026, money.html v5.62): no Google for prices. Yahoo -> Moneycontrol -> NSE. A price that stands still for 3 working days is checked with
 //      Moneycontrol. Changed NSE codes (ICICIPRULI -> ICICILIFE) come from NSE's own list, answers keep the old name. &via=yahoo|moneycontrol|nse = that source only (tests, backup job).
+// v31 (28-Dec-2026, money.html v5.63): shares in the user's order: Moneycontrol -> NSE -> Yahoo. &skip=moneycontrol,nse = as if those were down (tests).
 // Sees only symbol names, never amounts. Each answer is cached 60 s so taps never hammer the sources.
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36', 'Accept': '*/*' };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' };
@@ -100,13 +101,13 @@ async function nseLive(syms) {
   } catch (e) { /* none */ }
   return out;
 }
-/* all shares of one request: Yahoo; what is missing or stands still -> Moneycontrol -> NSE; the newest price wins */
-async function shares(s, hs, via) {
-  const got = {}, put = (x, y) => { if (y && y.v && y.v.p > 0 && (!got[x] || y.v.t > got[x].v.t)) got[x] = { v: y.v, h: y.h || (got[x] || {}).h }; };
-  if (!via || via === 'yahoo') await Promise.all(s.map(async (x) => put(x, await yahoo(rn(x), hs.includes(x)))));
+/* all shares of one request, in the user's order (v31): Moneycontrol; what is missing or stands still -> NSE -> Yahoo; the newest day wins, the earlier source keeps a tie */
+async function shares(s, hs, via, skip) {
+  const got = {}, use = (k) => (!via || via === k) && !skip.includes(k), put = (x, y) => { if (y && y.v && y.v.p > 0 && (!got[x] || istDay(y.v.t) > istDay(got[x].v.t))) got[x] = { v: y.v, h: y.h || (got[x] || {}).h }; };
   const weak = () => s.filter((x) => !got[x] || wdOld(got[x].v.t) >= 3);
-  if (!via || via === 'moneycontrol') await Promise.all(weak().map(async (x) => put(x, await moneycontrol(rn(x), hs.includes(x)))));
-  if (!via || via === 'nse') { const w = weak(); if (w.length) { const q = await nseLive(w.map(rn)); w.forEach((x) => put(x, q[rn(x)])); } }
+  if (use('moneycontrol')) await Promise.all(s.map(async (x) => put(x, await moneycontrol(rn(x), hs.includes(x)))));
+  if (use('nse')) { const w = weak(); if (w.length) { const q = await nseLive(w.map(rn)); w.forEach((x) => put(x, q[rn(x)])); } }
+  if (use('yahoo')) await Promise.all(s.filter((x) => weak().includes(x) || (hs.includes(x) && !(got[x] || {}).h)).map(async (x) => { const y = await yahoo(rn(x), hs.includes(x)); put(x, y); if (y && y.h && got[x] && !got[x].h) got[x].h = y.h; }));
   return got;
 }
 // ch=BTC,SOL (v4, money.html v1.55): up to 3 coins -> chist: { BTC: { 'yyyy-mm-dd': ₹ close } } (Yahoo BTC-INR), for coins not held.
@@ -424,7 +425,7 @@ export default {
     const hit = await cache.match(key); if (hit) return hit;
     const hs = list(u, 'h').slice(0, 5), s = [...new Set(list(u, 's').concat(hs))].slice(0, 40), c = list(u, 'c'), sh = {}, hist = {};
     await ren();
-    { const g = s.length ? await shares(s, hs, u.searchParams.get('via') || '') : {}; Object.keys(g).forEach((x) => { sh[x] = g[x].v; if (g[x].h) hist[x] = g[x].h; }); }
+    { const g = s.length ? await shares(s, hs, u.searchParams.get('via') || '', (u.searchParams.get('skip') || '').split(',')) : {}; Object.keys(g).forEach((x) => { sh[x] = g[x].v; if (g[x].h) hist[x] = g[x].h; }); }
     const uh = list(u, 'uh').slice(0, 5), us = [...new Set(list(u, 'u').concat(uh))].slice(0, 30), usd = {}, uhist = {}, fq = u.searchParams.get('fx'), out = {};
     await Promise.all(us.map(async (x) => { const y = await yahoo(x, uh.includes(x), ''); if (y) { usd[x] = y.v; if (y.h) uhist[x] = y.h; } }));
     if (u.searchParams.get('nh')) out.nsehol = await nseHol();
