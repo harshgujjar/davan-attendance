@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.81 + watcher v2.8 (27-Dec-2026) - Amazon page (with the logo; opens from the Amazon button). The watcher now also runs on sellercentral.amazon.in: it reads the listing form and Manage All Inventory (never types or submits, never reads bank or login boxes) into DB3 biz/<id>/az, azi (a few KB a change; the app reads azi every 6 s like wi). V.amz, azPull, amazon().
+
 v1.80 + app b8 (27-Dec-2026) - The word GIFTS is removed from every logo, only ALPHA (user): animated logo, the logo downloads, web icons and the app icon. The line "Gifts for every occasion" stays. LOGO.
 
 v1.79 + Price Calculator v1.2 (27-Dec-2026) - The name is now the first box in part 1 of the calculator (user: start with what I am planning), typed once; part 10 shows the same name and a tap there goes back up. A name not saved yet is kept with the other boxes. calNmTop, calNm2, calNmIn, calLoad, calForm.

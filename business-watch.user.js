@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      2.7
-// @description  Copies the Meesho catalog form into the My Business app while you fill it. Fills the form from the product you saved in the app, only when you tap it. Never submits.
+// @version      2.8
+// @description  Copies the Meesho catalog form and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
+// @match        https://sellercentral.amazon.in/*
 // @match        https://www.meesho.com/AlphaGiftsDVG*
 // @updateURL    https://harshgujjar.github.io/davan-attendance/business-watch.user.js
 // @downloadURL  https://harshgujjar.github.io/davan-attendance/business-watch.user.js
@@ -19,7 +20,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '2.7', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '2.8', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -28,6 +29,88 @@
   function now() { return Date.now(); }
   var LG = GM_getValue('lg', []), lgAt = 0, told = '';
   function lg(t) { LG.push(new Date(now() + 19800000).toISOString().slice(5, 16).replace('T', ' ') + ' watch v' + VER + ' · ' + String(t).slice(0, 300)); LG = LG.slice(-200); GM_setValue('lg', LG); }
+  if (location.hostname === 'sellercentral.amazon.in') { amazon(); return; }
+  /* ---- v2.8: Amazon Seller Central. Reads only what is on the screen (the listing form and the inventory list). It never types, taps or submits. ---- */
+  function amazon() {
+    var IT = GM_getValue('amz', {}), OUT = GM_getValue('amzOut', {}), CUR = GM_getValue('amzCur', ''), last = '', busy = false, hold = 0, said = '';
+    var box = document.createElement('div'), r = box.attachShadow({ mode: 'open' });
+    r.innerHTML = '<div style="position:fixed;right:12px;bottom:12px;z-index:2147483647;width:250px;background:#fff;color:#111;border:1px solid #ccc;border-radius:14px;box-shadow:0 8px 28px #0004;font:13px system-ui,sans-serif;padding:10px 12px"><b>My Business · Amazon</b> <small>v' + VER + '</small><div id="s" style="margin-top:6px"></div></div>';
+    var s = r.getElementById('s');
+    function status(t) { if (t !== said) { said = t; s.textContent = t; } }
+    function ask() { if (r.getElementById('code')) return; said = ''; s.innerHTML = '<div>Paste the setup code from the app (Settings → Laptop watcher).</div><input id="code" type="password" style="width:100%;box-sizing:border-box;margin:6px 0;padding:6px"><button id="go">Connect</button>';
+      r.getElementById('go').onclick = function () { GM_setValue('setup', r.getElementById('code').value.trim()); if (!setup()) { GM_setValue('setup', ''); r.getElementById('code').value = ''; return; } s.textContent = 'Connected'; }; }
+    /* every element, also inside Amazon's own components */
+    function walk(root, f) { var n = root.querySelectorAll('*'); for (var i = 0; i < n.length; i++) { if (n[i] === box) continue; f(n[i]); if (n[i].shadowRoot) walk(n[i].shadowRoot, f); } }
+    function valOf(el) { var v; try { v = (el.wrappedJSObject || el).value; } catch (e) {} if (v === undefined || v === null || v === '') v = el.getAttribute('value'); if ((v === null || v === '') && el.shadowRoot) { var i = el.shadowRoot.querySelector('input,textarea,select'); if (i) v = i.value; } return v === null || v === undefined ? '' : String(v).trim(); }
+    /* only listing boxes (name-0-value, offers): bank, login and search boxes are never read */
+    var LISTING = /-\d+-|^medeaForm|^(item_name|contribution_sku|brand|product_description|bullet_point)/, NEVER = /password|otp|bank|account|ifsc|card_?number|pan_?number/i;
+    function readForm() {
+      var o = {};
+      walk(document, function (el) {
+        var tag = el.tagName.toLowerCase(), name = el.getAttribute('name'); if (!name || !LISTING.test(name) || NEVER.test(name)) return;
+        if (!/^(input|textarea|select|kat-input|kat-textarea|kat-dropdown|kat-predictive-input|kat-radiobutton)$/.test(tag)) return;
+        var type = el.getAttribute('type'); if (type === 'hidden' || type === 'password' || type === 'file') return;
+        var k = name.replace(/^medeaForm-/, '');
+        if (tag === 'kat-radiobutton' || type === 'radio' || type === 'checkbox') { if (el.checked || el.hasAttribute('checked')) o[k] = valOf(el); return; }
+        var v = valOf(el); if (v || !(k in o)) o[k] = v.slice(0, 2000);
+      });
+      return o;
+    }
+    function lines() { var L = []; (function go(n) { if (n === box) return; if (n.nodeType === 3) { var t = n.textContent.trim(); if (t) L.push(t); return; } if (/^(SCRIPT|STYLE|OPTION|SELECT)$/.test(n.nodeName)) return; if (n.shadowRoot) go(n.shadowRoot); for (var c = n.firstChild; c; c = c.nextSibling) go(c); })(document.body); return L; }
+    var STAT = /^(Active|Inactive|Missing Offer|Incomplete|Search Suppressed|Out of Stock|Detail Page Removed|Blocked|Inactive \(.*\))$/i;
+    function readList() {
+      var L = lines(), rows = [], from = 0;
+      for (var i = 0; i < L.length; i++) {
+        if (!/^ASIN\b/.test(L[i])) continue;
+        var a = /\bB0[A-Z0-9]{8}\b/.exec(L.slice(i, i + 3).join(' ')); if (!a) continue;
+        var row = { asin: a[0], sku: '', title: '', status: '' }, j, m;
+        for (j = i; j < Math.min(L.length, i + 6); j++) if (/^SKU\b/.test(L[j])) { m = L[j].replace(/^SKU\s*:?\s*/, '') || L[j + 1] || ''; row.sku = m.trim(); break; }
+        for (j = i - 1; j >= Math.max(from, i - 25); j--) { if (!row.status && STAT.test(L[j])) row.status = L[j]; if (L[j].length > row.title.length && L[j].length > 20 && !/^Listing status/i.test(L[j]) && i - j < 6) row.title = L[j]; }
+        from = i + 1; rows.push(row);
+      }
+      return rows;
+    }
+    var norm = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 30); };
+    function find(x) { return Object.keys(IT).filter(function (id) { var p = IT[id]; return x.asin && p.asin === x.asin || x.sku && p.sku === x.sku || x.title && norm(p.title) === norm(x.title); })[0]; }
+    function mark(id) { IT[id].at = now(); OUT[id] = IT[id].at; CUR = id; GM_setValue('amz', IT); GM_setValue('amzOut', OUT); GM_setValue('amzCur', CUR); }
+    function takeForm(o) {
+      var u = new URLSearchParams(location.search), asin = (/\bB0[A-Z0-9]{8}\b/.exec(location.href) || [''])[0], title = o['item_name-0-value'] || '', sku = o['contribution_sku-0-value'] || u.get('sku') || '';
+      var id = find({ asin: asin, sku: sku, title: title }), cur = IT[CUR];
+      if (!id) id = cur && !(title && cur.title && norm(title) !== norm(cur.title)) && !(sku && cur.sku && sku !== cur.sku) && !(asin && cur.asin && asin !== cur.asin) && now() - cur.at < 6 * 3600000 ? CUR : 'z' + now().toString(36);
+      var p = IT[id] || (IT[id] = { id: id, f: {} }), changed = 0;
+      Object.keys(o).forEach(function (k) { if (o[k]) { if (p.f[k] !== o[k]) { p.f[k] = o[k]; changed++; } } else if (p.f[k]) { delete p.f[k]; changed++; } });
+      if (title) p.title = title; if (sku) p.sku = sku; if (asin) p.asin = asin;
+      if (changed) { mark(id); lg('amazon form: ' + Object.keys(p.f).length + ' boxes saved'); }
+      status((p.title || 'New product').slice(0, 40) + ' · ' + Object.keys(p.f).length + ' boxes saved');
+    }
+    function takeList(rows) {
+      var n = 0;
+      rows.forEach(function (x) { var id = find(x) || x.asin, p = IT[id] || (IT[id] = { id: id, f: {} }), before = [p.asin, p.sku, p.title, p.status].join('|');
+        p.asin = x.asin; if (x.sku) p.sku = x.sku; if (x.title && !p.title) p.title = x.title; if (x.status) p.status = x.status;
+        if ([p.asin, p.sku, p.title, p.status].join('|') !== before) { mark(id); n++; } });
+      if (n) lg('amazon list: ' + n + ' of ' + rows.length + ' changed');
+      status(rows.length + (rows.length === 1 ? ' listing read' : ' listings read'));
+    }
+    async function push() {
+      var c = setup(), ids = Object.keys(OUT); if (!c || !ids.length || busy || now() < hold) return; busy = true;
+      try {
+        for (var i = 0; i < ids.length; i++) { var id = ids[i], at = OUT[id]; await req('PUT', DB + c.b + '/az/' + id + '.json', JSON.stringify({ at: at, d: await lock(IT[id], c.k) })); if (OUT[id] === at) delete OUT[id]; GM_setValue('amzOut', OUT); }
+        await req('PUT', DB + c.b + '/azi.json', JSON.stringify(now()));
+      } catch (e) { hold = now() + 15000; status('⚠️ Not saved yet: ' + (e.message || e)); lg('❌ amazon not saved: ' + (e.message || e)); }
+      busy = false;
+    }
+    function tick() {
+      try {
+        if (!setup()) return ask();
+        var o = readForm(), rows = Object.keys(o).length ? [] : readList(), snap = JSON.stringify([location.href, o, rows]);
+        if (snap !== last) { last = snap; return; }   /* wait until the page and the typing are still */
+        if (Object.keys(o).filter(function (k) { return o[k]; }).length) takeForm(o); else if (rows.length) takeList(rows); else status('Open Add product or Manage All Inventory');
+      } catch (e) { status('⚠️ ' + e.message); lg('❌ amazon: ' + e.message); }
+    }
+    document.body.appendChild(box); lg('started on amazon ' + location.pathname);
+    setInterval(function () { tick(); push(); sendLog(); }, 1500);
+    GM_xmlhttpRequest({ method: 'GET', url: APP + 'business-watch.json?t=' + now(), onload: function (x) { try { var v = JSON.parse(x.responseText).ver; if (v !== VER) { var a = document.createElement('a'); a.href = APP + 'business-watch.user.js?v=' + encodeURIComponent(v); a.target = '_blank'; a.textContent = 'Old watcher. Tap to install v' + v + ', then refresh.'; a.style.cssText = 'display:block;color:#B42318;font-weight:700;margin-top:6px'; s.parentNode.appendChild(a); } } catch (e) {} } });
+  }
   function clean(s) { return String(s || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\(optional\)|\(gms\)|\(n\)|[\/*%:]/gi, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); }
   var BY = {}; Object.keys(F).forEach(function (k) { BY[clean(F[k])] = k; }); BY[clean('Wrong/Defective Returns Price')] = 'rprice'; BY[clean('Enter Description')] = 'desc';
   function onForm() { return /Product, Size and Inventory|Add Product Details|Front Image/.test(document.body.innerText) && !!document.querySelector(Q); }
