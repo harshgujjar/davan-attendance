@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.83 (27-Dec-2026) - Products has Meesho / Amazon / Flipkart tabs; Amazon cards look like the Meesho cards, the Meesho tab is unchanged. mkTabs, azCard, mkPage, V.products.
+
 v1.82 (27-Dec-2026) - Amazon listings also show on the Products page under "On Amazon", apart from the Meesho products. azCards, V.products.
 
 v1.81 + watcher v2.8 (27-Dec-2026) - Amazon page (with the logo; opens from the Amazon button). The watcher now also runs on sellercentral.amazon.in: it reads the listing form and Manage All Inventory (never types or submits, never reads bank or login boxes) into DB3 biz/<id>/az, azi (a few KB a change; the app reads azi every 6 s like wi). V.amz, azPull, amazon().
