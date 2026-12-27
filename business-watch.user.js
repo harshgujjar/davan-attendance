@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      3.0
+// @version      3.1
 // @description  Copies the Meesho catalog form and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://sellercentral.amazon.in/*
+// @match        https://www.amazon.in/*
 // @match        https://www.meesho.com/AlphaGiftsDVG*
 // @updateURL    https://harshgujjar.github.io/davan-attendance/business-watch.user.js
 // @downloadURL  https://harshgujjar.github.io/davan-attendance/business-watch.user.js
@@ -20,7 +21,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '3.0', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '3.1', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -30,6 +31,20 @@
   var LG = GM_getValue('lg', []), lgAt = 0, told = '';
   function lg(t) { LG.push(new Date(now() + 19800000).toISOString().slice(5, 16).replace('T', ' ') + ' watch v' + VER + ' · ' + String(t).slice(0, 300)); LG = LG.slice(-200); GM_setValue('lg', LG); }
   if (location.hostname === 'sellercentral.amazon.in') { amazon(); return; }
+  if (location.hostname === 'www.amazon.in') { buyer(); return; }
+/* ---- v3.1: can a buyer really order? Read only on OUR OWN product pages, only when he opens one. Nothing else on amazon.in is read. ---- */
+  function buyer() {
+    var m = /\/(?:dp|gp\/product)\/(B0[A-Z0-9]{8})/.exec(location.pathname), own = GM_getValue('amz', {}), done = '';
+    if (!m || !setup() || !Object.keys(own).some(function (id) { return own[id].asin === m[1]; })) return;
+    setInterval(async function () {
+      var el = document.getElementById('availability') || document.getElementById('outOfStock'), cart = document.getElementById('add-to-cart-button') || document.getElementById('buy-now-button');
+      var buy = el && /currently unavailable/i.test(el.textContent) || document.getElementById('outOfStock') ? 'no' : cart ? 'yes' : '';
+      if (!buy || buy === done) return; done = buy; var c = setup();
+      try { await req('PUT', DB + c.b + '/azb/' + m[1] + '.json', JSON.stringify({ at: now(), buy: buy })); await req('PUT', DB + c.b + '/azi.json', JSON.stringify(now())); lg('amazon buyer page: ' + m[1] + ' ' + buy); }
+      catch (e) { done = ''; lg('❌ buyer page not saved: ' + (e.message || e)); }
+      sendLog();
+    }, 2500);
+  }
   /* ---- v2.8: Amazon Seller Central. Reads only what is on the screen (the listing form and the inventory list). It never types, taps or submits. ---- */
   function amazon() {
     var IT = GM_getValue('amz', {}), OUT = GM_getValue('amzOut', {}), CUR = GM_getValue('amzCur', ''), last = '', busy = false, hold = 0, said = '';
@@ -119,6 +134,13 @@
       } catch (e) { hold = now() + 15000; status('⚠️ Not saved yet: ' + (e.message || e)); lg('❌ amazon not saved: ' + (e.message || e)); }
       busy = false;
     }
+    var storeSaid = '';
+    async function readStore() {
+      var L = lines(), i = L.indexOf('Store Status'), c = setup(); if (i < 0 || !c) return;
+      var j = L.indexOf('India', i), v = j > 0 ? L[j + 1] : '';
+      if (!/^(Active|Inactive)$/i.test(v) || v === storeSaid) return; storeSaid = v;
+      try { await req('PUT', DB + c.b + '/azs.json', JSON.stringify({ at: now(), on: /^active$/i.test(v) })); await req('PUT', DB + c.b + '/azi.json', JSON.stringify(now())); lg('amazon store: ' + v); } catch (e) { storeSaid = ''; }
+    }
     function tick() {
       try {
         if (!setup()) return ask();
@@ -129,7 +151,7 @@
       } catch (e) { status('⚠️ ' + e.message); lg('❌ amazon: ' + e.message); }
     }
     document.body.appendChild(box); lg('started on amazon ' + location.pathname);
-    setInterval(function () { tick(); push(); sendLog(); }, 1500);
+    setInterval(function () { tick(); readStore(); push(); sendLog(); }, 1500);
     GM_xmlhttpRequest({ method: 'GET', url: APP + 'business-watch.json?t=' + now(), onload: function (x) { try { var v = JSON.parse(x.responseText).ver; if (v !== VER) { var a = document.createElement('a'); a.href = APP + 'business-watch.user.js?v=' + encodeURIComponent(v); a.target = '_blank'; a.textContent = 'Old watcher. Tap to install v' + v + ', then refresh.'; a.style.cssText = 'display:block;color:#B42318;font-weight:700;margin-top:6px'; s.parentNode.appendChild(a); } } catch (e) {} } });
   }
   function clean(s) { return String(s || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\(optional\)|\(gms\)|\(n\)|[\/*%:]/gi, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); }

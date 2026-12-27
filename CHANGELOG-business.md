@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.88 + watcher v3.1 (27-Dec-2026) - The app said Live while the product page said Currently unavailable (user). Seller Central's Active is not enough: the watcher now also reads our own product page (only when opened, nothing else on amazon.in) into biz/<id>/azb/<ASIN>, and Store Status into azs. Live only when a buyer sees Add to Cart. buyer, readStore, azLive, azState. Data: a few bytes each.
+
 v1.87 + watcher v3.0 (27-Dec-2026) - Bug: the Amazon boxes vanished (user). The watcher removed a saved box when the page showed it empty (loading or closing). Saved boxes are now kept, in the watcher and in the app. takeForm, azPull.
 
 v1.86 (27-Dec-2026) - Bug: Amazon sends ACTIVE in capitals, so an active listing was not treated as live and had no Share. Now shows Live. azCards, azRows.
