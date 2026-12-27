@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.91 (27-Dec-2026) - Calculator part 10: Meesho, Amazon and Flipkart side by side (same customer price, and the price each needs for the wanted profit), where I sell saved with the item; Save this work is now part 11 (user). calMkt, mkAt, mkNeed, mkForm, mkPick. Saved items gain mkq, mkp, mkw, amsh, fksh, mkon.
+
 v1.90 (27-Dec-2026) - Amazon profit card (user): each listing shows customer price (yellow), every fee, what Amazon pays, profit and the lowest price, without tapping. He types the cost once; packing 15, delivery 65 (estimate) and GST 18 can be changed. Home rows show the profit. azMoney, azEarn, azSet, azPull.
 
 v1.89 (27-Dec-2026) - Amazon listings show two badges (user): Seller (from Seller Central) and Buyer (Live only when Add to Cart was seen; else cannot order / not checked / store is off). azBadges.
