@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.90 (27-Dec-2026) - Amazon profit card (user): each listing shows customer price (yellow), every fee, what Amazon pays, profit and the lowest price, without tapping. He types the cost once; packing 15, delivery 65 (estimate) and GST 18 can be changed. Home rows show the profit. azMoney, azEarn, azSet, azPull.
+
 v1.89 (27-Dec-2026) - Amazon listings show two badges (user): Seller (from Seller Central) and Buyer (Live only when Add to Cart was seen; else cannot order / not checked / store is off). azBadges.
 
 v1.88 + watcher v3.1 (27-Dec-2026) - The app said Live while the product page said Currently unavailable (user). Seller Central's Active is not enough: the watcher now also reads our own product page (only when opened, nothing else on amazon.in) into biz/<id>/azb/<ASIN>, and Store Status into azs. Live only when a buyer sees Add to Cart. buyer, readStore, azLive, azState. Data: a few bytes each.

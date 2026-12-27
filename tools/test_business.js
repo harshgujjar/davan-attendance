@@ -140,6 +140,9 @@ const shots = process.argv[2], root = path.join(__dirname, '..');
   /* 5. merge between phones, payments, old data */
   ok('two phones: saved items join', await pg.evaluate(() => { const a = blank(), b = blank(); a.calc = [{ id: 'x', u: 1, n: 'a' }]; b.calc = [{ id: 'x', u: 2, n: 'b' }, { id: 'y', u: 1 }]; delete a.pics; const m = merge(a, b).calc; return m.length === 2 && m[0].n === 'b'; }));
   ok('sideways: nothing wider than the phone', await pg.evaluate(() => ['calc', 'saved', 'products', 'home', 'orders'].every(p => { go(p); return document.documentElement.scrollWidth <= innerWidth; })));
+  const am = await pg.evaluate(() => { const m = azMoney({ f: { 'purchasable_offer-0-our_price-0-value_with_tax': '199' }, cost: 50 }); return [m.pays, m.keep, m.low]; }); ok('Amazon profit: glue 199 and cost 50', JSON.stringify(am) === '[118.93,23.57,172]', am);
+  const az = await pg.evaluate(() => { S.D.amz = [{ id: 'a1', at: 1, title: 'Glue', status: 'ACTIVE', f: { 'x-0-our_price-0-value_with_tax': '199' } }]; MKT = 'amazon'; go('products'); const a = $('v').innerText; azSet('a1', 'cost', '50'); const b = $('v').innerText; go('home'); const c = $('v').innerText; MKT = 'meesho'; S.D.amz = []; go('home'); return [/Customer pays/.test(a) && /Type your cost/.test(a), /My profit/.test(b) && /23\.57/.test(b), /23\.57/.test(c)]; });
+  ok('Amazon card shows price and profit without a tap, Home too', JSON.stringify(az) === '[true,true,true]', az);
   /* HARD RULE (user): 3 across on a laptop, also every Amazon page */
   await pg.setViewportSize({ width: 1366, height: 800 });
   for (const [name, page, mkt] of [['Amazon page', 'amz', 'meesho'], ['Products, Amazon tab', 'products', 'amazon']]) {
