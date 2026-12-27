@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.80 + app b8 (27-Dec-2026) - The word GIFTS is removed from every logo, only ALPHA (user): animated logo, the logo downloads, web icons and the app icon. The line "Gifts for every occasion" stays. LOGO.
+
 v1.79 + Price Calculator v1.2 (27-Dec-2026) - The name is now the first box in part 1 of the calculator (user: start with what I am planning), typed once; part 10 shows the same name and a tap there goes back up. A name not saved yet is kept with the other boxes. calNmTop, calNm2, calNmIn, calLoad, calForm.
 
 v1.78 + watcher v2.7 (27-Dec-2026) - The line tester showed Live in the app while Meesho's Inventory page had it under Blocked, "under QC" (user): the watcher only knew the catalog list, which said QC Pass. The watcher now also reads the Inventory page (Active, Activation pending, Blocked, Paused) and the app shows Blocked with Meesho's reason; Active there makes it Live again. Uses the same DB3 qc node, written only when a status moves; no new reads. invRows, sendInv, blk, blkBox, stat_, watchPull.
