@@ -4,6 +4,10 @@
 Read this for ANY PC Doctor work. Newest first. Session story: SESSION-2026-12-04-pcdoctor.md. History: CHANGELOG-lab.md. Plan: ROADMAP-pcdoctor.md.
 Tools to read PCs: davan-scraper Actions DB5 cmd / peek / book / remove PC (CLAUDE.md has the rules).
 
+## ⏭️ 28-Dec-2026: GUJJAR laptop (hwid 90e4cc49c04fec48) - HP LaserJet 1020 Plus on USB "not recognized" (OPEN, waiting for the user's cable test)
+- Read live on the laptop (read-only): "Unknown USB Device (Port Reset Failed)", code 43, VID_0000. Same failure on 2 ports of 2 different USB controllers (4:07 pm Hub_#0001, 4:09 pm + 5:23 pm Hub_#0002), another USB device works. Driver "HP LaserJet 1020" is already installed. So not Windows / driver / port: USB cable first (NUTANA1's 1020 had the same code 43 on 04-Dec, a new cable fixed detection), then the printer's own USB socket / board. Nothing changed on the laptop.
+- Next: other short USB A-B cable straight into the laptop. Still code 43 -> try the printer + that cable on another PC. If detected but not printing: check the HP1020 print processor / port.
+
 ## ⏭️ 18-Dec-2026: NUTANA1 (hwid dbc3caab1a11e42d) restarts by itself + "Printer ?: ?"
 - RESTARTS = POWER, not Windows: crash_info 18-Dec: 12 Kernel-Power 41 in 14 days, all code 0, no power button, no blue screen, no minidump, 0 WHEA, 0 disk errors. 17 Dec 14:37, 14:46, 14:51, 14:58, 15:04, 16:47, 17:25; 18 Dec 15:04, 15:10 - each back up in 1-2 min. Only 17 Dec 14:33 was a mains cut (ASHOK cut at 14:34 too); all the others ONLY on NUTANA1 => its own power path: power cable / socket / extension board / its UPS, or the old SMPS (H61 board, i3-2120). Board temp 28 C fixed value (fake on H61, no real CPU temp on Win7). User to check cable + socket first, then swap SMPS.
 - PRINTER: 7 errors = event 315 "failed to share Canon LBP2900, error 2114" (Server service off) once per start - printing works. Agent 1.131 stops calling it a Printer error; printer_unshare DONE 18-Dec (WMI, verified not shared; ↩ Undo in the book). share_diag fails on Win7 ("The parameter is incorrect") - open.
