@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v2.02 + watcher v3.9 (28-Dec-2026) - The list still showed everything (user): an app copy on the old version kept sending all products. The approved list now has its own place (azl2). Photos also from cloud and Meesho pictures. azPublish, azThumb, loadSheets.
+
 v2.01 + watcher v3.8 (28-Dec-2026) - The watcher list shows only products approved (Ready for Amazon), not changed since and not on Amazon, numbered in the order approved, with a 56 px photo (about 3 KB each in azl) (user). azApproved, azThumb, showFill.
 
 watcher v3.7 (28-Dec-2026) - The Amazon box was fixed in one corner (user): drag it by the bar, − / + makes it small or full, remembered. amazon(), place.
