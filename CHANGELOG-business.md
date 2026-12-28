@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.99 + watcher v3.6 (28-Dec-2026) - A drop-down of all products in the watcher (user), with what is missing for each. The app sends it to DB3 biz/<id>/azl (encrypted, a few KB a product, only when it changes; the watcher reads it every 30 s). azPublish, showFill.
+
 watcher v3.5 (28-Dec-2026) - Product image (AI) screen: Fill puts keywords and instructions there (user); on the form, Replace with my details overwrites the AI's text with the app's. aiBoxes, fillAI, fill(x, over).
 
 watcher v3.4 (28-Dec-2026) - On the first Add product screen there was no Fill button (user). Buttons show on every listing screen, say when no sheet is ready, and find Item Name and a few boxes by their title. showFill, byTitle.
