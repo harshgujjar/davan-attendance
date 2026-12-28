@@ -1,6 +1,10 @@
 # NOTES - Staff app, student portal / widgets, results, library, placement, meter and other apps
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
+## 📚 Librarian in Staff Directory (28-Dec-2026, v2051)
+Library logins live in DB2 library/staff (login key in small letters), not in `users`. Staff Directory adds them to Non Teaching with `libKey`; name / password / phone save back to that login.
+Rows with libKey are never matched to staff-app accounts. OPEN: her real name + mobile (user can type them in the row); library.html has logins and a master password in public code - suggested to the user, not started. E-library had 0 student opens in Nov / Dec. No Librarian role in User Management (a staff-app login with that role has no pages).
+
 ## 🎥 Who did what (10-Dec-2026, v2049 / v2050)
 Clarity (project vzwrcdlt8z) recordings tagged user / role / page from v2049 - but phones that block clarity.ms (the Principal's) record nothing.
 v2050 🕒 Timeline = Login & Activity Log -> Timeline tab: Firestore act_trail/<IST day>_<uid> {day, uid, name, role, dev, last, ev[{t,a,d}]}, a = open/page/tap/save/bg/fg. Saves logged only within 6 s of a tap. 60-day clean-up only on the Super Admin's 🗑 tap. Open items: link "See what he did" from the 🔑 login alert; nicer names for save paths (now raw like app_data/allocations).

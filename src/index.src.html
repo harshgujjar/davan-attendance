@@ -17532,7 +17532,7 @@ function sdRenderSection(sec) {
           <span style="flex:1;">${sdInp(r.name,'name',sec,i,'font-weight:600;')}${_sdLoginFor(r)}</span>
         </div>
       </td>
-      <td style="padding:5px 8px;${bg}">${sdRoleSelect(r.role,sec,i)}</td>
+      <td style="padding:5px 8px;${bg}">${r.libKey ? '<div style="font-size:11px;font-family:var(--mono);color:#2dd4bf;padding:4px 6px;">Librarian</div>' : sdRoleSelect(r.role,sec,i)}</td>
       <td style="padding:5px 8px;${bg}">${sdInp(r.subjects,'subjects',sec,i,'color:var(--muted);')}</td>
       <td style="padding:5px 8px;${bg}">${sdInp(r.password,'password',sec,i,'color:var(--accent);letter-spacing:1px;text-align:center;width:80px;')}</td>
       <td style="padding:5px 8px;${bg}">${sdInp(r.contact,'contact',sec,i,'color:var(--ok);')}</td>
@@ -17549,7 +17549,7 @@ function sdRenderSection(sec) {
       <td style="padding:5px 8px;${bg}">${sdInp(r.dobTime,'dobTime',sec,i,'width:72px;')}</td>
       <td style="padding:5px 8px;${bg}">${sdInp(r.dobPlace,'dobPlace',sec,i,'width:130px;color:var(--muted);')}</td>
       <td style="padding:5px 8px;${bg}text-align:center;white-space:nowrap;">
-        ${(r.password && sdExistingUsernames && !sdExistingUsernames.has(String(r.password)) && !(r.name && sdExistingUsernames.has(String(r.name)))) ? `
+        ${(!r.libKey && r.password && sdExistingUsernames && !sdExistingUsernames.has(String(r.password)) && !(r.name && sdExistingUsernames.has(String(r.name)))) ? `
         <button onclick="sdCreateSingleLogin('${sec}',${i})" title="Create login for just this person"
           style="background:rgba(196,160,42,.15);color:var(--accent);border:1px solid rgba(196,160,42,.35);
                  border-radius:5px;padding:3px 8px;font-size:11px;cursor:pointer;margin-right:4px;">⚡ Create Login</button>` : ''}
@@ -17713,7 +17713,7 @@ function staffDirectoryRender() {
     // ones) have a name-based username with the SD numeric code stored only in the password
     // field, which is exactly how doFacultyLogin() matches at sign-in. A username-only check
     // caused the button to wrongly show for accounts like Hemavati Desai that already exist.
-    dvGetUsersCached().then(usersList => {
+    Promise.all([dvGetUsersCached(), sdLoadLibrary().catch(() => {})]).then(([usersList]) => {
       sdExistingUsernames = new Set();
       usersList.forEach(u => {
         if (u.username) sdExistingUsernames.add(String(u.username));
@@ -17729,6 +17729,12 @@ function staffDirectoryRender() {
           try { localStorage.setItem('davan_staff_directory', JSON.stringify(sdData)); } catch (e) {}
         }
       } catch (e) { console.warn('[SD] add missing accounts', e.message); }
+      try {   // v2051: librarian logins of the Library app
+        if (sdAddLibraryLogins()) {
+          db.collection('app_data').doc(SD_DOC).set(sdData).catch(e => console.warn('[SD] library logins save failed', e.message));
+          try { localStorage.setItem('davan_staff_directory', JSON.stringify(sdData)); } catch (e) {}
+        }
+      } catch (e) { console.warn('[SD] library logins', e.message); }
       sdRenderSection('fulltime');
       sdRenderSection('visiting');
       sdRenderSection('nonteaching');
@@ -17760,6 +17766,7 @@ function sdAddRow(sec) {
 function sdDeleteRow(sec, idx) {
   if (!sdData) return;
   const entry = sdData[sec][idx];
+  if (entry && entry.libKey && (!_sdLib || _sdLib[entry.libKey])) { dvToast('This is a Library app login. Remove it in Library → Admin → Library Staff first.', 'warn', 6000); return; }   // v2051
   dvConfirm('Delete Entry', `Delete "${entry?.name || 'this entry'}"?`, async () => {
     sdData[sec].splice(idx, 1);
     sdRenderSection(sec);
@@ -17804,9 +17811,56 @@ function sdFmtPhone(p) { const d = String(p || '').replace(/\D/g, '').slice(-10)
 function _sdOtherAcct(rowName, u, key) { const all = (typeof _dvUsersCache !== 'undefined' && _dvUsersCache) || []; const k = key(rowName); return !!k && k !== key(u.name) && all.some(x => x && x.name && key(x.name) === k); }
 // v1676 (user): the login shown under each Staff Directory name (from the accounts already read)
 function _sdLoginFor(r) {
+  if (r.libKey) return '<div style="font-size:10px;color:var(--muted);font-family:var(--mono);margin-top:2px;">Library app login: <span style="color:var(--text);">' + String(r.libKey).replace(/</g, '&lt;') + '</span></div>';   // v2051
   const all = (typeof _dvUsersCache !== 'undefined' && _dvUsersCache) || [], k = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const u = all.find(x => x && x.username && k(x.name) && k(x.name) === k(r.name)) || all.find(x => x && x.username && r.password && (String(x.password || x.username) === String(r.password)));
   return u ? '<div style="font-size:10px;color:var(--muted);font-family:var(--mono);margin-top:2px;">Login: <span style="color:var(--text);">' + String(u.username).replace(/</g, '&lt;') + '</span></div>' : '';
+}
+// v2051 (user, 28-Dec-2026): the Library app keeps its own logins (DB2 library/staff), so the librarian never had a Staff Directory row.
+// Every librarian login gets one in Non Teaching / Manager; libKey marks it. Its name, password and phone belong to the Library app.
+let _sdLib = null;   // login key (small letters) -> library/staff record; null = not read
+async function sdLoadLibrary() {
+  const all = await lpDb2Get('library/staff');
+  if (!all || typeof all !== 'object') { _sdLib = null; return; }
+  _sdLib = {};
+  Object.keys(all).sort((a, b) => (a === a.toLowerCase() ? 1 : 0) - (b === b.toLowerCase() ? 1 : 0)).forEach(k => {   // the small-letter key is the one the Library app signs in with
+    const x = all[k]; if (x && x.role === 'librarian' && x.password) _sdLib[k.toLowerCase()] = x; });
+}
+function sdAddLibraryLogins() {
+  if (!sdData || !_sdLib) return 0;
+  let n = 0;
+  const rows = ['fulltime', 'visiting', 'nonteaching'].flatMap(s => Array.isArray(sdData[s]) ? sdData[s] : []);
+  Object.keys(_sdLib).forEach(k => {
+    const x = _sdLib[k], name = x.displayName || (k.charAt(0).toUpperCase() + k.slice(1));
+    const row = rows.find(r => r && r.libKey === k);
+    if (row) {
+      if (row.name !== name) { row.name = name; n++; }
+      if (String(row.password) !== String(x.password)) { row.password = String(x.password); n++; }
+      if (x.contact && row.contact !== x.contact) { row.contact = x.contact; n++; }
+      return;
+    }
+    if (rows.some(r => r && _facKey(r.name) === _facKey(name))) return;   // a staff member who is also the librarian has a row already
+    if (!Array.isArray(sdData.nonteaching)) sdData.nonteaching = [];
+    sdData.nonteaching.push({ name, password: String(x.password), contact: x.contact || '', role: 'librarian', subjects: '—', libKey: k });
+    n++;
+  });
+  return n;
+}
+// Save All Changes: a changed librarian name / password / phone goes to the Library app login (the login name itself stays the same)
+async function sdSaveLibraryLogins() {
+  if (!_sdLib) return 0;
+  let n = 0;
+  for (const r of (sdData.nonteaching || [])) {
+    const x = r && r.libKey && _sdLib[r.libKey]; if (!x) continue;
+    const p = {};
+    if (r.name && r.name !== x.displayName) p.displayName = r.name;
+    if (r.password && String(r.password) !== String(x.password)) p.password = String(r.password);
+    if ((r.contact || '') !== (x.contact || '')) p.contact = r.contact || '';
+    if (!Object.keys(p).length) continue;
+    await lpDb2Patch('library/staff/' + encodeURIComponent(r.libKey), p);
+    Object.assign(x, p); n++;
+  }
+  return n;
 }
 function sdAddMissingAccounts(usersList) {
   if (!sdData) return 0;
@@ -17814,7 +17868,7 @@ function sdAddMissingAccounts(usersList) {
   let added = 0;
   (usersList || []).forEach(u => {
     if (!u || !u.name || !u.username || umIsSuper(u)) return;   // v1651: other admins get a row (photo, phone); only the Super Admin is left out
-    const hit = ['fulltime', 'visiting', 'nonteaching'].map(s => (Array.isArray(sdData[s]) ? sdData[s] : []).find(r => r && (key(r.name) === key(u.name) || (r.password && !_sdOtherAcct(r.name, u, key) && (String(r.password) === String(u.username) || String(r.password) === String(u.password)))))).find(Boolean);
+    const hit = ['fulltime', 'visiting', 'nonteaching'].map(s => (Array.isArray(sdData[s]) ? sdData[s] : []).find(r => r && !r.libKey && (key(r.name) === key(u.name) || (r.password && !_sdOtherAcct(r.name, u, key) && (String(r.password) === String(u.username) || String(r.password) === String(u.password)))))).find(Boolean);
     const phone = u.phone || u.mobile || '';
     // v1527: the row's code must be the account's PASSWORD (Save All Changes copies it back to the
     // account as its password). v1525 used the username - repair rows it made that way.
@@ -17871,6 +17925,7 @@ async function sdSyncFromUM() {
     ['fulltime','visiting','nonteaching'].forEach(sec => {
       if (!Array.isArray(sdData[sec])) return;
       sdData[sec].forEach(entry => {
+        if (entry.libKey) return;   // v2051: a Library app login
         const umPass = umMap[entry.name] || umMap[entry.password];
         if (umPass && umPass !== entry.password) {
           entry.password = umPass;
@@ -17878,7 +17933,8 @@ async function sdSyncFromUM() {
         }
       });
     });
-    const addedRows = sdAddMissingAccounts(usersList);   // v1525: also add logins missing from the directory
+    await sdLoadLibrary().catch(() => {});
+    const addedRows = sdAddMissingAccounts(usersList) + sdAddLibraryLogins();   // v1525: also add logins missing from the directory; v2051: + librarians
     changed += addedRows;
     if (changed) {
       await db.collection('app_data').doc(SD_DOC).set(sdData);
@@ -17982,6 +18038,7 @@ async function sdSaveToFirestore() {
   if (!sdData) return;
   btn.disabled = true; btn.textContent = '⏳ Saving…';
   try {
+    await sdSaveLibraryLogins();   // v2051: first, so a failure is shown and nothing is half saved
     await db.collection('app_data').doc(SD_DOC).set(sdData);
     // Refresh the faculty-dropdown cache so Edit Allocation reflects add/delete/edits
     try { localStorage.setItem('davan_staff_directory', JSON.stringify(sdData)); } catch(e) {}
@@ -18014,7 +18071,7 @@ async function sdSaveToFirestore() {
       });
       const syncOps = [];
       usersList.forEach(u => {
-        const sdEntry = allEntries.find(e => e.password && (e.password === u.username || e.password === u.password || e.name === u.name));
+        const sdEntry = allEntries.find(e => e.password && !e.libKey && (e.password === u.username || e.password === u.password || e.name === u.name));
         if (!sdEntry) return;
         const updates = {};
         if (sdEntry.password && sdEntry.password !== u.password) updates.password = sdEntry.password;
@@ -18136,7 +18193,7 @@ async function staffBulkCreate() {
   };
 
   const source = sdData || SD_DEFAULT;
-  const allStaff = [...source.fulltime, ...source.visiting, ...source.nonteaching];
+  const allStaff = [...source.fulltime, ...source.visiting, ...source.nonteaching].filter(r => !r.libKey);   // v2051: not Library app logins
   let created = 0, skipped = 0, failed = 0;
   const secondaryApp = firebase.apps.find(a => a.name==='secondary') || firebase.initializeApp(firebaseConfig, 'secondary');
   const secAuth = secondaryApp.auth();
@@ -19721,7 +19778,7 @@ function setTopbarVersion(text) {
 // does not, or vice versa -- they are one atomic edit, always made in the
 // same pass as the version bump itself, before the changelog entry is
 // written, not after.
-const CODE_BUILD = 2050;  // always = HTML footer version number
+const CODE_BUILD = 2051;  // always = HTML footer version number
 const BUILD_TIMESTAMP = { date: '29-Sep-2026', time: '13:00', full: '29-Sep-2026 13:00 IST' }; // hardcoded build time — do NOT use runtime time. Bump in lockstep with CODE_BUILD, every time -- see HARD RULE 13 above.
 // v999: the latest published APK versionCode + download URL — PWA-owned, written to
 // davan_pub/widget_latest on every login (wcpPublishLatestApk) so (a) this same PWA can
@@ -30834,6 +30891,7 @@ function updateDataStrip() {
 // ── Fetch version from backend and populate footer ──────────────
 // HTML-side changelog entries (prepended above backend entries)
 const HTML_CHANGELOG = [
+{ v: 'v2051', date: '28-Dec-2026 IST', note: '📚 Staff Directory: the librarian now shows under Non Teaching / Manager with the Library app login and password. Change the name, password or phone there and Save, and the Library app login changes too.' },
 { v: 'v2050', date: '10-Dec-2026 IST', note: '🕒 Login & Activity Log → new Timeline tab (opens first): pick a day, tap a person and see what they did in the staff app - pages opened and for how long, buttons tapped, saves, leaving and coming back. Super Admin only.' },
 { v: 'v2049', date: '10-Dec-2026 IST', note: '🎥 Clarity recordings now carry the person\'s name, role and every page opened, so the Super Admin can find one person\'s sessions (clarity.microsoft.com → Recordings → Filters → Custom tags → user).' },
 { v: 'v2048', date: '01-Dec-2026 IST', note: '🧠 Placement: new answers and questions now show the same day (the app checks for a newer question bank), so the step-by-step answers appear at once.' },
@@ -30848,7 +30906,6 @@ const HTML_CHANGELOG = [
 { v: 'v2039', date: '18-Nov-2026 IST', note: '📲 Widget report: the finished table (with the students of every line) is now saved to DB2 davan_pub/wupd_report each time you open or Recount it, so the Android staff app shows exactly the same result. 1 write of about 30 KB. Pairs with staff widget w371.' },
 { v: 'v2038', date: '17-Nov-2026 IST', note: '📲 Widget report: tap any line of the all-students table (e.g. “No widget, did not open the student app in 7 days”) to see the students in it, numbered 1, 2, 3… with photo, class and URN. No database cost.' },
 { v: 'v2037', date: '17-Nov-2026 IST', note: '📲 Widget report: every line of the table now equals its button (Updated, Saw not updated, Not seen yet, Can\'t, Director, No widget, Slow phone); students not in the list are shown on their own lines. No database cost.' },
-{ v: 'v2036', date: '17-Nov-2026 IST', note: '📲 Widget report: “Android, no widget → locked” now counts exactly the students under the “No widget” button (any phone type). No database cost.' },
 ];
 
 function renderChangelogBody(backendRows, backendVersion) {
