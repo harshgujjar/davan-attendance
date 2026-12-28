@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      3.6
+// @version      3.7
 // @description  Copies the Meesho catalog form and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://sellercentral.amazon.in/*
@@ -21,7 +21,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '3.6', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '3.7', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -49,8 +49,16 @@
   function amazon() {
     var IT = GM_getValue('amz', {}), OUT = GM_getValue('amzOut', {}), CUR = GM_getValue('amzCur', ''), last = '', busy = false, hold = 0, said = '';
     var box = document.createElement('div'), r = box.attachShadow({ mode: 'open' });
-    r.innerHTML = '<div style="position:fixed;right:12px;bottom:12px;z-index:2147483647;width:250px;background:#fff;color:#111;border:1px solid #ccc;border-radius:14px;box-shadow:0 8px 28px #0004;font:13px system-ui,sans-serif;padding:10px 12px"><b>My Business · Amazon</b> <small>v' + VER + '</small><div id="s" style="margin-top:6px"></div></div>';
-    var s = r.getElementById('s');
+    /* v3.7: drag it by the black bar, − makes it small, + opens it; place and size are remembered */
+    r.innerHTML = '<div id="p" style="position:fixed;z-index:2147483647;background:#fff;color:#111;border:1px solid #ccc;border-radius:14px;box-shadow:0 8px 28px #0004;font:13px system-ui,sans-serif;overflow:hidden"><div id="h" style="background:#0E0F12;color:#fff;padding:8px 12px;cursor:move;display:flex;justify-content:space-between;align-items:center;gap:8px;user-select:none;touch-action:none"><span><b>My Business · Amazon</b> <small>v' + VER + '</small></span><span id="x" title="Small or full" style="cursor:pointer;padding:0 6px;font-weight:700;font-size:18px">−</span></div><div id="c" style="padding:8px 12px 10px;max-height:60vh;overflow:auto"><div id="s"></div></div></div>';
+    var s = r.getElementById('s'), pos = GM_getValue('azPos', { r: 12, b: 12 }), small = GM_getValue('azMin', false);
+    function place() { var p = r.getElementById('p'); pos.r = Math.max(0, Math.min(Math.max(0, innerWidth - 120), pos.r)); pos.b = Math.max(0, Math.min(Math.max(0, innerHeight - 40), pos.b)); p.style.right = pos.r + 'px'; p.style.bottom = pos.b + 'px'; p.style.width = small ? '215px' : '270px'; r.getElementById('c').style.display = small ? 'none' : ''; r.getElementById('x').textContent = small ? '+' : '−'; }
+    r.getElementById('x').onclick = function () { small = !small; GM_setValue('azMin', small); place(); };
+    r.getElementById('h').onpointerdown = function (d) { if (d.target.id === 'x') return; var sx = d.clientX, sy = d.clientY, x = pos.r, y = pos.b;
+      function mv(m) { pos = { r: x - (m.clientX - sx), b: y - (m.clientY - sy) }; place(); }
+      function up() { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); GM_setValue('azPos', pos); }
+      addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); d.preventDefault(); };
+    place(); addEventListener('resize', place);
     function status(t) { if (t !== said) { said = t; s.textContent = t; } }
     function ask() { if (r.getElementById('code')) return; said = ''; s.innerHTML = '<div>Paste the setup code from the app (Settings → Laptop watcher).</div><input id="code" type="password" style="width:100%;box-sizing:border-box;margin:6px 0;padding:6px"><button id="go">Connect</button>';
       r.getElementById('go').onclick = function () { GM_setValue('setup', r.getElementById('code').value.trim()); if (!setup()) { GM_setValue('setup', ''); r.getElementById('code').value = ''; return; } s.textContent = 'Connected'; }; }

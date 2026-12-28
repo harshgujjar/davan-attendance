@@ -1,5 +1,9 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+watcher v3.7 (28-Dec-2026) - The Amazon box was fixed in one corner (user): drag it by the bar, − / + makes it small or full, remembered. amazon(), place.
+
+v2.00 (28-Dec-2026) - Add to Amazon no longer asks for what Meesho already has: weight, size, brand (user). azAsk, azSave.
+
 v1.99 + watcher v3.6 (28-Dec-2026) - A drop-down of all products in the watcher (user), with what is missing for each. The app sends it to DB3 biz/<id>/azl (encrypted, a few KB a product, only when it changes; the watcher reads it every 30 s). azPublish, showFill.
 
 watcher v3.5 (28-Dec-2026) - Product image (AI) screen: Fill puts keywords and instructions there (user); on the form, Replace with my details overwrites the AI's text with the app's. aiBoxes, fillAI, fill(x, over).
