@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      3.3
+// @version      3.4
 // @description  Copies the Meesho catalog form and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://sellercentral.amazon.in/*
@@ -21,7 +21,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '3.3', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '3.4', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -154,14 +154,28 @@
       try { await req('PUT', DB + c.b + '/azs.json', JSON.stringify({ at: now(), on: /^active$/i.test(v) })); await req('PUT', DB + c.b + '/azi.json', JSON.stringify(now())); lg('amazon store: ' + v); } catch (e) { storeSaid = ''; }
     }
     /* v3.3: fill the listing form from the sheet made in the app (Add to Amazon). Only on a tap, only empty boxes, never a button on Amazon's page. */
-    var SHEETS = [], fbox = document.createElement('div'), sheetAt = 0; s.parentNode.appendChild(fbox);
+    var loaded = false, SHEETS = [], fbox = document.createElement('div'), sheetAt = 0; s.parentNode.appendChild(fbox);
     async function loadSheets() {
       var c = setup(); if (!c || now() - sheetAt < 30000) return; sheetAt = now();
-      try { var all = await getJ(DB + c.b + '/azf.json') || {}, L = []; for (var id in all) { try { var x = await open_(all[id].d, c.k); x.at = all[id].at; L.push(x); } catch (e) {} } SHEETS = L.sort(function (a, b) { return b.at - a.at; }).slice(0, 4); showFill(); } catch (e) { lg('❌ amazon sheets: ' + e.message); }
+      try { var all = await getJ(DB + c.b + '/azf.json') || {}, L = [], n = Object.keys(all).length; for (var id in all) { try { var x = await open_(all[id].d, c.k); x.at = all[id].at; L.push(x); } catch (e) {} } SHEETS = L.sort(function (a, b) { return b.at - a.at; }).slice(0, 4); if (n !== L.length || n && !loaded) lg('amazon sheets: ' + L.length + ' of ' + n); loaded = true; showFill(); } catch (e) { lg('❌ amazon sheets: ' + e.message); }
     }
+    var fsaid = '';
     function showFill() {
-      fbox.innerHTML = ''; if (!Object.keys(readForm()).length) return;
+      /* v3.4: the buttons show on every Add product / Edit listing screen, also the first one; if there is nothing to fill, it says why */
+      var on = /\/(abis|listing|product-search|interactive)\b|workflow/.test(location.pathname) || Object.keys(readForm()).length > 0, sig = on + '|' + SHEETS.map(function (x) { return x.name + x.at; }).join();
+      if (sig === fsaid) return; fsaid = sig; fbox.innerHTML = ''; if (!on) return;
+      if (!SHEETS.length) { fbox.innerHTML = '<div style="margin-top:6px;color:#B42318">Nothing to fill yet. On your phone: Products, the item, Add to Amazon, then Ready for Amazon.</div>'; return; }
       SHEETS.forEach(function (x) { var b = document.createElement('button'); b.textContent = 'Fill: ' + String(x.name).slice(0, 30); b.style.cssText = 'display:block;width:100%;margin-top:6px;border:0;border-radius:99px;padding:8px;background:#0E0F12;color:#fff;font:600 12.5px system-ui;cursor:pointer'; b.onclick = function () { fill(x); }; fbox.appendChild(b); });
+    }
+    /* a box without a known name is found by its title on the page: the first box after the exact title */
+    var TITLES = { 'item_name-0-value': 'Item Name', 'brand-0-value': 'Brand Name', 'product_description-0-value': 'Product Description', 'manufacturer-0-value': 'Manufacturer', 'material-0-value': 'Material', 'color-0-value': 'Color', 'number_of_items-0-value': 'Number of Items', 'item_package_quantity-0-value': 'Item Package Quantity' };
+    function byTitle(title) {
+      var all = []; walk(document, function (el) { all.push(el); });
+      for (var i = 0; i < all.length; i++) {
+        if (String(all[i].textContent || '').replace(/^[\s*]+/, '').replace(/\s*Feedback\s*$/, '').trim() !== title || all[i].children.length > 2) continue;
+        for (var j = i + 1; j < Math.min(all.length, i + 40); j++) { var t = all[j].tagName; if (t === 'TEXTAREA' || t === 'INPUT' && /^(text|number|)$/.test(all[j].getAttribute('type') || '')) return all[j]; }
+      }
+      return null;
     }
     function setVal(el, v) {
       var tag = el.tagName.toLowerCase(), inner = /^(input|textarea|select)$/.test(tag) ? el : el.shadowRoot && el.shadowRoot.querySelector('input,textarea');
@@ -173,6 +187,7 @@
       var want = {}, done = [], kept = 0; x.boxes.forEach(function (b) { want[b[0]] = b; });
       var els = []; walk(document, function (el) { var n = el.getAttribute('name'), tag = el.tagName.toLowerCase(); if (n && /^(input|textarea|select|kat-input|kat-textarea|kat-dropdown|kat-predictive-input)$/.test(tag) && want[n.replace(/^medeaForm-/, '')] && el.getAttribute('type') !== 'hidden') els.push(el); });
       els.forEach(function (el) { var k = el.getAttribute('name').replace(/^medeaForm-/, ''); if (done.indexOf(k) >= 0) return; if (valOf(el)) { kept++; done.push(k); return; } setVal(el, want[k][2]); done.push(k); });
+      x.boxes.forEach(function (b) { if (done.indexOf(b[0]) >= 0 || !TITLES[b[0]]) return; var el = byTitle(TITLES[b[0]]); if (!el) return; if (el.value) kept++; else setVal(el, b[2]); done.push(b[0]); });
       var here = done.length, left = x.boxes.filter(function (b) { return done.indexOf(b[0]) < 0; }).length;
       status((here - kept) + ' boxes filled, ' + kept + ' already had a value. ' + left + ' are on other tabs or must be typed. Check them, then Submit yourself.'); said = ''; lg('amazon fill: ' + (here - kept) + ' filled, ' + kept + ' kept, ' + left + ' not on this page');
     }
@@ -186,7 +201,7 @@
       } catch (e) { status('⚠️ ' + e.message); lg('❌ amazon: ' + e.message); }
     }
     document.body.appendChild(box); lg('started on amazon ' + location.pathname);
-    var hadForm = false; setInterval(function () { tick(); readStore(); loadSheets(); var f = Object.keys(readForm()).length > 0; if (f !== hadForm) { hadForm = f; showFill(); } push(); sendLog(); }, 1500);
+    setInterval(function () { tick(); readStore(); loadSheets(); showFill(); push(); sendLog(); }, 1500);
     GM_xmlhttpRequest({ method: 'GET', url: APP + 'business-watch.json?t=' + now(), onload: function (x) { try { var v = JSON.parse(x.responseText).ver; if (v !== VER) { var a = document.createElement('a'); a.href = APP + 'business-watch.user.js?v=' + encodeURIComponent(v); a.target = '_blank'; a.textContent = 'Old watcher. Tap to install v' + v + ', then refresh.'; a.style.cssText = 'display:block;color:#B42318;font-weight:700;margin-top:6px'; s.parentNode.appendChild(a); } } catch (e) {} } });
   }
   function clean(s) { return String(s || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\(optional\)|\(gms\)|\(n\)|[\/*%:]/gi, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); }

@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+watcher v3.4 (28-Dec-2026) - On the first Add product screen there was no Fill button (user). Buttons show on every listing screen, say when no sheet is ready, and find Item Name and a few boxes by their title. showFill, byTitle.
+
 v1.98 + watcher v3.3 (28-Dec-2026) - Add to Amazon (user): tap Amazon: Not listed, the Meesho details are turned into Amazon boxes, he fills only price, stock, parcel weight and size, brand, barcode; Ready saves DB3 biz/<id>/azf/<product> (encrypted, a few KB); the watcher shows Fill buttons on listing pages and fills empty boxes, never submits. azBoxes, V.azadd, azReady, fill, setVal.
 
 v1.97 + watcher v3.2 (28-Dec-2026) - Amazon's own "Total fees" and the Revenue Calculator delivery are read by the watcher and used in the profit (user). Bug: the open calculator panel was counted as more listings ("3 listings read"). readList, takeList, azMoney.
