@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+watcher v3.5 (28-Dec-2026) - Product image (AI) screen: Fill puts keywords and instructions there (user); on the form, Replace with my details overwrites the AI's text with the app's. aiBoxes, fillAI, fill(x, over).
+
 watcher v3.4 (28-Dec-2026) - On the first Add product screen there was no Fill button (user). Buttons show on every listing screen, say when no sheet is ready, and find Item Name and a few boxes by their title. showFill, byTitle.
 
 v1.98 + watcher v3.3 (28-Dec-2026) - Add to Amazon (user): tap Amazon: Not listed, the Meesho details are turned into Amazon boxes, he fills only price, stock, parcel weight and size, brand, barcode; Ready saves DB3 biz/<id>/azf/<product> (encrypted, a few KB); the watcher shows Fill buttons on listing pages and fills empty boxes, never submits. azBoxes, V.azadd, azReady, fill, setVal.
