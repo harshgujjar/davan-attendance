@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.98 + watcher v3.3 (28-Dec-2026) - Add to Amazon (user): tap Amazon: Not listed, the Meesho details are turned into Amazon boxes, he fills only price, stock, parcel weight and size, brand, barcode; Ready saves DB3 biz/<id>/azf/<product> (encrypted, a few KB); the watcher shows Fill buttons on listing pages and fills empty boxes, never submits. azBoxes, V.azadd, azReady, fill, setVal.
+
 v1.97 + watcher v3.2 (28-Dec-2026) - Amazon's own "Total fees" and the Revenue Calculator delivery are read by the watcher and used in the profit (user). Bug: the open calculator panel was counted as more listings ("3 listings read"). readList, takeList, azMoney.
 
 v1.96 + Price Calculator v1.6 (28-Dec-2026) - Mockup not-listed-v1 built (user): Products tabs with logos, filter buttons with counts (All, Not listed, Waiting, Live, Blocked, Cannot order, Losing views, Loss), a chip per site on every card, Not listed cards with the calculator's price for that site; part 10 sites are big logo buttons and decide where an item shows. Meesho items are matched to Amazon by SKU. mkAll, mkStat, mkOn2, mkTabs, mkSites, mkCard, mkPage.

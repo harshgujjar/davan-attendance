@@ -163,12 +163,19 @@ const shots = process.argv[2], root = path.join(__dirname, '..');
     ACT.mkt('amazon'); out.push(/Not listed \(2\)/.test(txt())); ACT.mfl('nl'); out.push(/Price from your calculator: ₹\d+/.test(txt())); ACT.mkt('flipkart'); out.push(/All \(2\)/.test(txt()) && !/Comb/.test(txt())); out.push(document.documentElement.scrollWidth <= 390);
     S.D.products = o[0]; S.D.amz = o[1]; S.D.calc = o[2]; MKT = 'meesho'; MFL = 'all'; PID = null; go('home'); return out.concat(out.every(Boolean) ? [] : [dbg]); });
   ok('Not listed filter per site, calculator choice decides the sites', nl.every(Boolean), nl);
+  const ad = await pg.evaluate(async () => { const o = S.D.products, p0 = window.put; let sent = null; window.put = async (path, v) => { sent = [path, v]; };
+    S.D.products = [{ id: 't1', name: 'tester, pack of 2', sku: 'OT-TESTER-P2-01', price: 111, gst: 18, hsn: '820540', cost: 20, mrp: 289, material: 'Plastic', listing: 'Line Tester Screwdriver with Neon Lamp and Pocket Clip, 250 V, 12 cm, Pack of 2', desc: 'Line tester with a flat screwdriver tip. The neon lamp glows if the wire is live.', stock: 5, hist: [], u: 1, ms: { length: '12', makerAddr: 'Mumbai', importer: 'Not Required' } }];
+    MKT = 'meesho'; MFL = 'all'; PID = null; go('products'); const chip = !!document.querySelector('[data-a="azAdd"]'); azAdd('t1'); const miss = azMissing(prod('t1')).length; azSave('wt', '60'); azSave('l', '20'); azSave('w', '16'); azSave('h', '3'); azSave('brand', 'none'); await azReady();
+    const B = azBoxes(prod('t1')), g = k => (B.filter(x => x[0] === k)[0] || [])[2]; const out = [chip, miss === 4 || miss === 5, sent && sent[0] === 'azf/t1', g('item_name-0-value').length <= 75, g('number_of_items-0-value') === '2', g('external_product_information-0-value') === '820540', !g('brand-0-value') && !g('importer_contact_information-0-value'), +azAsk(prod('t1')).price > 0 && +azAsk(prod('t1')).price <= 289, document.documentElement.scrollWidth <= 390];
+    window.put = p0; S.D.products = o; go('home'); return out; });
+  ok('Add to Amazon: copied from Meesho, asks only what is missing, saved for the laptop', ad.every(Boolean), ad);
   /* HARD RULE (user): 3 across on a laptop, also every Amazon page */
   await pg.setViewportSize({ width: 1366, height: 800 });
-  for (const [name, page, mkt] of [['Amazon page', 'amz', 'meesho'], ['Products, Amazon tab', 'products', 'amazon']]) {
+  for (const [name, page, mkt] of [['Add to Amazon page', 'azadd', 'meesho'], ['Amazon page', 'amz', 'meesho'], ['Products, Amazon tab', 'products', 'amazon']]) {
+    await pg.evaluate(() => { S.D.products = [{ id: 'z9', name: 'Test', sku: 'T', hist: [], u: 1 }]; AZA = 'z9'; });
     const xs = await pg.evaluate(([page, mkt]) => { S.D.amz = [{ id: 'a1', at: 1, title: 'Test', f: {} }]; MKT = mkt; go(page); return [...new Set([...document.querySelectorAll('#v .azg > .c')].map(e => Math.round(e.getBoundingClientRect().x)))].length; }, [page, mkt]);
     ok('laptop: ' + name + ' is 3 across', xs === 3, xs);
   }
-  await pg.evaluate(() => { MKT = 'meesho'; S.D.amz = []; go('home'); }); await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.evaluate(() => { MKT = 'meesho'; S.D.amz = []; S.D.products = []; go('home'); }); await pg.setViewportSize({ width: 390, height: 844 });
   ok('no page errors', !errs.length, errs); console.log(bad ? bad + ' FAILED - do not release' : 'ALL PASS'); await b.close(); srv.close(); process.exit(bad ? 1 : 0);
 })().catch(e => { console.log('FAIL', e.message); process.exit(1); });
