@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v2.14 (28-Dec-2026) - Open Seller Central showed twice, on the card and again at the bottom (user). The bottom one now shows only when no listing card is there. V.amz, mkPage.
+
 v2.13 (28-Dec-2026) - Removing a product was only at the bottom of Edit price, stock (user could not find it). Now Remove from the app is under Details on all three tabs, as on Amazon; it asks first and says what stays. No new data (del mark on the product, as before). pCard, mkCard, ACT.delP.
 
 v2.12 (28-Dec-2026) - Meesho had no Details button, a tap on the photo or name opened another page (user). Now every card on the Meesho, Amazon and Flipkart tabs has Details, which opens under the card and hides with the same button. Same segments everywhere: Earning on one order, Photos, the form (one sentence, boxes on a tap); Meesho also has pricing, price breakdown and Changes. Items not listed yet show the calculator's estimate for that site. No new data. opn, detBtn, mkEarn, msEarn, msPh, msForm, mpCards, azCards, mkCard, pCard, ACT.azOpen, ACT.msEdit. Also: the general buttons (Add another product, Shared photos ...) are gone from the page of a not-listed product too; they are at the bottom of Products (user).
