@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v2.11 (28-Dec-2026) - Product page was long (user). Changes shows only the newest one, the older ones open on a tap; the Meesho form is one sentence (boxes filled, what is missing, GST, HSN, price, MRP, stock) and its boxes open on a tap. Both closed by default, also when another product is opened. No new data. formSay, PGO, bankCard, V.products, deskLay.
+
 v2.10 (28-Dec-2026) - The page of a listed product had buttons he does not need there (user). Removed on listed items: Check with Meesho, Type the shop page price, Add another product, Add from Meesho form, Shared photos, How to add a catalog, Product list (the general ones stay on the Products page). Packed weight and Take or pick photos stay. Not-listed items unchanged. Also: the price breakdown showed tax 0, and Meesho pricing showed the bank amount rounded up; both now exact. No new data. onMs, pCard, V.products, bankCard, marketCard.
 
 v2.09 (28-Dec-2026) - On a phone, Check as a buyer broke into two lines on the Amazon card. Share and Details now stand side by side, the other two buttons are full width. azCards.
