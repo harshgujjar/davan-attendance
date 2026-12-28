@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v2.08 (28-Dec-2026) - Amazon cards had different buttons: Share only when Live, Open Seller Central only when not (user). Now every listing with an ASIN has Share, Check as a buyer and Open Seller Central. Share asks first when buyers cannot order yet. No new data. azCards, ACT.azShare.
+
 v2.07 (28-Dec-2026) - Products: two groups on the Meesho, Amazon and Flipkart tabs, Listed on top and Yet to be listed below, each with its count (user). Waiting and blocked items are in Listed, after the live ones. The Meesho list now uses the same 3 across grid. No new data. mkTwo, mkPage, V.products, deskLay.
 
 v2.06 (28-Dec-2026) - Amazon tab showed not-listed items first and every detail open (user). Listed first, then forms being filled, then not listed; each listing is one card with customer price and my profit, the rest behind Details. azCards, mkPage.
