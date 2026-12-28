@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v2.06 (28-Dec-2026) - Amazon tab showed not-listed items first and every detail open (user). Listed first, then forms being filled, then not listed; each listing is one card with customer price and my profit, the rest behind Details. azCards, mkPage.
+
 v2.05 (28-Dec-2026) - A half-filled Amazon form (only Amazon's SKU) showed as a product of its own (user). Not listed in Products or Home; still on the Amazon page. azReal, mkAll, azRows.
 
 v2.04 (28-Dec-2026) - Bug: once the SKU was typed on a new Amazon form, the product counted as listed (Waiting) and left the laptop list. A form with no ASIN and no status is not a listing. Also: an item showed twice when Amazon gave another SKU; now matched by name too (user). mkStat, mkAll.
