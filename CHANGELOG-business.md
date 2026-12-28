@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v2.01 + watcher v3.8 (28-Dec-2026) - The watcher list shows only products approved (Ready for Amazon), not changed since and not on Amazon, numbered in the order approved, with a 56 px photo (about 3 KB each in azl) (user). azApproved, azThumb, showFill.
+
 watcher v3.7 (28-Dec-2026) - The Amazon box was fixed in one corner (user): drag it by the bar, − / + makes it small or full, remembered. amazon(), place.
 
 v2.00 (28-Dec-2026) - Add to Amazon no longer asks for what Meesho already has: weight, size, brand (user). azAsk, azSave.

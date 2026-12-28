@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      3.7
+// @version      3.8
 // @description  Copies the Meesho catalog form and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://sellercentral.amazon.in/*
@@ -21,7 +21,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '3.7', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '3.8', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -169,18 +169,21 @@
     }
     var fsaid = '';
     function showFill() {
-      /* v3.6: all products in one list; choose, then tap Fill. It shows on every Add product / Edit listing screen */
-      var ai = aiBoxes().length, on = /\/(abis|listing|product-search|interactive)\b|workflow/.test(location.pathname) || Object.keys(readForm()).length > 0, pick = GM_getValue('amzPick', ''), sig = on + '|' + ai + '|' + pick + '|' + JSON.stringify(SHEETS.map(function (x) { return [x.id, x.name, x.miss, x.on]; }));
+      /* v3.8: only the products approved in the app, numbered, each with its small photo. Tap one, then Fill. */
+      var ai = aiBoxes().length, on = /\/(abis|listing|product-search|interactive)\b|workflow/.test(location.pathname) || Object.keys(readForm()).length > 0, pick = GM_getValue('amzPick', ''), sig = on + '|' + ai + '|' + pick + '|' + SHEETS.map(function (x) { return x.id + x.name + (x.img || '').length; }).join();
       if (sig === fsaid) return; fsaid = sig; fbox.innerHTML = ''; if (!on) return;
-      if (!SHEETS.length) { fbox.innerHTML = '<div style="margin-top:6px;color:#B42318">No products yet. Open My Business on your phone and wait half a minute.</div>'; return; }
-      var x = SHEETS.filter(function (y) { return y.id === pick; })[0];
-      var sel = document.createElement('select'); sel.style.cssText = 'width:100%;margin-top:6px;padding:7px;border-radius:10px;border:1px solid #999;background:#fff;color:#111;font:600 12.5px system-ui';
-      var o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Choose a product…'; sel.appendChild(o0);
-      SHEETS.forEach(function (y) { var o = document.createElement('option'); o.value = y.id; o.textContent = String(y.name).slice(0, 34) + (y.on ? ' · on Amazon' : y.miss.length ? ' · needs ' + y.miss.length : ' · ready'); if (x && y.id === x.id) o.selected = true; sel.appendChild(o); });
-      sel.onchange = function () { GM_setValue('amzPick', sel.value); showFill(); }; fbox.appendChild(sel);
-      if (!x) return;
-      var note = document.createElement('div'); note.style.cssText = 'margin-top:6px;font-size:12px;color:' + (x.miss.length ? '#B42318' : '#067647'); note.textContent = x.miss.length ? 'Missing: ' + x.miss.join(', ') + '. Fill them on your phone (Add to Amazon), or type them here.' : 'Everything is there.'; fbox.appendChild(note);
-      var add = function (t, f, css) { var b = document.createElement('button'); b.textContent = t; b.style.cssText = 'display:block;width:100%;margin-top:6px;border-radius:99px;padding:8px;font:600 12.5px system-ui;cursor:pointer;' + css; b.onclick = f; fbox.appendChild(b); };
+      var el = function (tag, css, text) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text) e.textContent = text; return e; };
+      if (!SHEETS.length) { fbox.appendChild(el('div', 'margin-top:6px;color:#B42318', 'Nothing to fill. In My Business tap Add to Amazon, then Ready.')); return; }
+      var list = el('div', 'margin-top:6px;max-height:190px;overflow:auto;border:1px solid #ddd;border-radius:10px'); fbox.appendChild(list);
+      SHEETS.forEach(function (y, i) {
+        var row = el('div', 'display:flex;align-items:center;gap:7px;padding:5px 8px;cursor:pointer;border-bottom:1px solid #eee;font:600 12.5px system-ui;color:#111;background:' + (y.id === pick ? '#E7F6EC' : '#fff'));
+        row.setAttribute('data-row', y.id); row.appendChild(el('b', 'min-width:16px', (i + 1) + '.'));
+        if (/^data:image\//.test(y.img || '')) { var m = el('img', 'width:28px;height:28px;border-radius:6px;object-fit:cover;flex:none'); m.src = y.img; m.alt = ''; row.appendChild(m); } else row.appendChild(el('span', 'width:28px;text-align:center;flex:none', '📷'));
+        row.appendChild(el('span', 'min-width:0;line-height:1.25', String(y.name).slice(0, 40)));
+        row.onclick = function () { GM_setValue('amzPick', y.id); showFill(); }; list.appendChild(row);
+      });
+      var x = SHEETS.filter(function (y) { return y.id === pick; })[0]; if (!x) return;
+      var add = function (t, f, css) { var b = el('button', 'display:block;width:100%;margin-top:6px;border-radius:99px;padding:8px;font:600 12.5px system-ui;cursor:pointer;' + css, t); b.onclick = f; fbox.appendChild(b); };
       add('Fill: ' + String(x.name).slice(0, 30), function () { if (!fillAI(x)) fill(x); }, 'border:0;background:#0E0F12;color:#fff');
       if (!ai) add('Replace with my details', function () { fill(x, true); }, 'border:1px solid #0E0F12;background:#fff;color:#0E0F12');
     }
