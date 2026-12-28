@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      3.9
+// @version      4.0
 // @description  Copies the Meesho catalog form and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://sellercentral.amazon.in/*
@@ -21,7 +21,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '3.9', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '4.0', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -112,7 +112,28 @@
     var norm = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 30); };
     function find(x) { return Object.keys(IT).filter(function (id) { var p = IT[id]; return x.asin && p.asin === x.asin || x.sku && p.sku === x.sku || x.title && norm(p.title) === norm(x.title); })[0]; }
     function mark(id) { IT[id].at = now(); OUT[id] = IT[id].at; CUR = id; GM_setValue('amz', IT); GM_setValue('amzOut', OUT); GM_setValue('amzCur', CUR); }
+    /* v4.0 (user: "learn"): after Fill is tapped for a product, every box he types or changes is remembered for that product and filled next time.
+       Boxes that are the same for every product of the shop (packer, country, batteries, dangerous goods, condition, shipping) fill all products. */
+    var COMMON = /^(packer_contact_information|country_of_origin|batteries_required|supplier_declared_dg_hz_regulation|condition_type|fulfillment_availability-\d+-fulfillment_channel_code)/;
+    function learn(o) {
+      var f = GM_getValue('amzFor', null); if (!f || now() - f.at > 3 * 3600000) return 0;
+      var sku = o['contribution_sku-0-value']; if (sku && f.sku && sku !== f.sku) return 0;
+      var L = GM_getValue('amzLearn', {}), C = GM_getValue('amzCommon', {}), mine = L[f.id] || (L[f.id] = {}), n = 0;
+      Object.keys(o).forEach(function (k) { var v = o[k]; if (!v) return; if (mine[k] !== v) { mine[k] = v; n++; } if (COMMON.test(k)) C[k] = v; });
+      if (n) { GM_setValue('amzLearn', L); GM_setValue('amzCommon', C); lg('amazon learned ' + n + ' boxes'); }
+      return Object.keys(mine).length;
+    }
+    function nice(k) { var t = k.replace(/\[[^\]]*\]/g, '').replace(/-\d+(?=-|$)/g, '').replace(/-(value|string_value|decimal_value|value_with_tax|schedule)/g, '').replace(/^rtip_/, '').replace(/purchasable_offer-?/, '').replace(/[^A-Za-z]+/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); }
+    /* the boxes to fill: the app's sheet, then what he taught for this product, then the shop's common ones */
+    function boxesFor(x) {
+      var at = {}, L = [], mine = GM_getValue('amzLearn', {})[x.id] || {}, C = GM_getValue('amzCommon', {});
+      x.boxes.forEach(function (b) { at[b[0]] = L.length; L.push(b.slice()); });
+      Object.keys(mine).forEach(function (k) { if (k in at) L[at[k]][2] = mine[k]; else { at[k] = L.length; L.push([k, nice(k), mine[k]]); } });
+      Object.keys(C).forEach(function (k) { if (!(k in at)) { at[k] = L.length; L.push([k, nice(k), C[k]]); } });
+      return L;
+    }
     function takeForm(o) {
+      var known = learn(o);
       var u = new URLSearchParams(location.search), asin = (/\bB0[A-Z0-9]{8}\b/.exec(location.href) || [''])[0], title = o['item_name-0-value'] || '', sku = o['contribution_sku-0-value'] || u.get('sku') || '';
       var id = find({ asin: asin, sku: sku, title: title }), cur = IT[CUR];
       if (!id) id = cur && !(title && cur.title && norm(title) !== norm(cur.title)) && !(sku && cur.sku && sku !== cur.sku) && !(asin && cur.asin && asin !== cur.asin) && now() - cur.at < 6 * 3600000 ? CUR : 'z' + now().toString(36);
@@ -121,7 +142,8 @@
       Object.keys(o).forEach(function (k) { if (o[k] && p.f[k] !== o[k]) { p.f[k] = o[k]; changed++; } });
       if (title) p.title = title; if (sku) p.sku = sku; if (asin) p.asin = asin;
       if (changed) { mark(id); lg('amazon form: ' + Object.keys(p.f).length + ' boxes saved'); }
-      status((p.title || 'New product').slice(0, 40) + ' · ' + Object.keys(p.f).length + ' boxes saved');
+      var empty = Object.keys(o).filter(function (k) { return !o[k] && !/_unit$|-unit$|audience/.test(k); }).map(nice).filter(function (t, i, a) { return t && a.indexOf(t) === i; });
+      status((p.title || 'New product').slice(0, 40) + ' · ' + Object.keys(p.f).length + ' boxes saved' + (known ? ' · ' + known + ' learned' : '') + (empty.length ? ' · Empty on this tab (' + empty.length + '): ' + empty.slice(0, 8).join(', ') + (empty.length > 8 ? '…' : '') : ' · This tab is full'));
     }
     function takeList(rows) {
       var n = 0;
@@ -185,7 +207,8 @@
       var x = SHEETS.filter(function (y) { return y.id === pick; })[0]; if (!x) return;
       var add = function (t, f, css) { var b = el('button', 'display:block;width:100%;margin-top:6px;border-radius:99px;padding:8px;font:600 12.5px system-ui;cursor:pointer;' + css, t); b.onclick = f; fbox.appendChild(b); };
       add('Fill: ' + String(x.name).slice(0, 30), function () { if (!fillAI(x)) fill(x); }, 'border:0;background:#0E0F12;color:#fff');
-      if (!ai) add('Replace with my details', function () { fill(x, true); }, 'border:1px solid #0E0F12;background:#fff;color:#0E0F12');
+      if (!ai) add('Replace typed text with my app data', function () { fill(x, true); }, 'border:1px solid #0E0F12;background:#fff;color:#0E0F12');
+      fbox.appendChild(el('div', 'margin-top:6px;font-size:11.5px;color:#666', 'Fill puts your data only in empty boxes. Replace also changes boxes that already have text, such as Amazon AI text.'));
     }
     /* a box without a known name is found by its title on the page: the first box after the exact title */
     var TITLES = { 'item_name-0-value': 'Item Name', 'brand-0-value': 'Brand Name', 'product_description-0-value': 'Product Description', 'manufacturer-0-value': 'Manufacturer', 'material-0-value': 'Material', 'color-0-value': 'Color', 'number_of_items-0-value': 'Number of Items', 'item_package_quantity-0-value': 'Item Package Quantity' };
@@ -213,11 +236,11 @@
       if (inner !== el) { try { (el.wrappedJSObject || el).value = v; } catch (e) {} el.setAttribute('value', v); fire(el); }
     }
     function fill(x, over) {
-      var want = {}, done = [], kept = 0; x.boxes.forEach(function (b) { want[b[0]] = b; });
-      var els = []; walk(document, function (el) { var n = el.getAttribute('name'), tag = el.tagName.toLowerCase(); if (n && /^(input|textarea|select|kat-input|kat-textarea|kat-dropdown|kat-predictive-input)$/.test(tag) && want[n.replace(/^medeaForm-/, '')] && el.getAttribute('type') !== 'hidden') els.push(el); });
-      els.forEach(function (el) { var k = el.getAttribute('name').replace(/^medeaForm-/, ''); if (done.indexOf(k) >= 0) return; if (!over && valOf(el)) { kept++; done.push(k); return; } setVal(el, want[k][2]); done.push(k); });
-      x.boxes.forEach(function (b) { if (done.indexOf(b[0]) >= 0 || !TITLES[b[0]]) return; var el = byTitle(TITLES[b[0]]); if (!el) return; if (el.value && !over) kept++; else setVal(el, b[2]); done.push(b[0]); });
-      var here = done.length, left = x.boxes.filter(function (b) { return done.indexOf(b[0]) < 0; }).length;
+      var boxes = boxesFor(x), want = {}, done = [], kept = 0; boxes.forEach(function (b) { want[b[0]] = b; }); GM_setValue('amzFor', { id: x.id, sku: x.sku || '', at: now() });
+      var els = []; walk(document, function (el) { var n = el.getAttribute('name'), tag = el.tagName.toLowerCase(); if (n && /^(input|textarea|select|kat-input|kat-textarea|kat-dropdown|kat-predictive-input|kat-radiobutton)$/.test(tag) && want[n.replace(/^medeaForm-/, '')] && el.getAttribute('type') !== 'hidden') els.push(el); });
+      els.forEach(function (el) { var k = el.getAttribute('name').replace(/^medeaForm-/, ''); if (done.indexOf(k) >= 0) return; var type = el.getAttribute('type'); if (el.tagName === 'KAT-RADIOBUTTON' || type === 'radio' || type === 'checkbox') { if (el.getAttribute('value') === want[k][2]) { if (!el.checked && !el.hasAttribute('checked')) el.click(); done.push(k); } return; } if (!over && valOf(el)) { kept++; done.push(k); return; } setVal(el, want[k][2]); done.push(k); });
+      boxes.forEach(function (b) { if (done.indexOf(b[0]) >= 0 || !TITLES[b[0]]) return; var el = byTitle(TITLES[b[0]]); if (!el) return; if (el.value && !over) kept++; else setVal(el, b[2]); done.push(b[0]); });
+      var here = done.length, left = boxes.filter(function (b) { return done.indexOf(b[0]) < 0; }).length;
       status((here - kept) + ' boxes filled, ' + kept + ' already had a value. ' + left + ' are on other tabs or must be typed. Check them, then Submit yourself.'); said = ''; lg('amazon fill: ' + (here - kept) + ' filled, ' + kept + ' kept, ' + left + ' not on this page');
     }
     function tick() {

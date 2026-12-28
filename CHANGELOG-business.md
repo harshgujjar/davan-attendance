@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v2.03 + watcher v4.0 (28-Dec-2026) - Learn (user): after Fill, boxes he types on Amazon are remembered per product on the laptop and filled next time; shop-wide ones (packer, country, batteries, DG, condition, shipping) fill every product; the box lists empty boxes on the tab; Replace button explained; model, part number, packs added. learn, boxesFor, takeForm, fill.
+
 v2.02 + watcher v3.9 (28-Dec-2026) - The list still showed everything (user): an app copy on the old version kept sending all products. The approved list now has its own place (azl2). Photos also from cloud and Meesho pictures. azPublish, azThumb, loadSheets.
 
 v2.01 + watcher v3.8 (28-Dec-2026) - The watcher list shows only products approved (Ready for Amazon), not changed since and not on Amazon, numbered in the order approved, with a 56 px photo (about 3 KB each in azl) (user). azApproved, azThumb, showFill.
