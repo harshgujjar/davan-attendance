@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v2.10 (28-Dec-2026) - The page of a listed product had buttons he does not need there (user). Removed on listed items: Check with Meesho, Type the shop page price, Add another product, Add from Meesho form, Shared photos, How to add a catalog, Product list (the general ones stay on the Products page). Packed weight and Take or pick photos stay. Not-listed items unchanged. Also: the price breakdown showed tax 0, and Meesho pricing showed the bank amount rounded up; both now exact. No new data. onMs, pCard, V.products, bankCard, marketCard.
+
 v2.09 (28-Dec-2026) - On a phone, Check as a buyer broke into two lines on the Amazon card. Share and Details now stand side by side, the other two buttons are full width. azCards.
 
 v2.08 (28-Dec-2026) - Amazon cards had different buttons: Share only when Live, Open Seller Central only when not (user). Now every listing with an ASIN has Share, Check as a buyer and Open Seller Central. Share asks first when buyers cannot order yet. No new data. azCards, ACT.azShare.

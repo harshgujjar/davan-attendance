@@ -2,7 +2,7 @@
 
 🖼️ 26-Dec: Meesho product photo sets DONE for tester, razor, glue stick, scissors, pencil combo, comb, bracelet (4 posters); open: hair band box (needs new photo + counts), plain pouch for the pencil combo: davan-scraper meesho-seller/BUSINESS.md Open items + poster-tool/README.md.
 
-🛒 28-Dec: My Business v2.09 + watcher v4.0 + Calculator app v1.6 LIVE (Meesho / Amazon / Flipkart tabs, Add to Amazon + laptop Fill); open items: davan-scraper meesho-seller/BUSINESS.md 'START HERE'. Maaji website preview in maaji/ (CHANGELOG-maaji.md).
+🛒 28-Dec: My Business v2.10 + watcher v4.0 + Calculator app v1.6 LIVE (Meesho / Amazon / Flipkart tabs, Add to Amazon + laptop Fill); open items: davan-scraper meesho-seller/BUSINESS.md 'START HERE'. Maaji website preview in maaji/ (CHANGELOG-maaji.md).
 🧮 27-Dec: My Business v1.79 + Price Calculator app v1.2 (c1) + watcher v2.7 LIVE (Watcher page per product, laptop fills Meesho from it; first real form = the line tester, read the laptop log after it); before any business.html release run `node tools/build_calc.js` (raise calc-version.json), `node tools/test_business.js` and `node tools/test_calc.js`; notes + open items: davan-scraper meesho-seller/CALCULATOR.md.
 
 **🖥️ 27-Dec: PC Doctor's remote server (davan-mesh) is BACK. Money + Business have their own cloud machine; notes: money/ORACLE.md in davan-scraper. Before saying "not possible": read money/CAN-DO.md there and test first.**
