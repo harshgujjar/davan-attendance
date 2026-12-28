@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      3.1
+// @version      3.2
 // @description  Copies the Meesho catalog form and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://sellercentral.amazon.in/*
@@ -21,7 +21,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '3.1', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '3.2', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -83,12 +83,24 @@
         for (j = i; j < Math.min(L.length, i + 6); j++) if (/^SKU\b/.test(L[j])) { m = L[j].replace(/^SKU\s*:?\s*/, '') || L[j + 1] || ''; row.sku = m.trim(); break; }
         /* the name comes first in the row, the highlights and description after it: take the first long line, not the longest */
         for (j = Math.max(from, i - 6); j < i; j++) if (L[j].length > 20 && !SKIP.test(L[j]) && !STAT.test(L[j])) { row.title = L[j].split(' | ')[0].trim(); break; }
+        /* v3.2: on the real page the name is one text piece per word, and the long line after it is the highlights: join the words before it */
+        var z0 = j < i ? j : i, words = []; for (var w = z0 - 1; w >= from && !/\s/.test(L[w]) && !STAT.test(L[w]); w--) words.unshift(L[w]); if (words.length >= 3) row.title = words.join(' ').split(' | ')[0].trim();
         for (j = i - 1; j >= Math.max(from, i - 25) && !row.status; j--) if (STAT.test(L[j])) row.status = L[j];
         for (j = i + 1; j < Math.min(L.length, i + 12) && !row.status && !/^ASIN\b/.test(L[j]); j++) { m = /^Listing status\s*:?\s*(.*)$/i.exec(L[j]); if (m) row.status = (m[1] || L[j + 1] || '').trim(); }
-        from = i + 1; rows.push(row);
+        /* v3.2: Amazon's own fees of this row ("Total fees", GST inside) */
+        for (j = i + 1; j < L.length && !/^ASIN\b/.test(L[j]); j++) if (/^Total fees$/i.test(L[j])) { m = money_(L[j + 1]); if (m !== null) row.fees = { total: m }; break; }
+        from = i + 1;
+        /* the same product can show twice (the Revenue Calculator panel): one row for one ASIN, and only rows of the list have a SKU */
+        var was = rows.filter(function (r) { return r.asin === row.asin; })[0];
+        if (was) { if (row.fees) was.fees = Object.assign({}, was.fees, row.fees); } else if (row.sku) rows.push(row);
       }
+      /* the Revenue Calculator panel, when open: the delivery Amazon works out (National / Regional / Local) */
+      var ship = {}, at = -1;
+      for (var k = 0; k < L.length; k++) { var z = /^\((National|Regional|Local)\)$/i.exec(L[k]), v = z && money_(L[k + 1]); if (z && v !== null) { ship[z[1].toLowerCase()] = v; if (at < 0) at = k; } }
+      if (at > 0) for (var b = at; b >= 0; b--) { var q = /\bB0[A-Z0-9]{8}\b/.exec(L[b]); if (q) { rows.forEach(function (r) { if (r.asin === q[0]) r.fees = Object.assign({}, r.fees, ship); }); break; } }
       return rows;
     }
+    function money_(t) { var m = /^₹\s*([\d,]+(?:\.\d+)?)$/.exec(String(t || '').trim()); return m ? +m[1].replace(/,/g, '') : null; }
     var norm = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 30); };
     function find(x) { return Object.keys(IT).filter(function (id) { var p = IT[id]; return x.asin && p.asin === x.asin || x.sku && p.sku === x.sku || x.title && norm(p.title) === norm(x.title); })[0]; }
     function mark(id) { IT[id].at = now(); OUT[id] = IT[id].at; CUR = id; GM_setValue('amz', IT); GM_setValue('amzOut', OUT); GM_setValue('amzCur', CUR); }
@@ -105,9 +117,9 @@
     }
     function takeList(rows) {
       var n = 0;
-      rows.forEach(function (x) { var id = find(x) || x.asin, p = IT[id] || (IT[id] = { id: id, f: {} }), before = [p.asin, p.sku, p.title, p.status].join('|');
-        p.asin = x.asin; if (x.sku) p.sku = x.sku; if (x.title && !p.f['item_name-0-value']) p.title = x.title; if (x.status) p.status = x.status;
-        if ([p.asin, p.sku, p.title, p.status].join('|') !== before) { mark(id); n++; } });
+      rows.forEach(function (x) { var id = find(x) || x.asin, p = IT[id] || (IT[id] = { id: id, f: {} }), before = [p.asin, p.sku, p.title, p.status, JSON.stringify(p.fees || {})].join('|');
+        p.asin = x.asin; if (x.sku) p.sku = x.sku; if (x.title && !p.f['item_name-0-value']) p.title = x.title; if (x.status) p.status = x.status; if (x.fees) p.fees = Object.assign({}, p.fees, x.fees);
+        if ([p.asin, p.sku, p.title, p.status, JSON.stringify(p.fees || {})].join('|') !== before) { mark(id); n++; } });
       if (n) lg('amazon list: ' + n + ' of ' + rows.length + ' changed');
       status(rows.length + (rows.length === 1 ? ' listing read' : ' listings read'));
     }

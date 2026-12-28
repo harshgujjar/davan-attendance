@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v1.97 + watcher v3.2 (28-Dec-2026) - Amazon's own "Total fees" and the Revenue Calculator delivery are read by the watcher and used in the profit (user). Bug: the open calculator panel was counted as more listings ("3 listings read"). readList, takeList, azMoney.
+
 v1.96 + Price Calculator v1.6 (28-Dec-2026) - Mockup not-listed-v1 built (user): Products tabs with logos, filter buttons with counts (All, Not listed, Waiting, Live, Blocked, Cannot order, Losing views, Loss), a chip per site on every card, Not listed cards with the calculator's price for that site; part 10 sites are big logo buttons and decide where an item shows. Meesho items are matched to Amazon by SKU. mkAll, mkStat, mkOn2, mkTabs, mkSites, mkCard, mkPage.
 
 v1.95 + Price Calculator v1.5 (28-Dec-2026) - Compare packs on Amazon / Flipkart showed "-" when the price was below the delivery; now every row and the loss amount show (user). calSide.
