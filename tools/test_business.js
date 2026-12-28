@@ -173,14 +173,14 @@ const shots = process.argv[2], root = path.join(__dirname, '..');
   const drB = await pg.evaluate(() => { const p = { id: 'd1', sku: 'S1' }; return [mkStat({ p, a: { sku: 'S1', asin: '', status: '' } }, 1), mkStat({ p, a: { sku: 'S1', asin: 'B0AAAAAAAA', status: '' } }, 1)]; });
   ok('a form being filled is not a listing', drB[0] === 'Not listed' && drB[1] === 'Waiting', drB);
   const sameItem = await pg.evaluate(() => { const o = [S.D.products, S.D.amz]; S.D.products = [{ id: 't', name: 'tester, pack of 2', sku: 'OT-1', listing: 'Line Tester Screwdriver with Neon Lamp and Pocket Clip, 250 V, 12 cm, Pack of 2', hist: [], u: 1 }, { id: 'g', name: 'Glue stick, pack of 5', sku: 'ST-1', hist: [], u: 1 }, { id: 's', name: 'Green spice shaker jar', sku: 'KJ', hist: [], u: 1 }];
-    S.D.amz = [{ id: 'a', at: 1, sku: 'VD-X', asin: 'B0AAAAAAAA', title: 'Line Tester Screwdriver with Neon Lamp and Pocket Clip, 250V, 12 cm, Pack', f: {} }, { id: 'b', at: 2, sku: 'RP-X', asin: 'B0BBBBBBBB', title: 'Glue Stick, Pack of 5, for School, Craft, Office and Home Use', f: {} }];
+    S.D.amz = [{ id: 'a', at: 1, sku: 'VD-X', asin: 'B0AAAAAAAA', title: 'Line Tester Screwdriver with Neon Lamp and Pocket Clip, 250V, 12 cm, Pack', f: {} }, { id: 'b', at: 2, sku: 'RP-X', asin: 'B0BBBBBBBB', title: 'Glue Stick, Pack of 5, for School, Craft, Office and Home Use', f: {} }, { id: 'z', at: 3, sku: 'VD-O408', f: {} }];
     const L = mkAll().map(i => [(i.p || {}).id || '-', (i.a || {}).id || '-'].join(':')).sort(); S.D.products = o[0]; S.D.amz = o[1]; return L; });
   ok('the same item with another Amazon SKU shows once', JSON.stringify(sameItem) === '["g:b","s:-","t:a"]', sameItem);
   /* HARD RULE (user): 3 across on a laptop, also every Amazon page */
   await pg.setViewportSize({ width: 1366, height: 800 });
   for (const [name, page, mkt] of [['Add to Amazon page', 'azadd', 'meesho'], ['Amazon page', 'amz', 'meesho'], ['Products, Amazon tab', 'products', 'amazon']]) {
     await pg.evaluate(() => { S.D.products = [{ id: 'z9', name: 'Test', sku: 'T', hist: [], u: 1 }]; AZA = 'z9'; });
-    const xs = await pg.evaluate(([page, mkt]) => { S.D.amz = [{ id: 'a1', at: 1, title: 'Test', f: {} }]; MKT = mkt; go(page); return [...new Set([...document.querySelectorAll('#v .azg > .c')].map(e => Math.round(e.getBoundingClientRect().x)))].length; }, [page, mkt]);
+    const xs = await pg.evaluate(([page, mkt]) => { S.D.amz = [{ id: 'a1', at: 1, asin: 'B0AAAAAAAA', title: 'Test', f: {} }]; MKT = mkt; go(page); return [...new Set([...document.querySelectorAll('#v .azg > .c')].map(e => Math.round(e.getBoundingClientRect().x)))].length; }, [page, mkt]);
     ok('laptop: ' + name + ' is 3 across', xs === 3, xs);
   }
   await pg.evaluate(() => { MKT = 'meesho'; S.D.amz = []; S.D.products = []; go('home'); }); await pg.setViewportSize({ width: 390, height: 844 });

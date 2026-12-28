@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v2.05 (28-Dec-2026) - A half-filled Amazon form (only Amazon's SKU) showed as a product of its own (user). Not listed in Products or Home; still on the Amazon page. azReal, mkAll, azRows.
+
 v2.04 (28-Dec-2026) - Bug: once the SKU was typed on a new Amazon form, the product counted as listed (Waiting) and left the laptop list. A form with no ASIN and no status is not a listing. Also: an item showed twice when Amazon gave another SKU; now matched by name too (user). mkStat, mkAll.
 
 v2.03 + watcher v4.0 (28-Dec-2026) - Learn (user): after Fill, boxes he types on Amazon are remembered per product on the laptop and filled next time; shop-wide ones (packer, country, batteries, DG, condition, shipping) fill every product; the box lists empty boxes on the tab; Replace button explained; model, part number, packs added. learn, boxesFor, takeForm, fill.
