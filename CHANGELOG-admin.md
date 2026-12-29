@@ -2,8 +2,11 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
-## v2051 · 29-Dec-2026 IST
+## v2052 · 29-Dec-2026 IST
 User: wants proper answers from the testers about the new widget voice, shown in an admin page, and their phone logs. New page 🎙 Voice feedback (Super Admin): On / Off, who is asked (testers / BCA / BBA / B.Com / staff), the count of every answer, who has not answered, each person's answers, and 🧾 Log of a tester's phone. Data: DB2 tts_cfg/vfb, vfb/def, vfb/a, widget_logs; 3 small reads when opened. Pairs with student test build 1041 and staff w381 (-next). Functions: vfbInit, vfbDraw, vfbSet, vfbLog, vfbCopy.
+
+## v2051 · 28-Dec-2026 IST
+User: the library madam's login is active but she is missing in Staff Directory. Library logins live only in the Library app (DB2 library/staff), which Staff Directory never read. Opening Staff Directory (or Sync from User Management) now adds every librarian login to Non Teaching / Manager with its password; a changed name, password or phone is written back to the Library app login on Save All Changes. These rows are kept apart from staff-app accounts (no Create Login, no bulk create, no password sync). Data: 1 small DB2 read of library/staff per open, a DB2 write only when changed, Firestore app_data/staff_directory. Functions: sdLoadLibrary, sdAddLibraryLogins, sdSaveLibraryLogins, staffDirectoryRender, sdSaveToFirestore, sdSyncFromUM, sdDeleteRow, staffBulkCreate.
 
 ## v2050 · 10-Dec-2026 IST
 User: "yes build the timeline" - Clarity had nothing for the Principal's login during exams (his phone blocks clarity.ms). New 🕒 Timeline tab on Login & Activity Log (Super Admin, opens first): pick a day, tap a person (photo, role, first-last time) and see each step - app opened (typed password / app reopened, phone), pages opened with time spent, buttons tapped, saves made within 6 s of a tap, left / came back; 📋 Copy. Data: Firestore act_trail/<IST day>_<uid> (one doc per person per day, events buffered and written at most every 15 s + on leaving the app: ~20-60 writes per person per day; viewing = one read per person active that day). Days older than 60 are listed with a 🗑 button, deleted only when the Super Admin taps it. Functions: actTrail, actTrailFlush, actTrailInit (tap / visibility listeners, Firestore + RTDB write wrappers), atvRender, atvShowPerson, atvCopyText, atvOldCheck, atvOldDelete; dvClarityPage, laSetTab, post-login block.

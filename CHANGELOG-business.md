@@ -1,5 +1,47 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v2.14 (28-Dec-2026) - Open Seller Central showed twice, on the card and again at the bottom (user). The bottom one now shows only when no listing card is there. V.amz, mkPage.
+
+v2.13 (28-Dec-2026) - Removing a product was only at the bottom of Edit price, stock (user could not find it). Now Remove from the app is under Details on all three tabs, as on Amazon; it asks first and says what stays. No new data (del mark on the product, as before). pCard, mkCard, ACT.delP.
+
+v2.12 (28-Dec-2026) - Meesho had no Details button, a tap on the photo or name opened another page (user). Now every card on the Meesho, Amazon and Flipkart tabs has Details, which opens under the card and hides with the same button. Same segments everywhere: Earning on one order, Photos, the form (one sentence, boxes on a tap); Meesho also has pricing, price breakdown and Changes. Items not listed yet show the calculator's estimate for that site. No new data. opn, detBtn, mkEarn, msEarn, msPh, msForm, mpCards, azCards, mkCard, pCard, ACT.azOpen, ACT.msEdit. Also: the general buttons (Add another product, Shared photos ...) are gone from the page of a not-listed product too; they are at the bottom of Products (user).
+
+v2.11 (28-Dec-2026) - Product page was long (user). Changes shows only the newest one, the older ones open on a tap; the Meesho form is one sentence (boxes filled, what is missing, GST, HSN, price, MRP, stock) and its boxes open on a tap. Both closed by default, also when another product is opened. No new data. formSay, PGO, bankCard, V.products, deskLay.
+
+v2.10 (28-Dec-2026) - The page of a listed product had buttons he does not need there (user). Removed on listed items: Check with Meesho, Type the shop page price, Add another product, Add from Meesho form, Shared photos, How to add a catalog, Product list (the general ones stay on the Products page). Packed weight and Take or pick photos stay. Not-listed items unchanged. Also: the price breakdown showed tax 0, and Meesho pricing showed the bank amount rounded up; both now exact. No new data. onMs, pCard, V.products, bankCard, marketCard.
+
+v2.09 (28-Dec-2026) - On a phone, Check as a buyer broke into two lines on the Amazon card. Share and Details now stand side by side, the other two buttons are full width. azCards.
+
+v2.08 (28-Dec-2026) - Amazon cards had different buttons: Share only when Live, Open Seller Central only when not (user). Now every listing with an ASIN has Share, Check as a buyer and Open Seller Central. Share asks first when buyers cannot order yet. No new data. azCards, ACT.azShare.
+
+v2.07 (28-Dec-2026) - Products: two groups on the Meesho, Amazon and Flipkart tabs, Listed on top and Yet to be listed below, each with its count (user). Waiting and blocked items are in Listed, after the live ones. The Meesho list now uses the same 3 across grid. No new data. mkTwo, mkPage, V.products, deskLay.
+
+v2.06 (28-Dec-2026) - Amazon tab showed not-listed items first and every detail open (user). Listed first, then forms being filled, then not listed; each listing is one card with customer price and my profit, the rest behind Details. azCards, mkPage.
+
+v2.05 (28-Dec-2026) - A half-filled Amazon form (only Amazon's SKU) showed as a product of its own (user). Not listed in Products or Home; still on the Amazon page. azReal, mkAll, azRows.
+
+v2.04 (28-Dec-2026) - Bug: once the SKU was typed on a new Amazon form, the product counted as listed (Waiting) and left the laptop list. A form with no ASIN and no status is not a listing. Also: an item showed twice when Amazon gave another SKU; now matched by name too (user). mkStat, mkAll.
+
+v2.03 + watcher v4.0 (28-Dec-2026) - Learn (user): after Fill, boxes he types on Amazon are remembered per product on the laptop and filled next time; shop-wide ones (packer, country, batteries, DG, condition, shipping) fill every product; the box lists empty boxes on the tab; Replace button explained; model, part number, packs added. learn, boxesFor, takeForm, fill.
+
+v2.02 + watcher v3.9 (28-Dec-2026) - The list still showed everything (user): an app copy on the old version kept sending all products. The approved list now has its own place (azl2). Photos also from cloud and Meesho pictures. azPublish, azThumb, loadSheets.
+
+v2.01 + watcher v3.8 (28-Dec-2026) - The watcher list shows only products approved (Ready for Amazon), not changed since and not on Amazon, numbered in the order approved, with a 56 px photo (about 3 KB each in azl) (user). azApproved, azThumb, showFill.
+
+watcher v3.7 (28-Dec-2026) - The Amazon box was fixed in one corner (user): drag it by the bar, − / + makes it small or full, remembered. amazon(), place.
+
+v2.00 (28-Dec-2026) - Add to Amazon no longer asks for what Meesho already has: weight, size, brand (user). azAsk, azSave.
+
+v1.99 + watcher v3.6 (28-Dec-2026) - A drop-down of all products in the watcher (user), with what is missing for each. The app sends it to DB3 biz/<id>/azl (encrypted, a few KB a product, only when it changes; the watcher reads it every 30 s). azPublish, showFill.
+
+watcher v3.5 (28-Dec-2026) - Product image (AI) screen: Fill puts keywords and instructions there (user); on the form, Replace with my details overwrites the AI's text with the app's. aiBoxes, fillAI, fill(x, over).
+
+watcher v3.4 (28-Dec-2026) - On the first Add product screen there was no Fill button (user). Buttons show on every listing screen, say when no sheet is ready, and find Item Name and a few boxes by their title. showFill, byTitle.
+
+v1.98 + watcher v3.3 (28-Dec-2026) - Add to Amazon (user): tap Amazon: Not listed, the Meesho details are turned into Amazon boxes, he fills only price, stock, parcel weight and size, brand, barcode; Ready saves DB3 biz/<id>/azf/<product> (encrypted, a few KB); the watcher shows Fill buttons on listing pages and fills empty boxes, never submits. azBoxes, V.azadd, azReady, fill, setVal.
+
+v1.97 + watcher v3.2 (28-Dec-2026) - Amazon's own "Total fees" and the Revenue Calculator delivery are read by the watcher and used in the profit (user). Bug: the open calculator panel was counted as more listings ("3 listings read"). readList, takeList, azMoney.
+
 v1.96 + Price Calculator v1.6 (28-Dec-2026) - Mockup not-listed-v1 built (user): Products tabs with logos, filter buttons with counts (All, Not listed, Waiting, Live, Blocked, Cannot order, Losing views, Loss), a chip per site on every card, Not listed cards with the calculator's price for that site; part 10 sites are big logo buttons and decide where an item shows. Meesho items are matched to Amazon by SKU. mkAll, mkStat, mkOn2, mkTabs, mkSites, mkCard, mkPage.
 
 v1.95 + Price Calculator v1.5 (28-Dec-2026) - Compare packs on Amazon / Flipkart showed "-" when the price was below the delivery; now every row and the loss amount show (user). calSide.
