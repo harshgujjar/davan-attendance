@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+**v5.67 (30-Dec-2026)** - The 🔄 button also checks new SMS, notifications and mail (user). The phone app reads the SMS inbox since its last look and asks a stopped notification reader back, both Gmails are asked at once (Lakshmi's phone: only hers), and a small bar says what was found or when each was last read. The money job starts only when something new came or still waits; the page loads it by itself. Reads mm/ms + mm/mu on a tap, then mm/ms every 5 s for at most 2 min. No new app needed. chkAll, chkPhone, chkMail, chkDone, mailAsk (out of mailNow).
+
 **v5.66 (30-Dec-2026)** - IN PROFIT / IN LOSS lists (user): each share now shows price paid → now with the gain or loss per share, then today's move per share in ₹ and %, in short lines. Same rows for practice shares and practice crypto (24 h, per coin). No new reads or writes. gRedGreen.
 
 **v5.65 (29-Dec-2026)** - New (user): 🏦 BANK CHARGES card under the month-end balance chart of every account and on All: last 12 months for each account, tap one for every charge, older ones and the next yearly charge; accounts not fully read say so. An alert comes a week before a yearly charge. Lakshmi's banks have their own card. Data flow.chg / lflow.chg from the money job (davan-scraper tools/money_charges.py), inside the same mm/l payload: no new reads or writes. chgCard, chgOne, chgNote, cAccTab, lAcc.
