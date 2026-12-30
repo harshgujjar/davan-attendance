@@ -2,6 +2,7 @@
 
 App = `DavanApp.apk` + `davan-app-version.json` (build 2000+N, shown as "Davan N"). Pages = `student-app.html` + `student-app-ver.json` (shown as "page pN"), made by `build-page.py`.
 
+- **Page p6 (30-Dec-2026)** -- Campus map with a real photo on every building (user: use royalty-free images); 12 free Unsplash photos kept inside the page, so they show without internet (page 261 -> 398 KB). Page only. Files: page/photos (SOURCES.txt), build-page.py, map.
 - **Page p5 (30-Dec-2026)** -- Campus map (user: "this empty box looks so odd"): buildings with roof, windows, icon and live information; a building that is not for the student (Hostel for a day student) gives its place to another one, never a hole. Page only. Functions: MAP, bldgs, live.
 - **Davan 4 · page p4 (30-Dec-2026)** -- No more loading / empty screen at the start (user): the last Today screen shows at once on a fresh open (same student, same day, kept only on the phone; else the round logo) until the live page is drawn, the page and the data are prepared while the web engine starts, and a newer page is swapped in under a picture of the screen. The log now says how many ms each open took. Me tab: all the details (photo, parents, results, notes, college) straight on the tab, no box to open first. No database change. Functions: Cover, WebHome.drawn / uncover / SHOT, page details().
 - **Page p3 (30-Dec-2026)** -- My details also shows the attendance % (with Copy). Page only, no new app. Function: attP.
