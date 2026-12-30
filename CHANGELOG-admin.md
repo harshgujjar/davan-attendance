@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2056 · 31-Dec-2026 IST
+Resume and LinkedIn is now a full 30-day camp in the new student app. The 🌱 Grow report names its five stages, shows the resume score as points out of 100 (was "% complete") and knows five new weak points (action word, number, length, empty words, spelling). No new reads or writes; no word of a resume ever reaches the college. Pairs with Davan 16 (2016) / page p19. Functions: grwPlan, grwNamed, grwStg.
+
 ## v2055 · 31-Dec-2026 IST
 Interview ready is now a full 30-day camp in the new student app. The 🌱 Grow report names its six stages instead of "Days 2-7", shows the score as points out of 100 (was "% complete") and knows two new weak points (a part of the answer missing, small words). No new reads or writes. Pairs with Davan 15 (2015) / page p17. Functions: grwPlan, grwNamed, grwStg, grwStgN, grwDraw, grwList.
 
