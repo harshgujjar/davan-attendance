@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2054 · 30-Dec-2026 IST
+The new student app (Davan 13 / page p14) keeps its weekly league points under DB4 `learn/grow/league`, next to the skills. The 🌱 Grow report leaves that node out, so it never shows as a seventh skill. No new reads or writes. Pairs with Davan 13 (2013) / page p14. Functions: grwInit.
+
 ## v2053 · 30-Dec-2026 IST
 User: "in my admin login I want how many students are taken per skill, how they are performing, which stage, if they stopped, so that I can call them and ask why, with phone numbers." New page 🌱 Grow report (Super Admin): six skills, All / Active / Missed 2-3 days / Stopped / Finished, the day where most stop, stages, first and present score, search, class filter, Excel, a card per student with photo, phone, 📞 Call and the reason after the call.
 Data: DB4 `learn/grow/<skill>/<URN>` (written by the new student app), `learn/grow_call/<skill>/<URN>` (the call reason); names and phones come from the Students list, no phone number is stored in DB4. Cost: 2 reads when the page is opened. Pairs with Davan 11 (2011) / page p12. Functions: grwInit, grwDraw, grwList, grwTap, grwXl.
