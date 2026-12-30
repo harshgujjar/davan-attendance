@@ -1,0 +1,5 @@
+# Davan student app, web based - changelog (newest first)
+
+App = `DavanApp.apk` + `davan-app-version.json` (build 2000+N, shown as "Davan N"). Pages = `student-app.html` + `student-app-ver.json` (shown as "page pN"), made by `build-page.py`.
+
+- **Davan 1 · page p1 (30-Dec-2026)** -- First build of the web based student app (user: "web based like My Money, updates come inside, students feel nothing"). All pages of mockup 4: Today, Study, Campus, Grow (30-day challenges, Skill Passport, Placement) and Me. The page renews itself (checked by size and sha256; a page that does not start is put aside and the last good one opens), sends its own error log, and the home-screen icon changes for 16 festivals. A button opens the old Davan inside and comes back. Open only on the admin phone (`"open":"admin"`). Data: only what the widget code already reads; the Library page reads `library/requests`, `library/issues`, `library/config` and the book names when it is opened (at most once in 10 minutes); log goes to `davan_pub/student_widget_report/<code>/ngLive`. The old app and its files are not changed. Functions: WebHome, AppData, Page, Fest, OldDavan, Quiet, NgLive.
