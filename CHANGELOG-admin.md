@@ -2,6 +2,10 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2053 · 30-Dec-2026 IST
+User: "in my admin login I want how many students are taken per skill, how they are performing, which stage, if they stopped, so that I can call them and ask why, with phone numbers." New page 🌱 Grow report (Super Admin): six skills, All / Active / Missed 2-3 days / Stopped / Finished, the day where most stop, stages, first and present score, search, class filter, Excel, a card per student with photo, phone, 📞 Call and the reason after the call.
+Data: DB4 `learn/grow/<skill>/<URN>` (written by the new student app), `learn/grow_call/<skill>/<URN>` (the call reason); names and phones come from the Students list, no phone number is stored in DB4. Cost: 2 reads when the page is opened. Pairs with Davan 11 (2011) / page p12. Functions: grwInit, grwDraw, grwList, grwTap, grwXl.
+
 ## v2052 · 29-Dec-2026 IST
 User: wants proper answers from the testers about the new widget voice, shown in an admin page, and their phone logs. New page 🎙 Voice feedback (Super Admin): On / Off, who is asked (testers / BCA / BBA / B.Com / staff), the count of every answer, who has not answered, each person's answers, and 🧾 Log of a tester's phone. Data: DB2 tts_cfg/vfb, vfb/def, vfb/a, widget_logs; 3 small reads when opened. Pairs with student test build 1041 and staff w381 (-next). Functions: vfbInit, vfbDraw, vfbSet, vfbLog, vfbCopy.
 
