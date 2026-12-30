@@ -1,5 +1,13 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+**v5.69 (30-Dec-2026)** - The bar on price alerts and waiting orders shows the price at every mark (user): furthest the other way (red), closest to your price (blue), when set, and your price; "when set" now stands exactly under the white line. No new reads. twoBar.
+
+**v5.68 (30-Dec-2026)** - 🔄 no longer waits for mail (user: it took long). SMS and notifications are answered in a few seconds and a new one starts the money job at once; both Gmails are asked quietly in the background and a new mail starts the job by itself. 📬 Check mail now in Settings still waits for the answer. Same reads as v5.67. chkAll, chkMailBg, chkKick, chkDone.
+
+**v5.67 (30-Dec-2026)** - The 🔄 button also checks new SMS, notifications and mail (user). The phone app reads the SMS inbox since its last look and asks a stopped notification reader back, both Gmails are asked at once (Lakshmi's phone: only hers), and a small bar says what was found or when each was last read. The money job starts only when something new came or still waits; the page loads it by itself. Reads mm/ms + mm/mu on a tap, then mm/ms every 5 s for at most 2 min. No new app needed. chkAll, chkPhone, chkMail, chkDone, mailAsk (out of mailNow).
+
+**v5.66 (30-Dec-2026)** - IN PROFIT / IN LOSS lists (user): each share now shows price paid → now with the gain or loss per share, then today's move per share in ₹ and %, in short lines. Same rows for practice shares and practice crypto (24 h, per coin). No new reads or writes. gRedGreen.
+
 **v5.65 (29-Dec-2026)** - New (user): 🏦 BANK CHARGES card under the month-end balance chart of every account and on All: last 12 months for each account, tap one for every charge, older ones and the next yearly charge; accounts not fully read say so. An alert comes a week before a yearly charge. Lakshmi's banks have their own card. Data flow.chg / lflow.chg from the money job (davan-scraper tools/money_charges.py), inside the same mm/l payload: no new reads or writes. chgCard, chgOne, chgNote, cAccTab, lAcc.
 
 **v5.64 (28-Dec-2026)** - Bug: Mami's ₹700 (new second part of her ₹1,700 interest) was counted as UPI shops & food, because the Axis SMS cuts her name to "P". The money job now knows both parts by letter, account, amount and day (davan-scraper money/loans_hist.json match.short). Her page shows one line for the month (₹1,000 + ₹700) and what is still to pay; an alert comes the day after if one part is missing. No new reads or writes. ppCur, ppDay, ppParts, ppCard; job _short_names, facts (cur), _news.
