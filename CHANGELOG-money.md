@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+**v5.69 (30-Dec-2026)** - The bar on price alerts and waiting orders shows the price at every mark (user): furthest the other way (red), closest to your price (blue), when set, and your price; "when set" now stands exactly under the white line. No new reads. twoBar.
+
 **v5.68 (30-Dec-2026)** - 🔄 no longer waits for mail (user: it took long). SMS and notifications are answered in a few seconds and a new one starts the money job at once; both Gmails are asked quietly in the background and a new mail starts the job by itself. 📬 Check mail now in Settings still waits for the answer. Same reads as v5.67. chkAll, chkMailBg, chkKick, chkDone.
 
 **v5.67 (30-Dec-2026)** - The 🔄 button also checks new SMS, notifications and mail (user). The phone app reads the SMS inbox since its last look and asks a stopped notification reader back, both Gmails are asked at once (Lakshmi's phone: only hers), and a small bar says what was found or when each was last read. The money job starts only when something new came or still waits; the page loads it by itself. Reads mm/ms + mm/mu on a tap, then mm/ms every 5 s for at most 2 min. No new app needed. chkAll, chkPhone, chkMail, chkDone, mailAsk (out of mailNow).
