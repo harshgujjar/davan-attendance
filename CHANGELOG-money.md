@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+**v5.66 (30-Dec-2026)** - IN PROFIT / IN LOSS lists (user): each share now shows price paid → now with the gain or loss per share, then today's move per share in ₹ and %, in short lines. Same rows for practice shares and practice crypto (24 h, per coin). No new reads or writes. gRedGreen.
+
 **v5.65 (29-Dec-2026)** - New (user): 🏦 BANK CHARGES card under the month-end balance chart of every account and on All: last 12 months for each account, tap one for every charge, older ones and the next yearly charge; accounts not fully read say so. An alert comes a week before a yearly charge. Lakshmi's banks have their own card. Data flow.chg / lflow.chg from the money job (davan-scraper tools/money_charges.py), inside the same mm/l payload: no new reads or writes. chgCard, chgOne, chgNote, cAccTab, lAcc.
 
 **v5.64 (28-Dec-2026)** - Bug: Mami's ₹700 (new second part of her ₹1,700 interest) was counted as UPI shops & food, because the Axis SMS cuts her name to "P". The money job now knows both parts by letter, account, amount and day (davan-scraper money/loans_hist.json match.short). Her page shows one line for the month (₹1,000 + ₹700) and what is still to pay; an alert comes the day after if one part is missing. No new reads or writes. ppCur, ppDay, ppParts, ppCard; job _short_names, facts (cur), _news.
