@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+**v5.70 (31-Dec-2026)** - (1) SHARES BY SECTOR (practice and real): you paid, now, profit / loss with %, if sold now after charges, how many up / down, paid + % on every sector, and a Grand total line. (2) US and crypto price alerts get the day-by-day list and the biggest one-day falls; the red / blue marks of US alerts use the real daily highs and lows. (3) Fix: the last market day was missing in the list till the daily prices had it (the live price time was read as milliseconds, it is seconds). Price worker ?x= for US tickers and <coin>-INR, at most every 30 min. secTot, secTotBox, secCard, secSplit, dayBars, mkDay, dayLines, fallSt, fallBox, extSince, palExt, advFetch.
+
 **v5.69 (30-Dec-2026)** - The bar on price alerts and waiting orders shows the price at every mark (user): furthest the other way (red), closest to your price (blue), when set, and your price; "when set" now stands exactly under the white line. No new reads. twoBar.
 
 **v5.68 (30-Dec-2026)** - 🔄 no longer waits for mail (user: it took long). SMS and notifications are answered in a few seconds and a new one starts the money job at once; both Gmails are asked quietly in the background and a new mail starts the job by itself. 📬 Check mail now in Settings still waits for the answer. Same reads as v5.67. chkAll, chkMailBg, chkKick, chkDone.
