@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2055 · 31-Dec-2026 IST
+Interview ready is now a full 30-day camp in the new student app. The 🌱 Grow report names its six stages instead of "Days 2-7", shows the score as points out of 100 (was "% complete") and knows two new weak points (a part of the answer missing, small words). No new reads or writes. Pairs with Davan 15 (2015) / page p17. Functions: grwPlan, grwNamed, grwStg, grwStgN, grwDraw, grwList.
+
 ## v2054 · 30-Dec-2026 IST
 The new student app (Davan 13 / page p14) keeps its weekly league points under DB4 `learn/grow/league`, next to the skills. The 🌱 Grow report leaves that node out, so it never shows as a seventh skill. No new reads or writes. Pairs with Davan 13 (2013) / page p14. Functions: grwInit.
 
