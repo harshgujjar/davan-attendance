@@ -2,6 +2,7 @@
 
 App = `DavanApp.apk` + `davan-app-version.json` (build 2000+N, shown as "Davan N"). Pages = `student-app.html` + `student-app-ver.json` (shown as "page pN"), made by `build-page.py`.
 
+- **Davan 6 (2006)** (30-Dec-2026) - The Unlock screen shows the moving round college logo, the same as the login page (user). No data. Function: `AppLock.guard`.
 - **Davan 5 (2005) · page p7** (30-Dec-2026) - The campus map is a drawn navy and gold evening campus (own vector art) in place of the photos; the "Explore the Davan campus" box is navy and gold too. The full native screens open from the page: Placement, League, All students, Mock tests, Past questions, Revise wrong ones, Saturday challenge (Saturdays), Certificates, Badges, Report card, Speaking, Japanese and Today's messages with play / stop, in the navy look and behind the app lock; older app builds keep the page's own copies. No new data read or written. Functions: `nat`, `campus` (page), `WebHome.act` (`plc:<view>`, `msgs`), `Skin`.
 - **Page p6 (30-Dec-2026)** -- Campus map with a real photo on every building (user: use royalty-free images); 12 free Unsplash photos kept inside the page, so they show without internet (page 261 -> 398 KB). Page only. Files: page/photos (SOURCES.txt), build-page.py, map.
 - **Page p5 (30-Dec-2026)** -- Campus map (user: "this empty box looks so odd"): buildings with roof, windows, icon and live information; a building that is not for the student (Hostel for a day student) gives its place to another one, never a hole. Page only. Functions: MAP, bldgs, live.
