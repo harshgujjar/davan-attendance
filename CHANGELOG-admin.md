@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2058 · 31-Dec-2026 IST
+User: the new semester starts on 4 January 2027, last day 21 April 2027. Semester settings fill in these dates for that semester (from student-app-ver.json "sem"; saved dates win); it becomes active only when the admin ticks Set as Active and saves. One small file read, no database cost. Pairs with portal v11.137, Davan 26. scfgSelectTab, _scfgNextLoad, _scfgDefaultDates.
+
 ## v2057 · 31-Dec-2026 IST
 User: approved mockup 13, "Okay, can you build it?". New page 📣 Coach's messages (Super Admin): Controls (all, voice, classes, one or two a day, hours, pause, exam weeks, holidays, the 8 messages with own words), Send now (must be heard first), Targets (levels a week) and Numbers (sent, heard, opened, level done; who stopped, with a call button). Teachers get only their own 15-second voice note for their allocated classes, after the new app is open for all students; the Super Admin allows each one.
 Data: DB2 `davan_pub/grow_cfg`, `davan_pub/grow_voice`, `davan_pub/grow_voice_q`; reads DB4 `learn/grow` (also `note` and `league`, now left out of the Grow report's skills) and `coach-notes.json`. Cost: 4 reads when the page is opened. Pairs with Davan 17 (2017) / page p21. Functions: gcmInit, gcmDraw, gcmTap, gcmPush, gcmTeach, grwInit.
