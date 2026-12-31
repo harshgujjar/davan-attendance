@@ -1,0 +1,39 @@
+# 31-Dec-2026: deploys davan-bizpeek (read-only My Business window for Claude) when its code changes on main. The first time it makes the
+# worker's own key pair here and saves the private half as the Worker secret BIZ_PRIV; it is never printed and never replaced.
+# Same secret as deploy-worker.yml (CLOUDFLARE_API_TOKEN, optional CLOUDFLARE_ACCOUNT_ID).
+name: Deploy bizpeek worker
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/cloudflare-bizpeek-worker.js'
+      - 'tools/cloudflare/davan-bizpeek.wrangler.toml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: deploy-bizpeek-worker
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy davan-bizpeek
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          export CLOUDFLARE_API_TOKEN="$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '[:space:]' | sed 's/^Bearer//')"
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && export CLOUDFLARE_ACCOUNT_ID="$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '[:space:]')" || unset CLOUDFLARE_ACCOUNT_ID
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            CLOUDFLARE_ACCOUNT_ID="$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/accounts | python3 -c 'import sys,json; r=json.load(sys.stdin); print((r.get("result") or [{}])[0].get("id",""))')"
+            export CLOUDFLARE_ACCOUNT_ID
+          fi
+          cd tools/cloudflare && npx --yes wrangler@4 deploy --config davan-bizpeek.wrangler.toml
+          npx --yes wrangler@4 secret list --config davan-bizpeek.wrangler.toml > /tmp/have.json || exit 1
+          if ! grep -q BIZ_PRIV /tmp/have.json; then
+            node -e 'const c=require("crypto"),k=c.generateKeyPairSync("rsa",{modulusLength:3072});process.stdout.write(JSON.stringify(k.privateKey.export({format:"jwk"})))' | npx --yes wrangler@4 secret put BIZ_PRIV --config davan-bizpeek.wrangler.toml
+          fi
+      - name: Check it is live and closed to strangers
+        run: |
+          sleep 8; U=https://davan-bizpeek.harshgujjar.workers.dev; curl -sS -m 30 "$U/pub" | grep -q '"kty":"RSA"' && echo "public key ok"
+          test "$(curl -sS -m 30 -o /dev/null -w '%{http_code}' "$U/?get=jobs")" = 403 && echo "closed without the key"
