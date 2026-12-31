@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2060 · 31-Dec-2026 IST
+Coach's messages page shows the new friendly Kannada words (coach-notes.json v2) and the second text that takes turns day by day, and says that changed words are read by the phone's voice (user: "coach's messages in the new voice yes"). No new reads or writes. Pairs with Davan 27 (2027). Changed: gcmDraw.
+
 ## v2059 · 31-Dec-2026 IST
 User sent the 2026-27 calendar Excel (one sheet per semester); the import read only its first sheet, the finished odd semester. It now reads every calendar sheet that is not over, corrects a wrong year in a range and lists slips (weekday, a national holiday without H) above the preview. Making a semester active also sends the calendar again (davan_pub/calendar, one write; one Firestore read only if the calendar is not loaded), because students get only dates inside the active semester. calParseImportSheets, calParseImportRows, calRenderImportPreview, scfg save.
 
