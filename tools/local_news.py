@@ -35,21 +35,29 @@ def item(x, now, skip, days):
     if p: o['i'] = IMG + p
     return o
 
+def topic(o, cfg):
+    """No photo: the small topic picture of the settings file."""
+    t = None if 'i' in o else next((t for t in cfg.get('topics') or [] if any(w in o['h'] for w in t['w'])), None)
+    if t: o['t'], o['c'] = t['t'], t['c']
+
 def same(a, l):
     """Told already? Same story in two lists has nearly the same words."""
     w = words(a['h']); return any(a['u'] == b['u'] or w and len(w & words(b['h'])) >= .7 * min(len(w), len(words(b['h']))) for b in l)
 
 def build(get, cfg, now):
     skip, T, C, got = cfg.get('skip') or [], [], [], 0
-    def fill(cats, L, most, days):
+    def fill(cats, L, most, days, photo=False):
         nonlocal got; B = []
         for c in cats:
             r = get(c, 12); got += bool(r); B.append([y for y in (item(x, now, skip, days) for x in r or []) if y])
+        if photo:                                # at least one of the few stories with a photo gets in, on top
+            for b in B: b.sort(key=lambda y: 'i' not in y)
         for i in range(20):                      # one from each list in turn, so every part of the paper shows
             for b in B:
                 if i < len(b) and len(L) < most and not same(b[i], T + C): L.append(b[i])
-    fill(cfg['today'], T, cfg.get('maxToday', 3), 1); fill(cfg['city'], C, cfg.get('maxCity', 7), cfg.get('days', 2))
+    fill(cfg['today'], T, cfg.get('maxToday', 4), 1, True); fill(cfg['city'], C, cfg.get('maxCity', 7), cfg.get('days', 2))
     C.sort(key=lambda x: (x['d'], 'i' in x), reverse=True)   # newest day first, with a picture first
+    for o in T + C: topic(o, cfg)
     return {'n': 'Janathavani', 'open': cfg.get('open', 'on'), 'today': T, 'city': C} if got and (T or C) else None
 
 if __name__ == '__main__':
