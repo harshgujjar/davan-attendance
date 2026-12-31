@@ -2,6 +2,10 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2061 · 31-Dec-2026 IST
+User (with a picture of the calendar page still on 2026-27 Odd): "we have created this the base, any change or update should start from here, this calendar only". The Academic Calendar now decides the running semester: importing the new semester's Excel shows its dates (heading + first / last day events) with one tick and makes it the running semester for all apps; moving the Commencement / Closure event moves the semester date. A card on the page says what runs or that the semester is finished. Later dates always show, older ones with "Show old dates". When a new semester is set but not scraped yet, the last semester's numbers are not shown on the dashboard and lists; "Show last semester" brings them back. Nothing is deleted.
+Data: app_data/session_configs (merge), session_config, davan_pub/session_config(s), calendar - only on an import / a moved date; timetable_portal carries ttSemKey. calParseImportSheets, calSemOfImport, calSetSemester, calRenderSemCard, calSaveEvent, semNoDataYet, _legacyDataInScope, ttPortalCopy. Pairs with portal v11.138, Davan 29.
+
 ## v2060 · 31-Dec-2026 IST
 Coach's messages page shows the new friendly Kannada words (coach-notes.json v2) and the second text that takes turns day by day, and says that changed words are read by the phone's voice (user: "coach's messages in the new voice yes"). No new reads or writes. Pairs with Davan 27 (2027). Changed: gcmDraw.
 
