@@ -2,6 +2,10 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2062 · 01-Jan-2027 IST
+User: "Spoken reminders should be on, but blurred, they can't operate it till I finish my testing; admin should have a button to unblur it, per class, per student". Global Switches -> Spoken alerts has "On / Off button for students (new Davan)": unlock for everyone, by class, or one student (student beats class beats everyone; nothing set = locked). New box "Who has seen the launch", class by class with the names still missing.
+Data: DB2 davan_pub/tts_cfg/unl {all, cls, stu} (a write per tap, no new read); DB4 learn/grow/launch (one read, only when Show is pressed). Pairs with Davan 31 (2031) / page p37. gswUnlShow, gswUnlSet, gswUnlAll, gswUnlFind, gswSeen, grwInit, gcmInit.
+
 ## v2061 · 31-Dec-2026 IST
 User (with a picture of the calendar page still on 2026-27 Odd): "we have created this the base, any change or update should start from here, this calendar only". The Academic Calendar now decides the running semester: importing the new semester's Excel shows its dates (heading + first / last day events) with one tick and makes it the running semester for all apps; moving the Commencement / Closure event moves the semester date. A card on the page says what runs or that the semester is finished. Later dates always show, older ones with "Show old dates". When a new semester is set but not scraped yet, the last semester's numbers are not shown on the dashboard and lists; "Show last semester" brings them back. Nothing is deleted.
 Data: app_data/session_configs (merge), session_config, davan_pub/session_config(s), calendar - only on an import / a moved date; timetable_portal carries ttSemKey. calParseImportSheets, calSemOfImport, calSetSemester, calRenderSemCard, calSaveEvent, semNoDataYet, _legacyDataInScope, ttPortalCopy. Pairs with portal v11.138, Davan 29.

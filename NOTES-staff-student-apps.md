@@ -1,6 +1,10 @@
 # NOTES - Staff app, student portal / widgets, results, library, placement, meter and other apps
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
+## 🎉 Launch of the new Davan (1-Jan-2027, staff v2062, portal v11.139, Davan 31) - READY, NOT LAUNCHED
+Steps and details: PLAN.md in davan-scraper widgets/student-web. Staff app Global Switches -> Spoken alerts: 🔒 On / Off button for students (DB2 tts_cfg/unl {all, cls, stu}), 🎬 Who has seen the launch (DB4 learn/grow/launch).
+launch-pack.zip / launch-demo.zip on main = voices + pictures, made by launch/pack.py there; never edit by hand. The portal's download buttons change by themselves when student-widget-next.json is above 2000.
+
 ## 📚 Librarian in Staff Directory (28-Dec-2026, v2051)
 Library logins live in DB2 library/staff (login key in small letters), not in `users`. Staff Directory adds them to Non Teaching with `libKey`; name / password / phone save back to that login.
 Rows with libKey are never matched to staff-app accounts. OPEN: her real name + mobile (user can type them in the row); library.html has logins and a master password in public code - suggested to the user, not started. E-library had 0 student opens in Nov / Dec. No Librarian role in User Management (a staff-app login with that role has no pages).
