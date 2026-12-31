@@ -117,7 +117,7 @@ nav[hidden]{display:none!important}
 <body>
 <div id="v"></div><nav id="nav" hidden></nav><div id="zoom"></div><div id="toast"></div>
 <script>
-var BZ_VER = '2.14', BZ_DATE = '28 Dec 2026, 10:03 pm', BZ_STAMP = '28/12 10.03pm';   /* change all three with every version */
+var BZ_VER = '2.15', BZ_DATE = '30 Dec 2026, 11:35 pm', BZ_STAMP = '30/12 11.35pm';   /* change all three with every version */
 var CREDIT = 'Built by Harsha Gujjar with the support of Vijayalakshmi 💛';
 var FB = { apiKey: 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w', authDomain: 'davan-student-portal.firebaseapp.com',
   databaseURL: 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app', projectId: 'davan-student-portal' };
@@ -225,14 +225,93 @@ function prod(id) { return S.D.products.filter(function (p) { return p.id === id
 function prods() { return S.D.products.filter(function (p) { return !p.del; }); }
 function orders() { return S.D.orders.filter(function (o) { return !o.del; }).sort(function (a, b) { return b.at - a.at; }); }
 function touch(x) { x.u = Date.now(); return x; }
+/* v2.15: orders from the label PDF, send-by dates, bag count */
+function sameNo(a, b) { a = String(a || ''); b = String(b || ''); if (!a || !b) return false; return a === b || ((a.indexOf('_') < 0 || b.indexOf('_') < 0) && a.split('_')[0] === b.split('_')[0]); }
+function skusOf(p) { return [p.sku, (p.ms || {}).skuid, (p.ms || {}).sku].concat(p.alt || []).filter(Boolean).map(function (x) { return String(x).trim().toLowerCase(); }); }
+/* which product a message is about: its SKU, else its name, else the only live one; never a guess between two */
+function prodIn(tx) {
+  var t = String(tx || '').toLowerCase(), L = prods(), live = L.filter(function (p) { return p.live; });
+  var by = function (f) { return L.filter(f).sort(function (a, b) { return String(b.listing || b.name).length - String(a.listing || a.name).length; })[0]; };
+  return by(function (p) { return skusOf(p).some(function (k) { return k.length > 3 && t.indexOf(k) >= 0; }); }) || by(function (p) { return [p.listing, p.name].some(function (n) { return n && n.length > 5 && t.indexOf(String(n).toLowerCase()) >= 0; }); }) || (live.length === 1 ? live[0] : L.length === 1 ? L[0] : null);
+}
+function dayAdd(d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+function dueOf(o) { return o.due || dayAdd(ist(o.at).toISOString().slice(0, 10), +S.D.store.disp || 1); }
+function dueIn(o) { return Math.round((Date.parse(dueOf(o)) - Date.parse(today())) / 86400000); }
+function dueTxt(o) { var n = dueIn(o), d = dueOf(o); return n < 0 ? 'Late, send now' : n === 0 ? 'Send today' : n === 1 ? 'Send tomorrow' : 'Send by ' + +d.slice(8) + ' ' + MON[+d.slice(5, 7) - 1].slice(0, 3); }
+function dueDay(o) { var d = dueOf(o); return +d.slice(8) + ' ' + MON[+d.slice(5, 7) - 1].slice(0, 3); }
+/* bags: what he counted, less every parcel sent after that. Worked out, not stored, so two phones never take one off twice */
+function bagLeft() { var b = S.D.store.bags; if (!b) return null; return Math.max(0, b.n - orders().filter(function (o) { return o.sentAt > b.at && !o.noBag && !o.loose; }).length); }
+function bagMin() { var from = Date.now() - 10 * 86400000; return Math.max(5, orders().filter(function (o) { return !o.loose && o.at > from; }).length); }   /* new bags take about 8 days */
+function bagSet(n) { S.D.store.bags = { n: n, at: Date.now() }; S.D.storeU = Date.now(); appLog('Meesho bags: ' + n); save(); }
+function bagBox() {
+  var n = bagLeft(), low = n !== null && n <= bagMin();
+  return '<div class="c">' + kv('Meesho bags with you', n === null ? 'not counted' : (low ? '<span style="color:#B42318">' + n + '</span>' : n)) + '<div class="lab">' + (n === null ? 'Count them once. Each parcel you mark as sent takes one off.' : !n ? 'No bag left. Meesho asks for its barcoded bag on every order.' : low ? 'Buy more now, they take about 8 days to come.' : 'One goes off with each parcel sent.') + '</div><div class="two">' + (n === null ? '' : btn('Bags came', A('bagAdd'), 'l')) + btn(n === null ? 'Count bags' : 'Correct count', A('bagFix'), 'l') + '</div></div>';
+}
+/* the GST on the real invoice replaces the worked-out one */
+function oProfit(o) { var p = prod(o.pid); if (!p) return 0; return r2(perPiece(p) * o.qty + (o.gst != null ? gstIn(p.price, p.gst || 0) * o.qty - o.gst : 0)); }
+/* reads one page of the Meesho label PDF. items = [{s, x, y}] with y upwards. Customer name and address are never returned. */
+function labOf(items) {
+  var it = items.map(function (i) { return { s: String(i.s).trim(), x: i.x, y: i.y }; }).filter(function (i) { return i.s; }), one = function (re) { return it.filter(function (i) { return re.test(i.s); })[0]; };
+  var hO = one(/^Order No\.?$/i), hS = one(/^SKU$/i), ti = one(/^TAX INVOICE/i), pd = one(/^Product Details/i); if (!hO || !hS) return [];
+  var line = function (y) { return function (i) { return Math.abs(i.y - y) < 3; }; }, heads = it.filter(line(hO.y)).sort(function (a, b) { return a.x - b.x; });
+  var body = it.filter(function (i) { return i.y < hO.y - 3 && i.y > (ti ? ti.y : hO.y - 60) + 3; }).map(function (i) { var h = heads.filter(function (q) { return q.x <= i.x + 3; }).pop() || heads[0]; return { s: i.s, x: i.x, y: i.y, h: h.s }; });
+  var marks = body.filter(function (i) { return i.h === hO.s && /^\d{12,}/.test(i.s); }); if (!marks.length) return [];
+  var under = function (re) { var h = one(re); if (!h) return ''; var u = it.filter(function (i) { return Math.abs(i.x - h.x) < 4 && i.y < h.y - 3 && i.y > h.y - 20; })[0]; return u ? u.s : ''; };
+  var tot = it.filter(function (i) { return /^Total$/i.test(i.s); }).map(function (q) { return it.filter(function (i) { return line(q.y)(i) && /^(rs\.?|₹)\s?[\d,.]+$/i.test(i.s); }).sort(function (a, b) { return a.x - b.x; }).map(function (i) { return +i.s.replace(/^\D+/, '').replace(/,/g, ''); }); }).filter(function (a) { return a.length >= 2; })[0];
+  var top = it.filter(function (i) { return i.y > (pd || hO).y; }), pay = top.filter(function (i) { return /prepaid|\bcod\b|cash/i.test(i.s); })[0], nums = marks.map(function (m) { return m.s.split('_')[0]; });
+  var awb = top.filter(function (i) { return /^[A-Z]{0,5}\d{9,20}[A-Z]{0,2}$/.test(i.s) && nums.indexOf(i.s) < 0; })[0];
+  var cr = top.filter(function (i) { return pay && i.x >= pay.x - 6 && i.y < pay.y - 3 && !/^(pickup|drop)/i.test(i.s) && /[a-z]{3}/i.test(i.s); }).sort(function (a, b) { return b.y - a.y; })[0];
+  var bill = one(/^BILL TO/i), ds = one(/^Description$/i), bt = bill ? it.filter(function (i) { return i.y < bill.y && i.y > (ds ? ds.y + 3 : bill.y - 60) && i.x < 225; }).sort(function (a, b) { return Math.abs(a.y - b.y) < 3 ? a.x - b.x : b.y - a.y; }).map(function (i) { return i.s; }).join(' ') : '', st = /Place of\s+Supply\s*:\s*([A-Za-z&]+(?: [A-Za-z&]+){0,4})/.exec(bt);
+  var d = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(under(/^Order Date$/i));
+  return marks.map(function (m) {
+    var mine = marks.length === 1 ? body : body.filter(function (i) { return marks.every(function (q) { return Math.abs(i.y - m.y) <= Math.abs(i.y - q.y); }); }), col = function (re, j) { return mine.filter(function (i) { return re.test(i.h); }).sort(function (a, b) { return b.y - a.y; }).map(function (i) { return i.s; }).join(j); };
+    var o = { no: col(/^Order No/i, ''), sku: col(/^SKU$/i, ''), size: col(/^Size$/i, ' '), color: col(/^Colou?r$/i, ' '), qty: +col(/^Qty$/i, '') || 1, courier: cr ? cr.s : '', awb: awb ? awb.s : '', pay: pay ? (/prepaid/i.test(pay.s) ? 'Prepaid' : 'Cash on delivery') : '', date: d ? d[3] + '-' + d[2] + '-' + d[1] : '', invNo: under(/^Invoice No\.?$/i), state: st ? st[1].trim() : '' };
+    if (tot && marks.length === 1) { o.gst = tot[0]; o.inv = tot[tot.length - 1]; }
+    return o;
+  });
+}
+var PDFP = null;
+function pdfLoad() {
+  if (window.pdfjsLib) return Promise.resolve();
+  return PDFP = PDFP || new Promise(function (ok, no) { var e = document.createElement('script'); e.src = 'js/pdf-3.11.174.min.js'; e.onload = function () { pdfjsLib.GlobalWorkerOptions.workerSrc = 'js/pdf-3.11.174.worker.min.js'; ok(); }; e.onerror = function () { PDFP = null; no(new Error('The PDF reader did not load. Check the internet.')); }; document.head.appendChild(e); });
+}
+async function labRead(buf) {
+  await pdfLoad(); var d = await pdfjsLib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise, out = [];
+  try { for (var i = 1; i <= d.numPages; i++) { var c = await (await d.getPage(i)).getTextContent(); out = out.concat(labOf(c.items.map(function (x) { return { s: x.str, x: x.transform[4], y: x.transform[5] }; }))); } } finally { d.destroy(); }
+  return out;
+}
+/* a label -> its order: the same number, else one typed by hand without a number, else a new one. Safe to add twice. */
+function labPut(l) {
+  var p = prods().filter(function (x) { return l.sku && skusOf(x).indexOf(l.sku.toLowerCase()) >= 0; })[0], all = orders().slice().reverse();
+  var o = all.filter(function (x) { return sameNo(x.no, l.no); })[0];
+  if (!p && !(o && prod(o.pid)) && prods().length) { p = askProd('Which product is ' + (l.sku || 'this order') + '?'); if (p && l.sku) { p.alt = (p.alt || []).concat(l.sku); touch(p); } }
+  if (!o) o = all.filter(function (x) { return !x.no && !x.loose && (x.st === 'new' || x.st === 'send') && p && (x.pid === p.id || !x.pid) && (x.qty === l.qty || !x.qty); })[0];
+  var at = l.date ? Date.parse(l.date + 'T12:00:00+05:30') : Date.now(), isNew = !o;
+  if (!o) { o = { id: uid(), st: 'new', at: at, src: 'label' }; S.D.orders.push(o); }
+  else if (o.src === 'hand' && l.date && ist(o.at).toISOString().slice(0, 10) !== l.date) o.at = at;
+  if (p && !isNew && !prod(o.pid) && o.st !== 'new') { p.stock = Math.max(0, (p.stock || 0) - l.qty); touch(p); }   /* its product was not known when it moved on */
+  if (p) o.pid = p.id; o.no = l.no; if (o.st === 'new' || o.st === 'send') o.qty = l.qty;
+  if (!o.price) o.price = (prod(o.pid) || {}).price || 0;
+  ['courier', 'awb', 'pay', 'gst', 'inv', 'invNo', 'state', 'color'].forEach(function (k) { if (l[k] != null && l[k] !== '') o[k] = l[k]; });
+  o.lab = Date.now(); o.late = 0; o.labR = 0; if (o.st === 'new') move(o, 'send'); touch(o); return isNew;
+}
+function askProd(q) { var L = prods(); if (L.length < 2) return L[0] || null; var n = prompt(q + '\n' + L.map(function (x, i) { return (i + 1) + '. ' + x.name; }).join('\n'), ''); return n === null ? null : L[+n - 1] || null; }
+async function labFiles(files) {
+  var n = 0, L = [], bad = 0; toast('Reading the label…', 8000);
+  for (var i = 0; i < files.length; i++) { try { var g = await labRead(await files[i].arrayBuffer()); if (g.length) L = L.concat(g); else bad++; } catch (e) { bad++; appLog('⚠️ label not read: ' + (e.message || e)); if (/internet/.test(e.message || '')) return toast(e.message, 5000); } }
+  L.forEach(function (l) { if (labPut(l)) n++; });
+  appLog('label PDF: ' + files.length + ' ' + plural(files.length, 'file') + ', ' + L.length + ' read, ' + n + ' new, ' + bad + ' not read');
+  if (!L.length) return toast('No Meesho label found in this file. Pick the PDF from Ready to Ship.', 6000);
+  T = 1; P = 'orders'; save(); scrollTo(0, 0); toast((L.length === 1 ? 'Label added to order ' + L[0].no.split('_')[0].slice(-4) : L.length + ' labels added') + (bad ? '. ' + bad + ' ' + plural(bad, 'file') + ' could not be read.' : ''), 4500);
+}
 /* Meesho messages -> orders. An order number in the message matches the same order; else the oldest open one moves on. Safe to run again. */
 var RANK = { new: 0, send: 1, sent: 2, delivered: 3, paid: 4, return: 5, closed: 6 };
 function applyEvents() {
   var changed = 0;
   S.EV.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (e) {
     if (S.D.evDone[e.id]) return;
-    var all = orders().slice().reverse(), p = prods()[0] || {};
-    var hit = e.o ? all.filter(function (o) { return o.no === e.o; })[0] : null;
+    var all = orders().slice().reverse(), p = e.k === 'new' ? prodIn(e.tx) || {} : {};
+    var hit = e.o ? all.filter(function (o) { return sameNo(o.no, e.o); })[0] : null;
     if (e.k === 'new') {
       var near = !hit && all.filter(function (o) { return o.st === 'new' && Math.abs(o.at - e.at) < 30 * 60000 && (!e.o || !o.no); })[0];
       if (!hit && !near) S.D.orders.push(touch({ id: 'e' + e.id, no: e.o || '', pid: p.id || '', qty: 1, price: e.amt || p.price || 0, st: 'new', at: e.at, src: e.src }));
@@ -243,6 +322,9 @@ function applyEvents() {
       var o = hit || all.filter(function (x) { return from.indexOf(x.st) >= 0; })[0];
       if (o && (to === 'return' ? o.st !== 'closed' : RANK[to] > RANK[o.st])) { move(o, to, e.at); if (to === 'paid') { o.exp = expected(o); o.paid = e.amt || o.exp; } }
       else if (e.k === 'payout' && !o) S.D.orders.push(touch({ id: 'e' + e.id, no: e.o || '', pid: '', qty: 0, price: 0, paid: e.amt || 0, st: 'paid', at: e.at, paidAt: e.at, src: e.src, loose: 1 }));
+    } else if (e.k === 'label') {   /* v2.15: "your label is ready" on WhatsApp */
+      var w = hit || all.filter(function (x) { return x.late && !x.lab && x.st === 'send'; })[0];
+      if (w && !w.lab) { w.late = 0; w.labR = e.at; touch(w); }
     } else return;
     S.D.evDone[e.id] = 1; changed = 1;
   });
@@ -252,7 +334,8 @@ function move(o, to, at) {
   var p = prod(o.pid), was = o.st;
   if (p && RANK[was] === 0 && RANK[to] > 0 && to !== 'closed') { p.stock = Math.max(0, (p.stock || 0) - o.qty); touch(p); }
   o.st = to; if (to === 'return') { o.retAt = at || Date.now(); o.claimBy = o.retAt + 2 * 86400000; }
-  if (to === 'paid') o.paidAt = at || Date.now(); if (to === 'sent') o.sentAt = at || Date.now();
+  if (to === 'paid') o.paidAt = at || Date.now();
+  if (RANK[to] >= 2 && to !== 'closed' && !o.sentAt) { if (bagLeft() === 0) o.noBag = 1; o.sentAt = at || Date.now(); }
   touch(o);
 }
 async function load(first) {
@@ -294,7 +377,7 @@ function sums(prefix, days) {
   var from = days ? Date.now() - (days - 1) * 86400000 : 0, keep = function (t) { return days === 1 ? ist(t).toISOString().slice(0, 10) === today() : days ? t >= from : ist(t).toISOString().slice(0, 7) === prefix; };
   var o = orders().filter(function (x) { return !x.loose && x.st !== 'closed' && keep(x.at); });
   return { n: o.length, sales: o.filter(function (x) { return x.st !== 'return'; }).reduce(function (a, x) { return a + x.price * x.qty; }, 0),
-    profit: orders().filter(function (x) { return x.st === 'paid' && !x.loose && keep(x.paidAt || x.at); }).reduce(function (a, x) { var p = prod(x.pid); return a + (p ? perPiece(p) * x.qty : 0); }, 0) };
+    profit: orders().filter(function (x) { return x.st === 'paid' && !x.loose && keep(x.paidAt || x.at); }).reduce(function (a, x) { return a + oProfit(x); }, 0) };
 }
 function owed() { return orders().filter(function (o) { return o.st === 'delivered'; }).reduce(function (a, o) { return a + expected(o); }, 0); }
 /* GST dates come from the registration date and the filing choice - no year is typed into the code */
@@ -800,37 +883,42 @@ V.home = function () {
   var v = R === 0 ? sums(m, 1) : R === 1 ? sums(m, 7) : sums(m), stock = prods().reduce(function (a, p) { return a + (p.stock || 0); }, 0);
   var days = [6, 5, 4, 3, 2, 1, 0].map(function (i) { var d = ist(Date.now() - i * 86400000), k = d.toISOString().slice(0, 10); return { d: d.getUTCDate() + ' ' + MON[d.getUTCMonth()].slice(0, 3), v: o.filter(function (x) { return !x.loose && x.st !== 'closed' && x.st !== 'return' && ist(x.at).toISOString().slice(0, 10) === k; }).reduce(function (a, x) { return a + x.price * x.qty; }, 0) }; });
   var max = Math.max.apply(null, days.map(function (d) { return d.v; }).concat([1])), owe = owed(), nd = o.filter(function (x) { return x.st === 'delivered'; }).length;
-  var jobs = S.D.jobs.filter(function (j) { return !j.done && !j.del; }), low = prods().filter(function (p) { return (p.stock || 0) <= (p.reorder == null ? 3 : p.reorder); }), unread = S.EV.filter(function (e) { return e.k === 'unknown' && Date.now() - e.at < 7 * 86400000; }).length;
+  var jobs = S.D.jobs.filter(function (j) { return !j.done && !j.del; }), low = prods().filter(function (p) { return (p.stock || 0) <= (p.reorder == null ? 3 : p.reorder); }), bags = bagLeft(), hot = o.filter(function (x) { return !x.loose && (x.st === 'new' || x.st === 'send') && dueIn(x) <= 1; }), unread = S.EV.filter(function (e) { return e.k === 'unknown' && Date.now() - e.at < 7 * 86400000; }).length;
   var third = jobs.length ? todoBox(jobs.length, plural(jobs.length, 'open job'), A('go', 'set')) : todoBox(c('return'), plural(c('return'), 'return') + ' to check', A('tab', 3));
   return head('', installBox() + (waiting() ? btn(waiting() + (waiting() === 1 ? ' login is' : ' logins are') + ' waiting for you', A('go', 'set')) : '') + shopBox() + marketBox() + '<div class="hero"><div class="lab">Meesho owes you</div><div class="big">' + inr(owe) + '</div><div class="lab">' + (nd ? 'From ' + nd + ' delivered ' + plural(nd, 'order') : 'Nothing pending today') + '</div></div>' +
     '<h2>Things to do</h2><div class="todo">' + todoBox(c('new'), plural(c('new'), 'order') + ' to accept', A('tab', 0)) + todoBox(c('send'), plural(c('send'), 'parcel') + ' to send', A('tab', 1)) + third + '</div>' +
     (c('return') && jobs.length ? '<div class="c list" style="margin-top:8px">' + t('back', 'r', c('return') + ' ' + plural(c('return'), 'return') + ' to check', 'Raise a claim in time', '', A('tab', 3)) + '</div>' : '') +
-    (low.length || unread ? '<div class="c list" style="margin-top:8px">' + low.map(function (p) { return t('alert', 'a', 'Order more stock', esc(p.name) + ': ' + (p.stock || 0) + ' left', '', A('openP', p.id)); }).join('') + (unread ? t('alert', 'a', unread + ' Meesho ' + plural(unread, 'message') + ' I could not read', 'Tap to see it', '', A('go', 'set')) : '') + '</div>' : '') +
+    (low.length || unread || hot.length || (bags !== null && bags <= bagMin()) ? '<div class="c list" style="margin-top:8px">' + hotRow(hot) + (bags !== null && bags <= bagMin() ? t('alert', bags ? 'a' : 'r', bags ? 'Only ' + bags + ' Meesho ' + plural(bags, 'bag') + ' left' : 'No Meesho bags left', 'Buy more, they take about 8 days', '', A('go', 'orders')) : '') + low.map(function (p) { return t('alert', 'a', 'Order more stock', esc(p.name) + ': ' + (p.stock || 0) + ' left', '', A('openP', p.id)); }).join('') + (unread ? t('alert', 'a', unread + ' Meesho ' + plural(unread, 'message') + ' I could not read', 'Tap to see it', '', A('go', 'set')) : '') + '</div>' : '') +
     '<h2>Your business</h2><div class="tabs">' + ['Today', '7 days', MON[ist().getUTCMonth()]].map(function (x, i) { return '<button ' + A('range', i) + ' class="' + (R === i ? 's' : '') + '">' + x + '</button>'; }).join('') + '</div><div class="stats">' + stat('Orders', v.n) + stat('Sales', inr(v.sales)) + stat('Profit', inr(v.profit), 1) + stat('In stock', stock) + '</div>' +
     '<div class="bars">' + days.map(function (d) { return '<i class="' + (d.v ? '' : 'z') + '" style="height:' + (d.v / max * 100) + '%" title="' + inr(d.v) + '"></i>'; }).join('') + '</div><div class="days">' + days.map(function (d) { return '<span>' + d.d + '</span>'; }).join('') + '</div>' +
     buyBox() + '<h2>Quick actions</h2><div class="qa">' + [['plus', 'Add product', A('newP')], ['list', 'Orders', A('go', 'orders')], ['cam', 'Photos', A('studio')], ['list', 'Calculator', A('go', 'calc')], ['send', 'Share shop', A('shareShop')]].map(function (x) { return '<button ' + x[2] + '><i>' + ic(x[0]) + '</i>' + x[1] + '</button>'; }).join('') + '</div>' +
     '<h2>Upcoming</h2><div class="c list">' + dueRows(2) + '</div>' + (S.err ? '<p class="lab">No internet just now. Showing what was saved on this phone.</p>' : '') + homeList(), 1);
 };
+function hotRow(L) {
+  if (!L.length) return ''; var late = L.filter(function (o) { return dueIn(o) < 0; }).length, now = L.filter(function (o) { return dueIn(o) === 0; }).length, n = late || now || L.length;
+  return t('alert', late || now ? 'r' : 'a', n + ' ' + plural(n, 'parcel') + (late ? ' late, send now' : now ? ' to send today' : ' to send tomorrow'), 'Order ' + L.filter(function (o) { return late ? dueIn(o) < 0 : now ? dueIn(o) === 0 : true; }).map(function (o) { return o.no ? '…' + String(o.no).split('_')[0].slice(-4) : 'without number'; }).join(', '), '', A('tab', L.some(function (o) { return o.st === 'send'; }) ? 1 : 0));
+}
 var ST = { new: 'Waiting to be accepted', send: 'To be sent', sent: 'On the way', delivered: 'Delivered', paid: 'Paid', return: 'Returned', closed: 'Closed' };
 function oCard(o) {
   var p = prod(o.pid) || {}, img = photos(p)[0], line, acts = '', c = o.st === 'new' || o.st === 'send' ? 'a' : o.st === 'return' ? 'r' : '';
-  var badge = o.st === 'new' ? 'Accept soon' : o.st === 'send' ? 'Send today' : ST[o.st];
+  var badge = o.st === 'new' ? 'Accept soon' : o.st === 'send' ? dueTxt(o) : ST[o.st], open = o.st === 'new' || o.st === 'send'; if (o.st === 'send' && dueIn(o) <= 0) c = 'r';
   if (o.loose) return '<div class="c list">' + t('in', 'g', 'Meesho payment', dstr(o.at, 1), '<span class="g1">+ ' + inr(o.paid) + '</span>') + '</div>';
-  if (o.st === 'new') { line = 'Ordered ' + dstr(o.at, 1); acts = btn('Cannot send', A('cancel', o.id), 'l') + btn('Accept order', A('st', o.id + '|send')); }
-  else if (o.st === 'send') { line = 'Ordered ' + dstr(o.at); acts = btn('Packing steps', A('pack'), 'l') + btn('Sent', A('st', o.id + '|sent')); }
+  if (o.st === 'new') { line = 'Ordered ' + dstr(o.at, 1) + ' · send by ' + dueDay(o); acts = btn('Cannot send', A('cancel', o.id), 'l') + btn('Accept order', A('st', o.id + '|send')); }
+  else if (o.st === 'send') { line = 'Ordered ' + dstr(o.at) + ' · send by ' + dueDay(o) + '<br>' + (o.lab ? '✅ Label added' : o.labR ? '✅ Label is ready to download on Meesho' : o.late ? '⏳ Waiting for the label since ' + dstr(o.late) : 'Label not added yet'); acts = (o.lab ? '' : btn('Add label PDF', A('labAdd'), 'l') + (o.late || o.labR ? '' : btn('Label is late', A('labLate', o.id), 'l'))) + btn('Packing steps', A('pack'), 'l') + btn('Sent', A('st', o.id + '|sent')); }
   else if (o.st === 'sent') { line = 'Sent ' + dstr(o.sentAt || o.at); acts = btn('Returned', A('st', o.id + '|return'), 'l') + btn('Delivered', A('st', o.id + '|delivered')); }
   else if (o.st === 'delivered') { line = 'About ' + inr(expected(o)) + ' is due to you'; acts = btn('Returned', A('st', o.id + '|return'), 'l') + btn('Money came', A('paid', o.id), 'l'); }
   else if (o.st === 'paid') { line = inr(o.paid) + ' received ' + dstr(o.paidAt) + (o.exp && o.paid < o.exp - 2 ? '<br><b style="color:#B42318">' + rs2(o.exp - o.paid) + ' less than expected (' + rs2(o.exp) + ')</b>' : ''); acts = btn('Returned', A('st', o.id + '|return'), 'l'); }
   else if (o.st === 'return') { line = o.claimed ? 'Claim raised ' + dstr(o.claimed) : 'Claim before ' + dstr(o.claimBy); acts = btn('Came back fine', A('back', o.id), 'l') + btn('Raise claim', A('claim', o.id)); }
   else line = 'Closed ' + dstr(o.u);
-  return '<div class="c"><div class="it">' + (img ? '<img src="' + img + '" alt="" data-z>' : '<span class="noimg">' + ic('box') + '</span>') + '<div><span class="badge ' + c + '">' + badge + '</span><br><b>' + esc(p.name || 'Product') + '</b><small>Qty ' + o.qty + (p.size ? ' · ' + esc(p.size) : '') + ' · ' + inr(o.price) + '</small><small>' + line + '</small>' + (o.no ? '<small>Order ' + esc(o.no) + '</small>' : '') + '</div></div>' + (acts ? '<div class="two">' + acts + '</div>' : '') + '</div>';
+  return '<div class="c"><div class="it">' + (img ? '<img src="' + img + '" alt="" data-z>' : '<span class="noimg">' + ic('box') + '</span>') + '<div><span class="badge ' + c + '">' + badge + '</span><br><b>' + esc(p.name || 'Product') + '</b><small>Qty ' + o.qty + (p.size ? ' · ' + esc(p.size) : '') + ' · ' + inr(o.price) + '</small><small>' + line + '</small>' + (o.no ? '<small>Order ' + esc(o.no) + '</small>' : '') + (o.awb ? '<small>' + esc(o.courier || 'Courier') + ' ' + esc(o.awb) + (o.pay ? ' · ' + esc(o.pay) : '') + '</small>' : '') + (o.gst != null && p.cost > 0 && o.st !== 'return' && o.st !== 'closed' ? '<small>You keep about ' + rs2(oProfit(o)) + ' (GST on the invoice ' + rs2(o.gst) + ')</small>' : '') + '</div></div>' +
+    (!p.id && prods().length ? btn('Choose the product', A('oProd', o.id), 'l') : '') + (open || o.awb ? '<div class="two">' + (o.awb ? btn('Copy tracking', A('copy', o.awb), 'l') : '') + (open ? btn('Change date', A('due', o.id), 'l') : '') + '</div>' : '') + (acts ? '<div class="two">' + acts + '</div>' : '') + '</div>';
 }
 V.orders = function () {
   var all = orders().filter(function (o) { return !o.loose; }), g = [['new'], ['send'], ['sent', 'delivered', 'paid'], ['return']];
   var list = all.filter(function (o) { return g[T].indexOf(o.st) >= 0; });
   return head('Orders', '<div class="tabs">' + ['To accept', 'To send', 'Sent', 'Returns'].map(function (x, i) { return '<button ' + A('tab', i) + ' class="' + (T === i ? 's' : '') + '">' + x + ' (' + all.filter(function (o) { return g[i].indexOf(o.st) >= 0; }).length + ')</button>'; }).join('') + '</div>' +
     (list.length ? list.map(oCard).join('') : empty('No orders here', 'New orders show up on their own, and you get an alert.')) +
-    (prods().length ? btn('Add an order by hand', A('addO'), 'l') : ''), 1);
+    bagBox() + '<div class="c"><b>Add orders</b><div class="lab">Download the label in Ready to Ship on Meesho, then pick that PDF here. It fills the order by itself. The customer\'s name and address are not kept.</div><div class="two">' + btn('Add label PDF', A('labAdd')) + (prods().length ? btn('Add by hand', A('addO'), 'l') : '') + '</div></div>', 1);
 };
 /* v1.45: the customer price on the seller page: seen on the Pricing page (p.market), in the Price breakdown (p.bank) or typed (p.web); the newest wins.
    If the set price changed after that, or nothing was seen yet, it is set price + delivery and says "about". Profit is worked out from this one. */
@@ -1785,7 +1873,7 @@ async function mailNow() {
 V.set = function () {
   var s = S.D.store, sp = null; try { sp = window.GROCAPP && GROCAPP.spendState ? JSON.parse(GROCAPP.spendState() || '{}') : null; } catch (e) {}
   var L = logs(), ev = S.EV.slice().sort(function (a, b) { return b.at - a.at; }).slice(0, 40), jobs = S.D.jobs.filter(function (j) { return !j.del; });
-  var KN = { new: 'New order', ship: 'Send it', shipped: 'Picked up', delivered: 'Delivered', return: 'Return', payout: 'Payment', info: 'Note', unknown: '❓ Not understood' };
+  var KN = { new: 'New order', ship: 'Send it', shipped: 'Picked up', delivered: 'Delivered', return: 'Return', payout: 'Payment', label: 'Label ready', info: 'Note', unknown: '❓ Not understood' };
   var newest = 0; try { if (window.GROCAPP && GROCAPP.appInfo) newest = JSON.parse(GROCAPP.appInfo()).code; } catch (e) {}
   return head('Settings', installBox() + '<h2 style="margin-top:6px">App and updates</h2><div class="c">' + kv('Page', 'v' + BZ_VER + ' · ' + BZ_DATE) + (IN_APP && window.GROCAPP && GROCAPP.updatedAt ? kv('App installed or updated', dstr(GROCAPP.updatedAt(), 1)) : '') + kv('Phone app', IN_APP ? (window.GROCAPP ? GROCAPP.ver() : '') : 'browser') + kv('Last checked online', S.synced ? dstr(S.synced, 1) : 'not yet') + btn('Check for updates', A('upd'), 'l') + '</div>' +
     '<h2>SMS and notifications</h2><div class="c">' + (sp ? kv('SMS', sp.sms ? 'allowed' : 'not allowed') + kv('Notifications', sp.ntf ? 'allowed' : 'not allowed') + kv('This phone belongs to', sp.who === 'harsh' ? 'Harsha' : sp.who === 'lakshmi' ? 'Lakshmi' : 'not set') + kv('Sent to the cloud', (sp.sent || 0) + (sp.sentAt ? ', last ' + dstr(sp.sentAt, 1) : '')) + (sp.err ? kv('Problem', esc(sp.err)) : '') +
@@ -1794,7 +1882,7 @@ V.set = function () {
     mailBox() + '<h2>Meesho messages</h2><div class="c">' + (ev.length ? ev.map(function (e) { return '<div class="kv" style="display:block"><span>' + dstr(e.at, 1) + ' · ' + (KN[e.k] || e.k) + ' · ' + esc(e.src) + '</span><div>' + esc(String(e.tx || '').slice(0, 200)) + '</div></div>'; }).join('') + btn('Copy all', A('copy', ev.map(function (e) { return dstr(e.at, 1) + ' | ' + e.k + ' | ' + e.src + ' | ' + e.tx; }).join('\n')), 'l') : '<div class="lab">None yet. They come here when the first one reaches the store phone or mail.</div>') + '</div>' +
     '<h2>Alerts</h2><div class="c"><div class="two" style="margin:0">' + onoff('new', 'New order') + onoff('send', 'Send today') + onoff('ret', 'Returns') + onoff('pay', 'Payments') + onoff('gst', 'GST dates') + onoff('stock', 'Low stock') + '</div></div>' +
     '<h2>GST</h2><div class="c list">' + dueRows(3) + '</div><p class="lab">Tap a return after you have filed it.</p><div class="c"><div class="lab">How often do you file?</div><div class="two">' + btn((s.filing !== 'monthly' ? '✅ ' : '') + 'Once a quarter', A('filing', 'qrmp'), s.filing !== 'monthly' ? 'g' : 'y') + btn((s.filing === 'monthly' ? '✅ ' : '') + 'Every month', A('filing', 'monthly'), s.filing === 'monthly' ? 'g' : 'y') + '</div>' +
-      (function () { var g = gstDues()[0]; if (!g) return ''; var sales = g.rows.reduce(function (a, o) { return a + o.price * o.qty; }, 0), tax = g.rows.reduce(function (a, o) { var p = prod(o.pid); return a + gstIn(o.price * o.qty, p ? p.gst : 0); }, 0); return kv(esc(g.label) + ' sales', inr(sales)) + kv('GST inside them', inr(tax)) + kv('TCS to claim back', inr((sales - tax) * 0.005)) + kv('TDS to claim back', inr((sales - tax) * 0.001)); })() + '</div>' +
+      (function () { var g = gstDues()[0]; if (!g) return ''; var sales = g.rows.reduce(function (a, o) { return a + (o.inv || o.price * o.qty); }, 0), tax = g.rows.reduce(function (a, o) { var p = prod(o.pid); return a + (o.gst != null ? o.gst : gstIn(o.price * o.qty, p ? p.gst : 0)); }, 0); return kv(esc(g.label) + ' sales', inr(sales)) + kv('GST inside them', inr(tax)) + kv('TCS to claim back', inr((sales - tax) * 0.005)) + kv('TDS to claim back', inr((sales - tax) * 0.001)); })() + '</div>' +
     bankBox() + detailsBox() +
     '<h2>Suppliers</h2><div class="c">' + (S.D.suppliers.filter(function (x) { return !x.del; }).map(function (x) { return kv(esc(x.n), esc(x.ph)); }).join('') || '<div class="lab">None added yet.</div>') + btn('Add a supplier', A('addSup'), 'l') + '</div>' +
     '<h2>Jobs to finish</h2><div class="c list">' + jobs.map(function (j) { return t(j.done ? 'in' : 'alert', j.done ? 'g' : 'a', esc(j.t), esc(j.s || (j.done ? 'Done' : 'Tap when done')), '', A('job', j.id)); }).join('') + t('plus', '', 'Add a job', '', '', A('addJob')) + '</div>' +
@@ -1855,7 +1943,14 @@ var ACT = {
   cancel: function (x) { if (!confirm('Close this order without sending? Do the same on the Meesho panel.')) return; var o = order(x); o.st = 'closed'; touch(o); appLog('order closed unsent'); save(); },
   back: function (x) { var o = order(x), p = prod(o.pid); if (p) { p.stock = (p.stock || 0) + o.qty; touch(p); } o.st = 'closed'; touch(o); save(); toast('Stock put back'); },
   claim: function (x) { var o = order(x); o.claimed = Date.now(); touch(o); save(); window.open('https://supplier.meesho.com', '_blank'); },
-  pack: function () { alert('1. Start a short video.\n2. Show the piece, pack it, close it.\n3. Stick the label from the Meesho panel (Ready to ship).\n4. Give it to the pickup person.'); },
+  pack: function () { alert('1. Start a short video.\n2. Show the piece, pack it, close it.\n3. Put it in the Meesho barcoded bag. Glass goes in a small box first.\n4. Stick this order\'s own label outside. Keep the bag\'s barcode visible.\n5. Give it to the pickup person and keep a photo.'); },
+  labAdd: function () { var i = document.createElement('input'); i.type = 'file'; i.accept = 'application/pdf'; i.multiple = true; i.onchange = function () { if (i.files.length) labFiles([].slice.call(i.files)); }; i.click(); },
+  labLate: function (x) { var o = order(x); o.late = Date.now(); touch(o); save(); toast('Noted. Pack it and keep it ready. Add the label when it comes.', 4000); },
+  due: function (x) { var o = order(x), d = dueOf(o), v = prompt('Send by which day? Type day/month as on Meesho', +d.slice(8) + '/' + +d.slice(5, 7)); if (v === null) return; var m = /^\s*(\d{1,2})\s*[\/. -]\s*(\d{1,2})\s*$/.exec(v); if (!m || +m[2] < 1 || +m[2] > 12 || +m[1] < 1 || +m[1] > 31) return toast('Type it like 31/12');
+    var y = +ist(o.at).toISOString().slice(0, 4), f = function (yy) { return yy + '-' + ('0' + +m[2]).slice(-2) + '-' + ('0' + +m[1]).slice(-2); }, r = f(y); if (r < dayAdd(ist(o.at).toISOString().slice(0, 10), -1)) r = f(y + 1); var chk = new Date(r + 'T00:00:00Z'); if (isNaN(chk) || chk.toISOString().slice(0, 10) !== r) return toast('There is no such day'); o.due = r; touch(o); save(); },
+  oProd: function (x) { var o = order(x), p = askProd('Which product?'); if (!p) return; o.pid = p.id; if (!o.qty) o.qty = 1; if (!o.price) o.price = p.price || 0; if (o.st !== 'new' && !o.loose) { p.stock = Math.max(0, (p.stock || 0) - o.qty); touch(p); } touch(o); save(); },
+  bagAdd: function () { var n = prompt('How many new Meesho bags came?', ''); if (n === null) return; if (!(+n > 0) || +n % 1) return toast('Type a number, like 25'); bagSet((bagLeft() || 0) + +n); },
+  bagFix: function () { var n = prompt('How many Meesho bags do you have now?', bagLeft() === null ? '' : bagLeft()); if (n === null) return; if (String(n).trim() === '' || !(+n >= 0) || +n % 1) return toast('Type a number, like 25'); bagSet(+n); },
   addO: function () { var p = prod(PID) || prods()[0]; if (prods().length > 1) { var n = prompt('Which product?\n' + prods().map(function (x, i) { return (i + 1) + '. ' + x.name; }).join('\n'), '1'); if (n === null) return; p = prods()[+n - 1] || p; }
     var q = prompt('How many pieces?', '1'); if (!(+q > 0)) return; S.D.orders.push(touch({ id: uid(), no: '', pid: p.id, qty: +q, price: p.price, st: 'new', at: Date.now(), src: 'hand' })); T = 0; save(); },
   newP: function () { FORM = { isNew: 1, type: 'Bracelet', name: '', stock: 0 }; go('form'); },
