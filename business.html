@@ -117,7 +117,7 @@ nav[hidden]{display:none!important}
 <body>
 <div id="v"></div><nav id="nav" hidden></nav><div id="zoom"></div><div id="toast"></div>
 <script>
-var BZ_VER = '2.15', BZ_DATE = '30 Dec 2026, 11:35 pm', BZ_STAMP = '30/12 11.35pm';   /* change all three with every version */
+var BZ_VER = '2.16', BZ_DATE = '31 Dec 2026, 12:20 pm', BZ_STAMP = '31/12 12.20pm';   /* change all three with every version */
 var CREDIT = 'Built by Harsha Gujjar with the support of Vijayalakshmi 💛';
 var FB = { apiKey: 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w', authDomain: 'davan-student-portal.firebaseapp.com',
   databaseURL: 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app', projectId: 'davan-student-portal' };
@@ -281,10 +281,11 @@ async function labRead(buf) {
   return out;
 }
 /* a label -> its order: the same number, else one typed by hand without a number, else a new one. Safe to add twice. */
-function labPut(l) {
+function labPut(l, auto) {
   var p = prods().filter(function (x) { return l.sku && skusOf(x).indexOf(l.sku.toLowerCase()) >= 0; })[0], all = orders().slice().reverse();
   var o = all.filter(function (x) { return sameNo(x.no, l.no); })[0];
-  if (!p && !(o && prod(o.pid)) && prods().length) { p = askProd('Which product is ' + (l.sku || 'this order') + '?'); if (p && l.sku) { p.alt = (p.alt || []).concat(l.sku); touch(p); } }
+  if (o && o.lab && o.awb === l.awb) return 'same';   /* this very label is in already */
+  if (!auto && !p && !(o && prod(o.pid)) && prods().length) { p = askProd('Which product is ' + (l.sku || 'this order') + '?'); if (p && l.sku) { p.alt = (p.alt || []).concat(l.sku); touch(p); } }
   if (!o) o = all.filter(function (x) { return !x.no && !x.loose && (x.st === 'new' || x.st === 'send') && p && (x.pid === p.id || !x.pid) && (x.qty === l.qty || !x.qty); })[0];
   var at = l.date ? Date.parse(l.date + 'T12:00:00+05:30') : Date.now(), isNew = !o;
   if (!o) { o = { id: uid(), st: 'new', at: at, src: 'label' }; S.D.orders.push(o); }
@@ -299,10 +300,39 @@ function askProd(q) { var L = prods(); if (L.length < 2) return L[0] || null; va
 async function labFiles(files) {
   var n = 0, L = [], bad = 0; toast('Reading the label…', 8000);
   for (var i = 0; i < files.length; i++) { try { var g = await labRead(await files[i].arrayBuffer()); if (g.length) L = L.concat(g); else bad++; } catch (e) { bad++; appLog('⚠️ label not read: ' + (e.message || e)); if (/internet/.test(e.message || '')) return toast(e.message, 5000); } }
-  L.forEach(function (l) { if (labPut(l)) n++; });
+  L.forEach(function (l) { if (labPut(l) === true) n++; });
   appLog('label PDF: ' + files.length + ' ' + plural(files.length, 'file') + ', ' + L.length + ' read, ' + n + ' new, ' + bad + ' not read');
   if (!L.length) return toast('No Meesho label found in this file. Pick the PDF from Ready to Ship.', 6000);
   T = 1; P = 'orders'; save(); scrollTo(0, 0); toast((L.length === 1 ? 'Label added to order ' + L[0].no.split('_')[0].slice(-4) : L.length + ' labels added') + (bad ? '. ' + bad + ' ' + plural(bad, 'file') + ' could not be read.' : ''), 4500);
+}
+/* v2.16 (app b9): label PDFs in the phone's Download folder add themselves. Each file once; a file that cannot be read is tried 3 times */
+var LABB = false;
+function labApp() { try { return IN_APP && window.GROCAPP && GROCAPP.labOk ? GROCAPP.labOk() : 0; } catch (e) { return 0; } }
+async function autoLabels() {
+  if (LABB || !S.open || !S.key || !S.D || document.hidden || ls('biz_labOff') || labApp() !== 2) return;
+  LABB = true;
+  try {
+    var done = JSON.parse(ls('biz_labs') || '{}'), key = function (f) { return f.n + '|' + f.s + '|' + f.t; }, all = JSON.parse(GROCAPP.labList() || '[]'), L = all.filter(function (f) { return !(done[key(f)] >= 3); });
+    if (!ls('biz_labSeen')) { ls('biz_labSeen', '1'); GROCAPP.labSeen(); }
+    if (!L.length) return;
+    if (!(await load())) return;   /* the newest orders first, so nothing doubles; no internet = next time */
+    var got = [], keep = {}, bad = 0;
+    for (var i = 0; i < L.length; i++) {
+      var k = key(L[i]);
+      try { var g = await labRead(b64d(GROCAPP.labRead(L[i].n)).buffer); if (!g.length) throw new Error('no label in it');
+        g.forEach(function (l) { if (labPut(l, 1) !== 'same') got.push(l.no.split('_')[0].slice(-4)); }); done[k] = 3; }
+      catch (e) { if (/internet/.test(e.message || '')) return; done[k] = (done[k] || 0) + 1; if (done[k] === 3) { bad++; appLog('⚠️ label in Download not read: ' + (e.message || e)); } }
+    }
+    all.forEach(function (f) { if (done[key(f)]) keep[key(f)] = done[key(f)]; }); ls('biz_labs', JSON.stringify(keep)); GROCAPP.labSeen();
+    if (got.length) {
+      appLog('labels from Download: ' + got.length + ' added'); if (P === 'home' || P === 'orders') { P = 'orders'; T = 1; } save(P === 'form' || P === 'wp');
+      toast(got.length === 1 ? 'Label added to order ' + got[0] : got.length + ' labels added: ' + got.join(', '), 5000);
+    } else if (bad) toast('A label PDF in Download could not be read. Pick it with Add label PDF.', 5000);
+  } catch (e) { appLog('⚠️ auto labels: ' + (e.message || e)); } finally { LABB = false; }
+}
+function labAuto() {   /* the switch in the Add orders card */
+  if (!IN_APP || !ownIcon()) return ''; var a = labApp(), on = a === 2 && !ls('biz_labOff');
+  return '<div class="lab" style="margin-top:8px">' + (!a ? 'Labels from your Download folder will add themselves after the app updates to b9.' : on ? 'New labels in your Download folder are added by themselves.' : 'Turn this on and labels you download are added by themselves. Android asks for file access; the app only opens PDFs with “label” in the name.') + '</div>' + (a ? btn((on ? '✅ ' : '') + 'Auto labels', A('labOn'), on ? 'g' : 'y') : '');
 }
 /* Meesho messages -> orders. An order number in the message matches the same order; else the oldest open one moves on. Safe to run again. */
 var RANK = { new: 0, send: 1, sent: 2, delivered: 3, paid: 4, return: 5, closed: 6 };
@@ -918,7 +948,7 @@ V.orders = function () {
   var list = all.filter(function (o) { return g[T].indexOf(o.st) >= 0; });
   return head('Orders', '<div class="tabs">' + ['To accept', 'To send', 'Sent', 'Returns'].map(function (x, i) { return '<button ' + A('tab', i) + ' class="' + (T === i ? 's' : '') + '">' + x + ' (' + all.filter(function (o) { return g[i].indexOf(o.st) >= 0; }).length + ')</button>'; }).join('') + '</div>' +
     (list.length ? list.map(oCard).join('') : empty('No orders here', 'New orders show up on their own, and you get an alert.')) +
-    bagBox() + '<div class="c"><b>Add orders</b><div class="lab">Download the label in Ready to Ship on Meesho, then pick that PDF here. It fills the order by itself. The customer\'s name and address are not kept.</div><div class="two">' + btn('Add label PDF', A('labAdd')) + (prods().length ? btn('Add by hand', A('addO'), 'l') : '') + '</div></div>', 1);
+    bagBox() + '<div class="c"><b>Add orders</b><div class="lab">Download the label in Ready to Ship on Meesho, then pick that PDF here. It fills the order by itself. The customer\'s name and address are not kept.</div><div class="two">' + btn('Add label PDF', A('labAdd')) + (prods().length ? btn('Add by hand', A('addO'), 'l') : '') + '</div>' + labAuto() + '</div>', 1);
 };
 /* v1.45: the customer price on the seller page: seen on the Pricing page (p.market), in the Price breakdown (p.bank) or typed (p.web); the newest wins.
    If the set price changed after that, or nothing was seen yet, it is set price + delivery and says "about". Profit is worked out from this one. */
@@ -1945,6 +1975,8 @@ var ACT = {
   claim: function (x) { var o = order(x); o.claimed = Date.now(); touch(o); save(); window.open('https://supplier.meesho.com', '_blank'); },
   pack: function () { alert('1. Start a short video.\n2. Show the piece, pack it, close it.\n3. Put it in the Meesho barcoded bag. Glass goes in a small box first.\n4. Stick this order\'s own label outside. Keep the bag\'s barcode visible.\n5. Give it to the pickup person and keep a photo.'); },
   labAdd: function () { var i = document.createElement('input'); i.type = 'file'; i.accept = 'application/pdf'; i.multiple = true; i.onchange = function () { if (i.files.length) labFiles([].slice.call(i.files)); }; i.click(); },
+  labOn: function () { var a = labApp(); if (a === 2 && !ls('biz_labOff')) { ls('biz_labOff', '1'); draw(); return toast('Auto labels are off on this phone'); } ls('biz_labOff', null); if (a === 2) { draw(); autoLabels(); return; }
+    alert('On the next screen turn on “Allow access to manage all files” for My Business, then come back.'); GROCAPP.labAsk(); },
   labLate: function (x) { var o = order(x); o.late = Date.now(); touch(o); save(); toast('Noted. Pack it and keep it ready. Add the label when it comes.', 4000); },
   due: function (x) { var o = order(x), d = dueOf(o), v = prompt('Send by which day? Type day/month as on Meesho', +d.slice(8) + '/' + +d.slice(5, 7)); if (v === null) return; var m = /^\s*(\d{1,2})\s*[\/. -]\s*(\d{1,2})\s*$/.exec(v); if (!m || +m[2] < 1 || +m[2] > 12 || +m[1] < 1 || +m[1] > 31) return toast('Type it like 31/12');
     var y = +ist(o.at).toISOString().slice(0, 4), f = function (yy) { return yy + '-' + ('0' + +m[2]).slice(-2) + '-' + ('0' + +m[1]).slice(-2); }, r = f(y); if (r < dayAdd(ist(o.at).toISOString().slice(0, 10), -1)) r = f(y + 1); var chk = new Date(r + 'T00:00:00Z'); if (isNaN(chk) || chk.toISOString().slice(0, 10) !== r) return toast('There is no such day'); o.due = r; touch(o); save(); },
@@ -2145,13 +2177,14 @@ function relock() {
   if (P === 'form') Object.assign(FORM, formRead());
   S.hidAt = 0; S.bioTried = 0; ls(lk('pinAt'), null); pinScreen();
 }
-function resume() { relock(); checkVer(); if (S.key && Date.now() - (S.synced || 0) > 60000) load().catch(function () {}); }
+function resume() { relock(); checkVer(); if (S.open && P === 'orders') draw(true); setTimeout(autoLabels, 300); if (S.key && Date.now() - (S.synced || 0) > 60000) load().catch(function () {}); }
 window.grocAppResume = resume;
 window.ftShared = function () { try { var g = window.GROCAPP && GROCAPP.goTo && GROCAPP.goTo(); if (g === 'biz' && S.open) { load().catch(function () {}); go('orders'); } } catch (e) {} };
 document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') resume(); else { S.hidAt = Date.now(); logSend(); } });
 setInterval(function () { if (document.visibilityState === 'visible') checkVer(); }, 60000);
 setInterval(function () { if (!S.key || document.hidden) return; if (S.open) ls(lk('pinAt'), Date.now()); if (P !== 'form' && P !== 'calc' && !(P === 'studio' && PS.chart)) load().catch(function () {}); }, 2 * 60000);
 setInterval(function () { if (!document.hidden) logSend(); }, 5 * 60000);
+setInterval(autoLabels, 5000);
 (async function start() {
   if ('serviceWorker' in navigator && (!IN_APP || ownIcon())) navigator.serviceWorker.register('biz-sw.js', { scope: './business.html' }).catch(function () {});
   checkVer(); appLog('▶ opened' + (IN_APP ? ' (in the app)' : ' (browser)'));
