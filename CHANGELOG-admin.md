@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2059 · 31-Dec-2026 IST
+User sent the 2026-27 calendar Excel (one sheet per semester); the import read only its first sheet, the finished odd semester. It now reads every calendar sheet that is not over, corrects a wrong year in a range and lists slips (weekday, a national holiday without H) above the preview. Making a semester active also sends the calendar again (davan_pub/calendar, one write; one Firestore read only if the calendar is not loaded), because students get only dates inside the active semester. calParseImportSheets, calParseImportRows, calRenderImportPreview, scfg save.
+
 ## v2058 · 31-Dec-2026 IST
 User: the new semester starts on 4 January 2027, last day 21 April 2027. Semester settings fill in these dates for that semester (from student-app-ver.json "sem"; saved dates win); it becomes active only when the admin ticks Set as Active and saves. One small file read, no database cost. Pairs with portal v11.137, Davan 26. scfgSelectTab, _scfgNextLoad, _scfgDefaultDates.
 

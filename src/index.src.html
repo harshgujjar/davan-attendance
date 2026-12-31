@@ -19819,7 +19819,7 @@ function setTopbarVersion(text) {
 // does not, or vice versa -- they are one atomic edit, always made in the
 // same pass as the version bump itself, before the changelog entry is
 // written, not after.
-const CODE_BUILD = 2058;  // always = HTML footer version number
+const CODE_BUILD = 2059;  // always = HTML footer version number
 const BUILD_TIMESTAMP = { date: '29-Sep-2026', time: '13:00', full: '29-Sep-2026 13:00 IST' }; // hardcoded build time — do NOT use runtime time. Bump in lockstep with CODE_BUILD, every time -- see HARD RULE 13 above.
 // v999: the latest published APK versionCode + download URL — PWA-owned, written to
 // davan_pub/widget_latest on every login (wcpPublishLatestApk) so (a) this same PWA can
@@ -30932,6 +30932,7 @@ function updateDataStrip() {
 // ── Fetch version from backend and populate footer ──────────────
 // HTML-side changelog entries (prepended above backend entries)
 const HTML_CHANGELOG = [
+{ v: 'v2059', date: '31-Dec-2026 IST', note: '📥 Calendar import: reads the new semester sheet of the college Excel file too (only the first sheet was read), leaves out a semester that is over and lists slips in the file to check. Making a semester active sends its calendar to the students.' },
 { v: 'v2058', date: '31-Dec-2026 IST', note: '📅 Semester settings: the next semester is filled in for you (2026-27 Even: 4 January to 21 April 2027). Check it, tick Set as Active Semester and save when the new timetable is ready.' },
 { v: 'v2057', date: '31-Dec-2026 IST', note: '📣 New page Coach\'s messages (Super Admin): switch the voice notes of the new student app on or off for each class, pause them, change their words, send your own message, set levels a week and see who comes back.' },
 { v: 'v2056', date: '31-Dec-2026 IST', note: '🌱 Grow report: Resume and LinkedIn now shows its real stages (The top of the page, Projects and work, One clean page, LinkedIn, Send it), the resume score in points and the weak point of each student.' },
@@ -30946,7 +30947,6 @@ const HTML_CHANGELOG = [
 { v: 'v2047', date: '01-Dec-2026 IST', note: '🟢 Global Switches → Widget updates: the switch that is on now (Stop tonight / Stop until resume / Resume / Release now) is fully green with ✅, so you can see it at a glance; same for the filter buttons on the widget report, Student help and Student questions pages.' },
 { v: 'v2046', date: '01-Dec-2026 IST', note: '🧠 Placement Question of the day: the answer now comes step by step, and 📅 Past questions & answers shows the last 14 days.' },
 { v: 'v2045', date: '01-Dec-2026 IST', note: '🧠 Placement Question of the day: after you answer, tap the card to see the right answer and why (and what you picked).' },
-{ v: 'v2044', date: '28-Nov-2026 IST', note: '🖥️ PC Doctor page: new button “▶ Run PC Doctor daily job now”; the daily job no longer runs by itself (it used up free GitHub minutes), only when you tap it.' },
 ];
 
 function renderChangelogBody(backendRows, backendVersion) {
@@ -36246,6 +36246,9 @@ async function scfgSave() {
       SESSION_CONFIG = cfg;
       _applySessionConfig(cfg);
       dayAttSemCheck(_daPrev, cfg);
+      // v2059: students get only the active semester's calendar dates, so the calendar is sent again for the new one
+      try { if (!calEvents.length) { const cd = await db.collection('app_data').doc(CAL_DOC).get(); if (cd.exists && Array.isArray(cd.data().events)) calEvents = cd.data().events; }
+        if (calEvents.length) await _autoPushCalendarToPortal(); } catch (e) {}
     }
     // 3. Refresh switcher dropdown with config-only entries
     scfgUpdateSwitcherFromConfigs();
@@ -77817,6 +77820,23 @@ function calCancelEdit() {
 //   columns → Month | Date (DD.MM.YYYY or "DD.MM.YYYY - DD.MM.YYYY") | Day | Schedule (H=holiday) | Events
 // Also tolerant of a generic 3-4 column sheet: Date | Event Name | [Type] | [For].
 let _calImportParsed = [];
+let _calImportInfo = { notes: [], sheets: '' };
+function _calTodayISO() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+/* v2059: the college file has one sheet per semester (+ details, + holidays); only the first sheet was read, so the new semester was missed.
+   Now every calendar sheet (one with a Month column) that is not over yet is read; if none is a calendar sheet, the first sheet with events. */
+function calParseImportSheets(sheets, today) {
+  const all = sheets.map(x => ({ name: x.name, ev: calParseImportRows(x.rows),
+    cal: (x.rows || []).slice(0, 15).some(w => (w || []).some(c => String(c || '').trim().toLowerCase() === 'month')) })).filter(x => x.ev.length);
+  let use = all.filter(x => x.cal); if (!use.length) use = all.slice(0, 1);
+  const live = use.filter(x => x.ev.some(e => (e.to || e.from) >= today)); const old = live.length ? use.filter(x => !live.includes(x)) : []; if (live.length) use = live;
+  const out = [], seen = new Set();
+  use.forEach(x => x.ev.forEach(e => { const k = e.from + '|' + e.name.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(e); } }));
+  out.sort((a, b) => a.from.localeCompare(b.from)); out.forEach((e, i) => { e.id = 'c' + Date.now() + '_' + i; });
+  const notes = []; out.forEach(e => { (e._w || []).forEach(w => notes.push(w)); delete e._w; });
+  _calImportInfo = { notes, sheets: use.map(x => x.name).join(', ') + (old.length ? ' (skipped, already over: ' + old.map(x => x.name).join(', ') + ')' : '') };
+  return out;
+}
 
 function calHandleImportFile(evt) {
   const file = evt.target.files[0];
@@ -77831,9 +77851,7 @@ function calHandleImportFile(evt) {
   reader.onload = function(e) {
     try {
       const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
-      _calImportParsed = calParseImportRows(rows);
+      _calImportParsed = calParseImportSheets(wb.SheetNames.map(n => ({ name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' }) })), _calTodayISO());
       calRenderImportPreview();
     } catch (err) {
       body.innerHTML = '<div style="color:var(--danger);padding:20px;">❌ Could not read file: ' + err.message + '</div>';
@@ -77897,6 +77915,11 @@ function calParseImportRows(rows) {
       from = _calDMYtoISO(dateRaw);
     }
     if (!from) continue; // unparseable date — skip row
+    // v2059: slips in the file are put right or shown in the preview (saved nowhere)
+    const _w = [], _dn = fmtCalDate(from), _day = cols.day >= 0 ? String(row[cols.day] || '').trim().split(/\s*-\s*/)[0].toLowerCase() : '';
+    if (to && to < from) { const y = from.slice(0, 4) + to.slice(4); if (y >= from) { to = y; _w.push(_dn + ' · ' + name + ': the last date had the wrong year, taken as ' + fmtCalDate(to) + '.'); } else { to = null; _w.push(_dn + ' · ' + name + ': the last date is before the first, taken as one day.'); } }
+    const _real = new Date(from + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
+    if (/day$/.test(_day) && _day !== _real.toLowerCase()) _w.push(_dn + ' · ' + name + ': the file says ' + _day[0].toUpperCase() + _day.slice(1) + ', it is a ' + _real + '. The date is used.');
 
     // Determine type: Schedule column "H" → holiday; else look at event name keywords; else 'event'
     const schedule = cols.schedule >= 0 ? String(row[cols.schedule]||'').trim().toUpperCase() : '';
@@ -77913,9 +77936,11 @@ function calParseImportRows(rows) {
       else if (/working day/.test(n)) type = 'working';
     }
 
+    if (type !== 'holiday' && /republic day$|independence day$|gandhi jayanti$/i.test(name)) _w.push(_dn + ' · ' + name + ': not marked H, so classes show that day. If there are no classes, change it to Holiday after the import.');
+
     const forWho = cols.for >= 0 ? String(row[cols.for]||'').trim() : '';
 
-    out.push({ id: 'c' + Date.now() + '_' + i, from, to: to || '', type, name, for: forWho });
+    out.push({ id: 'c' + Date.now() + '_' + i, from, to: to || '', type, name, for: forWho, _w });
   }
   // Sort chronologically
   out.sort((a,b) => a.from.localeCompare(b.from));
@@ -77932,8 +77957,9 @@ function calRenderImportPreview() {
     return;
   }
   document.getElementById('cal-import-confirm-btn').style.display = '';
-  summary.textContent = _calImportParsed.length + ' event(s) parsed and ready to import.';
-  body.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:12px;">' +
+  summary.textContent = _calImportParsed.length + ' event(s) ready to import from: ' + _calImportInfo.sheets;
+  const _nt = _calImportInfo.notes.length ? '<div style="border:1px solid var(--accent);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:12px;"><b>⚠ Please check</b>' + _calImportInfo.notes.map(n => '<div style="margin-top:5px;">' + n.replace(/</g, '&lt;') + '</div>').join('') + '</div>' : '';
+  body.innerHTML = _nt + '<table style="width:100%;border-collapse:collapse;font-size:12px;">' +
     '<thead><tr style="border-bottom:1px solid var(--border);">' +
     '<th style="text-align:left;padding:6px 8px;color:var(--muted);font-size:10px;">DATE</th>' +
     '<th style="text-align:left;padding:6px 8px;color:var(--muted);font-size:10px;">TYPE</th>' +
