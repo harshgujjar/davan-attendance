@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+**v5.72 (31-Dec-2026)** - Card 💰 INTEREST ON EVERY ₹10,000 (rate, a day, a month, a year; the old figures for 60 days after a rate change) in Accounts → Axis OD and on the OD's own page (user). No new reads. od10k.
+
 **v5.71 (31-Dec-2026)** - A bank's rate-change SMS / mail ("ROI has revised from A% to B% WEF date") now sets the loan's rate by itself, with one alert (user: Axis OD). OD interest uses the rate of each day: the interest table splits at the change, the OD page shows the change for 60 days, and a rate typed in ✏️ Edit OD counts from today. Data: loans[].steps in the job, L.flow.odi.steps on the page; no new reads. Pairs with davan-scraper tools/money_rate.py. odSteps, odRateOn, odRateTx, odRateRow, odIntCard, odIntRows, odEdit.
 
 **v5.70 (31-Dec-2026)** - (1) SHARES BY SECTOR (practice and real): you paid, now, profit / loss with %, if sold now after charges, how many up / down, paid + % on every sector, and a Grand total line. (2) US and crypto price alerts get the day-by-day list and the biggest one-day falls; the red / blue marks of US alerts use the real daily highs and lows. (3) Fix: the last market day was missing in the list till the daily prices had it (the live price time was read as milliseconds, it is seconds). Price worker ?x= for US tickers and <coin>-INR, at most every 30 min. secTot, secTotBox, secCard, secSplit, dayBars, mkDay, dayLines, fallSt, fallBox, extSince, palExt, advFetch.
