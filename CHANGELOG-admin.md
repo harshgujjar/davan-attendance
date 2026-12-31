@@ -2,6 +2,10 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2057 · 31-Dec-2026 IST
+User: approved mockup 13, "Okay, can you build it?". New page 📣 Coach's messages (Super Admin): Controls (all, voice, classes, one or two a day, hours, pause, exam weeks, holidays, the 8 messages with own words), Send now (must be heard first), Targets (levels a week) and Numbers (sent, heard, opened, level done; who stopped, with a call button). Teachers get only their own 15-second voice note for their allocated classes, after the new app is open for all students; the Super Admin allows each one.
+Data: DB2 `davan_pub/grow_cfg`, `davan_pub/grow_voice`, `davan_pub/grow_voice_q`; reads DB4 `learn/grow` (also `note` and `league`, now left out of the Grow report's skills) and `coach-notes.json`. Cost: 4 reads when the page is opened. Pairs with Davan 17 (2017) / page p21. Functions: gcmInit, gcmDraw, gcmTap, gcmPush, gcmTeach, grwInit.
+
 ## v2056 · 31-Dec-2026 IST
 Resume and LinkedIn is now a full 30-day camp in the new student app. The 🌱 Grow report names its five stages, shows the resume score as points out of 100 (was "% complete") and knows five new weak points (action word, number, length, empty words, spelling). No new reads or writes; no word of a resume ever reaches the college. Pairs with Davan 16 (2016) / page p19. Functions: grwPlan, grwNamed, grwStg.
 
