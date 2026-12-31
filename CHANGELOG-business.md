@@ -1,5 +1,7 @@
 # business.html changelog (My Business - the online store page; plan and notes in the private repo davan-scraper, meesho-seller/)
 
+v2.18 (31-Dec-2026) - User: "which is fixed leave it, which I can change give an edit option". On an order and on the product page, Product, Box, Bubble sheet + tape + printing and Meesho bag each have ✏️; Bank, GST and Invoice stay plain. A change on an order asks if the next orders use it too. "Correct my costs" is replaced by this. Data: `pk` also on orders. Functions: `pkOf, costKv, edB, move`, ACT `cost1`.
+
 v2.17 (31-Dec-2026) - Buyer, invoice, profit and steps on each order; the Balance page.
 - User: "I should have my own balance sheet", "invoice details, what is profit, who is been shipped, nothing is showing", "simplify this so it will be easy for the next orders".
 - Order cards show who it goes to (name, town, state from the label; the street address is never kept), the invoice, simple sums and 7 steps to tick. 1st / 2nd / 3rd order on Home and on the product page; a tap opens the order.
