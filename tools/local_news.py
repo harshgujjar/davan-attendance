@@ -2,19 +2,20 @@
 """Local news for the Davan student app (31-Dec-2026). Reads Janathavani's own open list (allowed by the paper, told by the college), keeps headline,
 link and picture address only - never the story text - and writes local-news.json. Settings: local-news-cfg.json. Runs in .github/workflows/local-news.yml.
 Their site down or empty = the old file stays; the app hides the Local tab by itself when the news is older than 3 days."""
-import datetime as dt, html, json, re, sys, time, urllib.parse, urllib.request
+import datetime as dt, html, json, re, subprocess, sys, time, urllib.parse
 API, IMG, LINK='https://laqsya.com/api/v1/news/category/name/', 'https://laqsya.com/', 'https://janathavani.com/single-news?id='   # /news/<id> on their site is only a demo page
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
 def read(cat, n):
-    for i in range(3):
+    for i in range(2):
         try:
-            q = urllib.request.Request(API + urllib.parse.quote(cat) + f'?page=1&limit={n}', headers={'User-Agent': 'Mozilla/5.0 (college news reader)'})
-            j = json.loads(urllib.request.urlopen(q, timeout=40).read())
+            r = subprocess.run(['curl', '-sS', '-f', '--compressed', '--connect-timeout', '15', '-m', '60', '-A', 'Mozilla/5.0 (college news reader)', '-w', '%{stderr}%{http_code} %{size_download} bytes %{time_connect}s connect %{time_total}s\n',
+                                API + urllib.parse.quote(cat) + f'?page=1&limit={n}'], capture_output=True, timeout=75)
+            print(cat, r.stderr.decode('utf-8', 'replace').strip()[:200], flush=True); j = json.loads(r.stdout)
             j = j if isinstance(j, list) else next((v for v in j.values() if isinstance(v, list)), [])
             return [x for x in j if isinstance(x, dict)]
         except Exception as e:
-            print(cat, 'try', i + 1, repr(e)[:120]); time.sleep(8 * i + 4)
+            print(cat, 'try', i + 1, repr(e)[:120], flush=True); time.sleep(4)
     return None
 
 plain = lambda s: re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', str(s or '')))).strip()
@@ -43,7 +44,7 @@ def build(get, cfg, now):
     def fill(cats, L, most, days):
         nonlocal got; B = []
         for c in cats:
-            r = get(c, 20); got += bool(r); B.append([y for y in (item(x, now, skip, days) for x in r or []) if y])
+            r = get(c, 12); got += bool(r); B.append([y for y in (item(x, now, skip, days) for x in r or []) if y])
         for i in range(20):                      # one from each list in turn, so every part of the paper shows
             for b in B:
                 if i < len(b) and len(L) < most and not same(b[i], T + C): L.append(b[i])
