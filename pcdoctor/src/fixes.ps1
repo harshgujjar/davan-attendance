@@ -22,6 +22,7 @@ $PD_FIX = [ordered]@{
   'office_install' = @{ k = 'heavy';  l = 'Install Microsoft Office (Microsoft 365 Apps, activate later)'; sw = $null; perm = $true }
   'check_disk'    = @{ k = 'restart'; l = 'Check disk (chkdsk at restart)'; sw = 'chkdsk'; perm = $true }
   'ram_test'      = @{ k = 'restart'; l = 'RAM test (at restart)';          sw = 'ram_test'; perm = $true }
+  'watcher_ready' = @{ k = 'heavy';   l = 'Meesho watcher ready (Firefox + Tampermonkey + My Business watcher)'; sw = $null; perm = $true }
   'ram_unlock'    = @{ k = 'restart'; l = 'Use all installed RAM (remove a memory limit)'; sw = $null; perm = $true }
   'printer_remove' = @{ k = 'light'; l = 'Remove a printer from this PC (args: printer)'; sw = $null; perm = $true; del = $true }
   'printer_driver_set' = @{ k = 'light'; l = 'Use the right driver + A4 paper for a printer (args: printer, driver)'; sw = $null; perm = $true }
@@ -329,6 +330,48 @@ $ex
   $lg = @(Get-ChildItem "$env:SystemRoot\Temp\*.log", "$env:TEMP\*.log" -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $t0 } | Sort-Object LastWriteTime -Descending | Select-Object -First 1)
   $tail = $(if ($lg) { ((Get-Content $lg[0].FullName -Tail 400 -ErrorAction SilentlyContinue) | Where-Object { $_ -match 'error|fail' } | Select-Object -Last 3) -join ' | ' } else { '' })
   @{ ok = $false; txt = "Office setup ended (code $($p.ExitCode)) after $min min but Office is not installed. $tail" }
+}
+# 01-Jan-2027 (user: "install the watcher and Tampermonkey on the Sony laptop, always up to date, ready when I open it"): Firefox's own policy file
+# (distribution\policies.json) makes Firefox add Tampermonkey from Mozilla's site and keep it updated; Tampermonkey's own jsonImport setting takes the
+# watcher from our site once (url + hash: lab cfg "watcher" or $PD_WATCH), after that the watcher updates itself on every page. Other policies in the
+# file are kept, the old file is kept for Undo. No Firefox: Mozilla's signed installer, silent. Nothing is deleted, no login or setup code is touched.
+$PD_WATCH = @{ url = 'https://harshgujjar.github.io/davan-attendance/watch-tm-1.json'; hash = '1:7d39fd681e5da06ae0cdddb36be2e0581aa756ae27803512392094858e5a661f' }
+$PD_TM = 'firefox@tampermonkey.net'
+function PD-FirefoxDirs {
+  $r = @(); foreach ($k in 'HKLM:\SOFTWARE\Mozilla\Mozilla Firefox\*\Main', 'HKLM:\SOFTWARE\WOW6432Node\Mozilla\Mozilla Firefox\*\Main') { foreach ($x in @(Get-ItemProperty $k -ErrorAction SilentlyContinue)) { if ($x.PathToExe) { $r += (Split-Path ([string]$x.PathToExe) -Parent) } } }
+  $r += "$env:ProgramFiles\Mozilla Firefox"; if (${env:ProgramFiles(x86)}) { $r += "${env:ProgramFiles(x86)}\Mozilla Firefox" }
+  foreach ($u in @(Get-ChildItem "$env:SystemDrive\Users" -Directory -ErrorAction SilentlyContinue)) { $r += (Join-Path $u.FullName 'AppData\Local\Mozilla Firefox') }
+  @($r | Where-Object { $_ -and (Test-Path (Join-Path $_ 'firefox.exe')) } | Sort-Object -Unique)
+}
+function PD-JsonObj($o, [string]$n) { if (!($o.PSObject.Properties.Name -contains $n) -or $null -eq $o.$n) { $o | Add-Member -NotePropertyName $n -NotePropertyValue (New-Object PSObject) -Force }; $o.$n }
+function PD-WatchPolicy([string]$txt) {   # the old policies.json text -> the new one
+  $j = $(if ($txt -and $txt.Trim()) { $txt | ConvertFrom-Json } else { New-Object PSObject }); $p = PD-JsonObj $j 'policies'; $w = $PD_WATCH; $c = (PD-Cfg).watcher; if ($c -and $c.url -and $c.hash) { $w = @{ url = [string]$c.url; hash = [string]$c.hash } }
+  $x = PD-JsonObj $p 'ExtensionSettings'
+  $x | Add-Member -NotePropertyName $PD_TM -NotePropertyValue ([pscustomobject]@{ installation_mode = 'force_installed'; install_url = 'https://addons.mozilla.org/firefox/downloads/latest/tampermonkey/latest.xpi' }) -Force
+  $e = PD-JsonObj (PD-JsonObj (PD-JsonObj $p '3rdparty') 'Extensions') $PD_TM; $old = @($e.jsonImport | Where-Object { $_ -and [string]$_.url -notlike '*/davan-attendance/watch-tm-*' })
+  $new = @($old) + @([pscustomobject]@{ hash = [string]$w.hash; url = [string]$w.url; haltOnError = $false; installAsSystemScripts = $false })
+  $e | Add-Member -NotePropertyName 'jsonImport' -NotePropertyValue $new -Force
+  $j | ConvertTo-Json -Depth 20
+}
+function Fix-watcher_ready($a) {
+  $fx = @(PD-FirefoxDirs); $inst = ''
+  if (!$fx.Count) {
+    $exe = Join-Path $PD.Root 'dl\firefox-setup.exe'; New-Item -ItemType Directory -Force (Split-Path $exe -Parent) | Out-Null
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
+    try { Invoke-WebRequest -UseBasicParsing 'https://download.mozilla.org/?product=firefox-latest-ssl&os=win64&lang=en-US' -OutFile $exe -TimeoutSec 900 } catch { return @{ ok = $false; txt = 'Firefox is not on this PC and could not be downloaded: ' + $_.Exception.Message } }
+    $sig = Get-AuthenticodeSignature $exe; if ($sig.Status -ne 'Valid' -or [string]$sig.SignerCertificate.Subject -notmatch 'Mozilla') { return @{ ok = $false; txt = 'The Firefox installer is not signed by Mozilla (' + $sig.Status + ') - not run' } }
+    $p = Start-Process -FilePath $exe -ArgumentList '/S' -PassThru -WindowStyle Hidden; [void]$p.WaitForExit(600000); $fx = @(PD-FirefoxDirs); if (!$fx.Count) { return @{ ok = $false; txt = 'Firefox setup ran but Firefox is not there. Install Firefox by hand, then tap this fix again.' } }; $inst = 'Firefox installed. '
+  }
+  $old = @(); $bad = @()
+  foreach ($d in $fx) {
+    try {
+      $dd = Join-Path $d 'distribution'; $f = Join-Path $dd 'policies.json'; $had = Test-Path $f; $t = $(if ($had) { [IO.File]::ReadAllText($f) } else { '' }); $n = PD-WatchPolicy $t
+      if (!(Test-Path $dd)) { New-Item -ItemType Directory -Force $dd | Out-Null }; [IO.File]::WriteAllText($f, $n, (New-Object Text.UTF8Encoding $false)); $old += @{ f = $f; had = [bool]$had; t = $t }
+    } catch { $bad += "$d : $($_.Exception.Message)" }
+  }
+  $run = [bool](Get-Process firefox -ErrorAction SilentlyContinue)
+  @{ ok = ($old.Count -gt 0 -and !$bad.Count); txt = $inst + "Tampermonkey and the My Business watcher are set for $($old.Count) Firefox. " + $(if ($bad.Count) { 'Not done: ' + ($bad -join ' | ') + '. ' } else { '' }) + $(if ($run) { 'Close ALL Firefox windows and open Firefox again' } else { 'Open Firefox' }) + ', wait a minute, open supplier.meesho.com, paste the setup code once (My Business > Settings > Laptop watcher).'
+     undo = @{ fix = 'watcher_ready'; old = $old } }
 }
 function Fix-win_update_dl($a) {
   $s = New-Object -ComObject Microsoft.Update.Session; $q = $s.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software' and IsHidden=0")
@@ -652,6 +695,9 @@ function PD-Verify([string]$fix, $a) {
   try {
     switch ($fix) {
       'office_install' { $o = PD-OfficeC2R; return @{ ok = [bool]($o -and $o.ids -match 'O365'); txt = $(if ($o) { 'Office: ' + $o.ids + ' ' + $o.ver } else { 'Office (Click-to-Run) is not installed' }); t = (PD-NowMs) } }
+      'watcher_ready' { $fx = @(PD-FirefoxDirs); $set = @($fx | Where-Object { try { [IO.File]::ReadAllText((Join-Path $_ 'distribution\policies.json')) -match 'davan-attendance/watch-tm-' } catch { $false } }).Count
+                       $tm = @(Get-ChildItem "$env:SystemDrive\Users\*\AppData\Roaming\Mozilla\Firefox\Profiles\*\extensions\firefox@tampermonkey.net.xpi" -ErrorAction SilentlyContinue).Count
+                       return @{ ok = ($set -gt 0 -and $set -eq $fx.Count); txt = "Firefox: $($fx.Count), set up: $set. Tampermonkey " + $(if ($tm) { 'is in Firefox' } else { 'comes at the next start of Firefox' }); t = (PD-NowMs) } }
       'spooler'      { $sp = [string](Get-Service Spooler).Status; $n = @(Get-ChildItem "$env:SystemRoot\System32\spool\PRINTERS\*" -ErrorAction SilentlyContinue).Count
                        return @{ ok = ($sp -eq 'Running'); txt = "Print spooler $sp, $n job file(s) waiting"; t = (PD-NowMs) } }
       { $_ -in 'net_private', 'smb_share' } { $pr = @(Get-NetConnectionProfile -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.NetworkCategory }); $fw = @(Get-NetFirewallRule -DisplayGroup 'File and Printer Sharing' -Direction Inbound -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq 'True' -and $_.Profile -match 'Private|Any' }).Count
@@ -704,6 +750,7 @@ $PD_CMD = @{
   'repair_windows' = @{ c = 'DISM /Online /Cleanup-Image /RestoreHealth; sfc /scannow'; u = '' }
   'check_disk'   = @{ c = 'echo Y | chkdsk C: /scan /perf'; u = '' }
   'win_update_dl' = @{ c = 'UsoClient StartScan; UsoClient StartDownload'; u = '' }
+  'watcher_ready' = @{ c = '(PC Doctor fix: adds Tampermonkey + the My Business watcher to C:\Program Files\Mozilla Firefox\distribution\policies.json; check at about:policies in Firefox)'; u = 'Put the old policies.json back; then Firefox > Add-ons > Tampermonkey > Remove' }
   'office_install' = @{ c = 'cd /d C:\Office & setup.exe /configure Configuration.xml   (PC Doctor downloads Microsoft''s setup.exe and writes Configuration.xml: Microsoft 365 Apps, en-us, no activation)'; u = 'Settings > Apps > Microsoft 365 > Uninstall' }
   'nvidia_update' = @{ c = 'Settings > Windows Update > Advanced options > Optional updates > Driver updates > tick NVIDIA ... Display > Download & install'; u = 'Device Manager > Display adapters > NVIDIA > Properties > Driver > Roll Back Driver' }
   'nvidia_check' = @{ c = 'Get-CimInstance Win32_VideoController | Where-Object Name -match NVIDIA | Select Name, DriverVersion, DriverDate'; u = '' }
@@ -740,6 +787,8 @@ PD-BookLoad
 function PD-Undo($u) {
   switch ($u.fix) {
     'net_profile' { foreach ($x in $u.old) { Set-NetConnectionProfile -InterfaceIndex $x.i -NetworkCategory $x.c -ErrorAction SilentlyContinue }; 'network profile put back' }
+    'watcher_ready' { foreach ($o in @($u.old)) { $t = $(if ($o.had) { [string]$o.t } else { '{"policies":{}}' }); [IO.File]::WriteAllText([string]$o.f, $t, (New-Object Text.UTF8Encoding $false)) }
+                      'Firefox settings put back. Tampermonkey stays until you remove it: Firefox > Add-ons > Tampermonkey > Remove' }
     'rpc_print'   { $k = 'HKLM:\SYSTEM\CurrentControlSet\Control\Print'; $p = 'HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC'
                     if ($null -eq $u.old.a) { Remove-ItemProperty $k RpcAuthnLevelPrivacyEnabled -ErrorAction SilentlyContinue } else { Set-ItemProperty $k RpcAuthnLevelPrivacyEnabled $u.old.a }
                     if ($null -eq $u.old.b) { Remove-ItemProperty $p RpcUseNamedPipeProtocol -ErrorAction SilentlyContinue } else { Set-ItemProperty $p RpcUseNamedPipeProtocol $u.old.b }

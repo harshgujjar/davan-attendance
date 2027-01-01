@@ -47,6 +47,17 @@ jobs:
           $f = PD-MakeDlh "$env:TEMP\usb\DavanLab"; Add-Type -AssemblyName System.IO.Compression.FileSystem
           $z = [IO.Compression.ZipFile]::OpenRead($f); "dlh: $([IO.Path]::GetFileName($f)) $([math]::Round((Get-Item $f).Length/1KB)) KB, files: " + (($z.Entries | ForEach-Object FullName | Select-Object -First 12) -join ', '); $z.Dispose()
           $plan = PD-AndroidPlan; "android plan: $($plan.items.Count) items"; exit 0
+      - name: Meesho watcher ready (real Firefox + Tampermonkey from Mozilla + our watcher file), then Undo
+        run: |
+          . .\pcdoctor\src\common.ps1; . .\pcdoctor\src\checks.ps1; . .\pcdoctor\src\fixes.ps1; $PD.Test = $true   # never touch DB5 from the runner
+          "firefox: $((PD-FirefoxDirs) -join ' | ')"; $r = Fix-watcher_ready $null; "$($r.ok) - $($r.txt)"; if (!$r.ok) { exit 1 }
+          $v = PD-Verify 'watcher_ready' $null; "$($v.ok) - $($v.txt)"; if (!$v.ok) { exit 1 }
+          $pf = "$env:RUNNER_TEMP\ffp"; New-Item -ItemType Directory -Force $pf | Out-Null; Set-Content "$pf\user.js" 'user_pref("devtools.console.stdout.content", true);'
+          $d = @(PD-FirefoxDirs)[0]; $o = "$env:RUNNER_TEMP\ff.txt"; $p = Start-Process "$d\firefox.exe" -ArgumentList '-headless', '-no-remote', '-profile', $pf, 'about:blank' -PassThru -RedirectStandardOutput $o -RedirectStandardError "$o.err"
+          $ok = $false; for ($i = 0; $i -lt 45 -and !$ok; $i++) { Start-Sleep 2; $ok = [bool](@(Get-Content $o, "$o.err" -ErrorAction SilentlyContinue) -match 'provisioning.*successfully applied') }
+          "Tampermonkey in the profile: $(Test-Path "$pf\extensions\firefox@tampermonkey.net.xpi") | watcher taken: $ok"; @(Get-Content $o, "$o.err" -ErrorAction SilentlyContinue) -match 'provision|olic' | Select-Object -First 8
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; PD-Undo ($r.undo | ConvertTo-Json -Depth 9 | ConvertFrom-Json); if ((PD-Verify 'watcher_ready' $null).ok) { Write-Host '::error::undo did not work'; exit 1 }
+          if (!$ok) { Write-Host '::error::Tampermonkey did not take the watcher'; exit 1 }; exit 0
       - name: Safe-Mode service compiles
         run: |
           $s = Get-Content pcdoctor\src\install.ps1 -Raw; $cs = [regex]::Match($s, "(?s)\`$cs = @'\r?\n(.*?)\r?\n'@").Groups[1].Value
