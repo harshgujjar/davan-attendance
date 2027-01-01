@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2075 · 01-Jan-2027 IST
+User: "make this 9.30 to 10.30 one line, the table will look neat and clean". The time column is wider and on one line, and times are shown without the leading 0 in all timetable views, the editor and the prints. Display only: saved slots are unchanged. The teacher's table and print now take their hours from the timetable itself (ttAllSlots), and the built-in start list is the new College time, so an old list of hours can never hide a period. No reads or writes. ttT, ttBuildGrid and the other grid builders.
+
 ## v2074 · 01-Jan-2027 IST
 User: "the logo is very big now, give live option to me to set the size in line bar". Every timetable print page has two sliders (left logo, DAVAN logo, 50 to 170 %, so a page never spills over) that resize the logos live, with Reset; not printed. The wide DAVAN logo is no longer squeezed into a square, and the sharp file is used in place of the tiny upload.
 Data: branding.printLogo {l, r} (Firestore app_data/branding + DB1 davan_pub/branding/printLogo), one small write per change by an admin; others change only their own print. No extra reads. brandPrintSizes, brandPrintImg, brandPrintCss, brandPrintBar, brandPrintSave.
