@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2077 · 01-Jan-2027 IST
+User: "I want to know in my app when the app is uninstalled", "build it, first my phone and test students". New Super Admin page 📵 Uninstalled: installed / uninstalled / came back totals, staff and students with photo, phone, last seen, when it was found removed and the last message before that; a list of phones silent for 7 days; Copy. Reads DB2 davan_pub/uninst (1 read per open), which the cloud job push_check.py (davan-scraper v119) writes at 12 noon and 7 pm; who takes part is in push-cfg.json. Pairs with staff app w396 and Davan 42. Functions: unsInit, unsLists, unsDraw, unsText.
+
 ## v2076 · 01-Jan-2027 IST
 User: "can this labs be merged and made one as its 2 hours lab". A lab in hours next to each other is one box in all class, teacher, faculty-name and subject-name views and in the class, master, draft and faculty prints, also across a short break (3.30 - 3.40), never across lunch. The editor and the Excel files keep one box per hour. Display only: no data, no reads or writes. ttLabMark, ttMergeLabs, ttMergeTable.
 
