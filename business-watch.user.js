@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      4.4
+// @version      4.5
 // @description  Copies the Meesho catalog form, the Meesho orders and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://sellercentral.amazon.in/*
@@ -28,7 +28,7 @@
   /* v4.2 (user: "when I open it, it should be ready and up to date"): on every page the newest watcher is asked for first and run from our own site. Tampermonkey itself looks
      only after the browser was open for an hour. No internet, or the page does not allow it: the last saved copy, else this one. Only the newer number ever runs. */
   function boot() {
-    var A = 'https://harshgujjar.github.io/davan-attendance/', ME = '4.4', over = false;
+    var A = 'https://harshgujjar.github.io/davan-attendance/', ME = '4.5', over = false;
     function num(v) { var p = String(v || '').split('.'); return (+p[0] || 0) * 1000 + (+p[1] || 0); }
     function get(u, ms, cb) { var d = 0, f = function (t) { if (!d) { d = 1; cb(t); } }; setTimeout(function () { f(''); }, ms + 500); try { GM_xmlhttpRequest({ method: 'GET', url: u, timeout: ms, onload: function (r) { f(r.status === 200 ? r.responseText : ''); }, onerror: function () { f(''); }, ontimeout: function () { f(''); } }); } catch (e) { f(''); } }
     function good(c) { return c && num(c.v) > num(ME) && String(c.s).indexOf("VER = '" + c.v + "'") > 0 && /^\/\/ ==UserScript==/.test(c.s); }
@@ -39,7 +39,7 @@
       get(A + 'business-watch.user.js?v=' + v, 9000, function (s) { var c = { v: v, s: s }; if (good(c)) { GM_setValue('code', c); go(c); } else go(old); }); });
   }
   function main() {
-  var seen = '', VER = '4.4', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '4.5', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -143,10 +143,13 @@
     }
     function nice(k) { var t = k.replace(/\[[^\]]*\]/g, '').replace(/-\d+(?=-|$)/g, '').replace(/-(value|string_value|decimal_value|value_with_tax|schedule)/g, '').replace(/^rtip_/, '').replace(/purchasable_offer-?/, '').replace(/[^A-Za-z]+/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); }
     /* the boxes to fill: the app's sheet, then what he taught for this product, then the shop's common ones */
+    /* v4.5: texts written for one product (amazon-text.json, by SKU). They win over the app's sheet; what he typed on Amazon himself still wins over them. */
+    GM_xmlhttpRequest({ method: 'GET', url: APP + 'amazon-text.json?t=' + now(), onload: function (z) { try { GM_setValue('amzText', JSON.parse(z.responseText)); } catch (e) {} } });
     function boxesFor(x) {
-      var at = {}, L = [], mine = GM_getValue('amzLearn', {})[x.id] || {}, C = GM_getValue('amzCommon', {});
-      x.boxes.forEach(function (b) { at[b[0]] = L.length; L.push(b.slice()); });
-      Object.keys(mine).forEach(function (k) { if (k in at) L[at[k]][2] = mine[k]; else { at[k] = L.length; L.push([k, nice(k), mine[k]]); } });
+      var at = {}, L = [], mine = GM_getValue('amzLearn', {})[x.id] || {}, C = GM_getValue('amzCommon', {}), T = GM_getValue('amzText', {})[x.sku] || {}, app = {};
+      x.boxes.forEach(function (b) { at[b[0]] = L.length; L.push(b.slice()); app[b[0]] = b[2]; });
+      Object.keys(T).forEach(function (k) { if (k in at) L[at[k]][2] = T[k]; else { at[k] = L.length; L.push([k, nice(k), T[k]]); } });
+      Object.keys(mine).forEach(function (k) { if (k in T && mine[k] === app[k]) return; if (k in at) L[at[k]][2] = mine[k]; else { at[k] = L.length; L.push([k, nice(k), mine[k]]); } });
       Object.keys(C).forEach(function (k) { if (!(k in at)) { at[k] = L.length; L.push([k, nice(k), C[k]]); } });
       return L;
     }
@@ -316,7 +319,20 @@
       if (inner) { var P = inner.tagName === 'TEXTAREA' ? HTMLTextAreaElement : inner.tagName === 'SELECT' ? HTMLSelectElement : HTMLInputElement; try { Object.getOwnPropertyDescriptor(P.prototype, 'value').set.call(inner, v); } catch (e) { inner.value = v; } fire(inner); }
       if (inner !== el) { try { (el.wrappedJSObject || el).value = v; } catch (e) {} el.setAttribute('value', v); fire(el); }
     }
-    function fill(x, over) {
+    /* v4.5: Amazon shows one bullet box first. Its "Add more" (the first one after the last bullet box) is pressed until there is a box for each bullet of this product. Nothing else is pressed. */
+    function moreBullets(x, over, n) {
+      var need = boxesFor(x).filter(function (b) { return /^bullet_point-\d+-value$/.test(b[0]); }).length, have = 0, btn = null, seen = false, other = false;
+      walk(document, function (e) {
+        var nm = (e.getAttribute('name') || '').replace(/^medeaForm-/, ''), t = e.tagName.toLowerCase();
+        if (/^bullet_point-\d+-value$/.test(nm)) { have++; seen = true; btn = null; other = false; return; }
+        if (seen && nm && FTAG.test(t) && LISTING.test(nm) && !/language_tag|marketplace_id/.test(nm)) other = true;
+        if (seen && !other && !btn && /^(button|a|kat-button|kat-link)$/.test(t) && /^\W*add (more|another)\b/i.test((e.getAttribute('label') || e.textContent || '').trim())) btn = e;
+      });
+      if (!have || have >= need) return; if (!btn) { lg('❌ amazon bullets: "Add more" not found, ' + have + ' of ' + need); return; }
+      if (n >= 6) { lg('❌ amazon bullets: "Add more" made no box, ' + have + ' of ' + need); return; }
+      btn.click(); setTimeout(function () { fill(x, over, n + 1); }, 700);
+    }
+    function fill(x, over, n) {
       var boxes = boxesFor(x), want = {}, done = [], kept = 0; boxes.forEach(function (b) { want[b[0]] = b; });
       /* a barcode needs its kind beside it; a kind without a number is left alone */
       var EX = 'externally_assigned_product_identifier-0-', bar = want[EX + 'value'] ? String(want[EX + 'value'][2]).replace(/\D/g, '') : ''; if (!bar) { delete want[EX + 'type']; delete want[EX + 'type-value']; } else if (!want[EX + 'type']) want[EX + 'type'] = [EX + 'type', 'Barcode kind', { 12: 'upc', 14: 'gtin' }[bar.length] || 'ean'];
@@ -328,6 +344,7 @@
       formRows().forEach(function (w) { if (!w.sw || w.st || w.off) return; var br = /brand/i.test(w.what), id = /product id|barcode/i.test(w.what); if (br && !want['brand-0-value'] || id && !bar) { swPress(w.sw); done.push('sw:' + w.what); lg('amazon switch on: ' + w.what); } });
       var here = done.length, left = boxes.filter(function (b) { return done.indexOf(b[0]) < 0; }).length;
       status((here - kept) + ' boxes filled, ' + kept + ' already had a value. ' + left + ' are on other tabs or must be typed. Check them, then Submit yourself.'); said = ''; lg('amazon fill: ' + (here - kept) + ' filled, ' + kept + ' kept, ' + left + ' not on this page');
+      moreBullets(x, over, n || 0);
     }
     function tick() {
       try {
