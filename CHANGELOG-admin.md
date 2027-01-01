@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2064 · 01-Jan-2027 IST
+The morning greeting played on no phone: Davan 33 and 34 had no WAKE_LOCK permission. "Who heard the greeting" now counts only phones with Davan 35 or later (reports of 33 / 34 and "at 0" are left out). Same reads as before. Pairs with Davan 35 (2035), greeting day 2-Jan-2027. gswHello.
+
 ## v2063 · 01-Jan-2027 IST
 User: "Add it to the log, how many have been played ... to the admin". Global Switches -> Spoken alerts -> "Who has seen the launch, who heard the greeting" -> Show also gives the morning greeting: played on how many phones, not played (silent, in a call, app open, error), with names and times.
 Data: reads DB2 student_widget_active / student_widget_report / staff_widget_report (about 185 KB) once per tap on Show. Pairs with Davan 34 (2034), which writes student_widget_report/{code}/hello {r, at}. gswHello, gswSeen.
