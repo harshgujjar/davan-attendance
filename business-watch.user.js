@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      4.1
+// @version      4.2
 // @description  Copies the Meesho catalog form, the Meesho orders and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://sellercentral.amazon.in/*
@@ -21,7 +21,25 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '4.1', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var NEST = typeof MBW_IN !== 'undefined';
+  /* two copies on one laptop (put in by hand and by PC Doctor): only one runs. A copy that has the setup code goes first, one without it waits and steps back. */
+  var D0 = document.documentElement; function claim() { if (D0.getAttribute('data-mbw')) return; D0.setAttribute('data-mbw', '1'); boot(); }
+  if (NEST) main(); else if (GM_getValue('setup', '')) claim(); else setTimeout(claim, 1200);
+  /* v4.2 (user: "when I open it, it should be ready and up to date"): on every page the newest watcher is asked for first and run from our own site. Tampermonkey itself looks
+     only after the browser was open for an hour. No internet, or the page does not allow it: the last saved copy, else this one. Only the newer number ever runs. */
+  function boot() {
+    var A = 'https://harshgujjar.github.io/davan-attendance/', ME = '4.2', over = false;
+    function num(v) { var p = String(v || '').split('.'); return (+p[0] || 0) * 1000 + (+p[1] || 0); }
+    function get(u, ms, cb) { var d = 0, f = function (t) { if (!d) { d = 1; cb(t); } }; setTimeout(function () { f(''); }, ms + 500); try { GM_xmlhttpRequest({ method: 'GET', url: u, timeout: ms, onload: function (r) { f(r.status === 200 ? r.responseText : ''); }, onerror: function () { f(''); }, ontimeout: function () { f(''); } }); } catch (e) { f(''); } }
+    function good(c) { return c && num(c.v) > num(ME) && String(c.s).indexOf("VER = '" + c.v + "'") > 0 && /^\/\/ ==UserScript==/.test(c.s); }
+    function go(c) { if (over) return; over = true; var fn = null; if (good(c)) try { fn = new Function('GM_getValue', 'GM_setValue', 'GM_xmlhttpRequest', 'MBW_IN', c.s); } catch (e) { fn = null; } if (fn) fn(GM_getValue, GM_setValue, GM_xmlhttpRequest, 1); else main(); }
+    var old = GM_getValue('code', null);
+    get(A + 'business-watch.json?t=' + Date.now(), 5000, function (t) { var v = ''; try { v = String(JSON.parse(t).ver || ''); } catch (e) {}
+      if (!v) return go(old); if (num(v) <= num(ME)) return go(null); if (old && old.v === v && good(old)) return go(old);
+      get(A + 'business-watch.user.js?v=' + v, 9000, function (s) { var c = { v: v, s: s }; if (good(c)) { GM_setValue('code', c); go(c); } else go(old); }); });
+  }
+  function main() {
+  var seen = '', VER = '4.2', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -806,7 +824,7 @@
   function popup(t, bad) { $('mt').textContent = (bad ? '⚠️ ' : '✅ ') + t; $('m').style.display = 'block'; }
   var NEWV = '';
   function show() {
-    fillBox(); $('u').innerHTML = NEWV ? '<a href="' + APP + 'business-watch.user.js?v=' + esc(NEWV) + '" target="_blank" style="display:block;background:#B42318;color:#fff;border-radius:10px;padding:9px 12px;margin-bottom:8px;font-weight:700;text-decoration:none">Old watcher. Tap here to install v' + esc(NEWV) + ', then refresh this page.</a>' : '';
+    fillBox(); $('u').innerHTML = NEWV ? (function () { try { if (sessionStorage.getItem('mbwR') !== NEWV) return true; return !!new Function('return 1')(); } catch (e) { return false; } })() ? '<a href="' + esc(location.href) + '" id="nv" style="display:block;background:#B54708;color:#fff;border-radius:10px;padding:9px 12px;margin-bottom:8px;font-weight:700;text-decoration:none">🔄 New watcher v' + esc(NEWV) + ' is ready. Tap to refresh this page.</a>' : '<a href="' + APP + 'business-watch.user.js?v=' + esc(NEWV) + '" target="_blank" style="display:block;background:#B42318;color:#fff;border-radius:10px;padding:9px 12px;margin-bottom:8px;font-weight:700;text-decoration:none">Old watcher. Tap here to install v' + esc(NEWV) + ', then refresh this page.</a>' : ''; if ($('nv')) $('nv').onclick = function (e) { e.preventDefault(); try { sessionStorage.setItem('mbwR', NEWV); } catch (x) {} location.reload(); };
     var s = $('s'); if (!setup()) { if (!$('code')) { s.innerHTML = '<p>Paste the setup code from the app (Settings → Laptop watcher).</p><input id="code" type="password"><button id="go">Connect</button>'; $('go').onclick = function () { GM_setValue('setup', $('code').value.trim()); if (!setup()) { GM_setValue('setup', ''); $('code').value = ''; $('code').placeholder = 'That code is not right'; return; } s.innerHTML = ''; show(); }; } return; }
     var html = '', g = E ? E.form : {};
     var onList = odNote || listNote || prNote;
@@ -830,4 +848,5 @@
   /* a newer watcher is out: a button that installs it (Tampermonkey also updates by itself, but often a day later) */
   function newer() { GM_xmlhttpRequest({ method: 'GET', url: APP + 'business-watch.json?t=' + now(), onload: function (r) { try { var v = JSON.parse(r.responseText).ver; if (v !== VER) { NEWV = v; show(); } } catch (e) {} } }); }
   newer(); setInterval(newer, 600000);
+  }
 })();
