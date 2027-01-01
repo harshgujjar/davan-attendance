@@ -2,6 +2,10 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2063 · 01-Jan-2027 IST
+User: "Add it to the log, how many have been played ... to the admin". Global Switches -> Spoken alerts -> "Who has seen the launch, who heard the greeting" -> Show also gives the morning greeting: played on how many phones, not played (silent, in a call, app open, error), with names and times.
+Data: reads DB2 student_widget_active / student_widget_report / staff_widget_report (about 185 KB) once per tap on Show. Pairs with Davan 34 (2034), which writes student_widget_report/{code}/hello {r, at}. gswHello, gswSeen.
+
 ## v2062 · 01-Jan-2027 IST
 User: "Spoken reminders should be on, but blurred, they can't operate it till I finish my testing; admin should have a button to unblur it, per class, per student". Global Switches -> Spoken alerts has "On / Off button for students (new Davan)": unlock for everyone, by class, or one student (student beats class beats everyone; nothing set = locked). New box "Who has seen the launch", class by class with the names still missing.
 Data: DB2 davan_pub/tts_cfg/unl {all, cls, stu} (a write per tap, no new read); DB4 learn/grow/launch (one read, only when Show is pressed). Pairs with Davan 31 (2031) / page p37. gswUnlShow, gswUnlSet, gswUnlAll, gswUnlFind, gswSeen, grwInit, gcmInit.
