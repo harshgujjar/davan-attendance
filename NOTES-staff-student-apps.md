@@ -4,6 +4,11 @@ Read this for work on index.src.html (staff app), student_portal.html, the widge
 ## 📋 College event details (1-Jan-2027, staff v2066) - BUILT
 Details page of the calendar Excel -> Firestore app_data/academic_calendar.details, keyed by event id. Reader + name rules: src/index.src.html calDetFrom / calIsNamed; the same name rules in davan-scraper tools/cal_remind.py (7:07 am push). Staff only, never in davan_pub/calendar.
 
+## 📅 What students see of the calendar + internals card (1-Jan-2027, staff v2068, portal v11.141, davan-scraper v116 stu_feed.py) - LIVE
+- No widget build. Short names + colour dot in DB2 `davan_pub/calendar`; `calStuName` here = `stu_name` in stu_feed.py (change both, tests/sem/test_feed.py). First line names the semester, one day only (`sem: 1`).
+- Page 4 card = `cards_by_urn/<URN>/int_plan`: date + in charge of the next internal, follows each student's own marks. Written after every sync and daily 7:07 am.
+- Waiting for the next Davan build (source ready, compiled, not built): heading "EVEN SEM 2026-27", whole line in colour, right internal number from the calendar.
+
 ## 📦 New semester + archive (1-Jan-2027, staff v2065, portal v11.140) - BUILT
 How it works, rules and tests: davan-scraper docs/SEMESTER-CHANGE.md. One copy shape from two places (semArchiveAll here, sem_archive.py in the cloud): change both together.
 OPEN: watch the first import (Even 2026-27, starts 4-Jan-2027) and the first attendance run after it. Phone app: class notices to passed-out students are fixed in the source, comes with its next build.

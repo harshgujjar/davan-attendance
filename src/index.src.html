@@ -11386,6 +11386,32 @@ async function _autoPushTimetableToPortal(opts) {
 
 // Normalize + FILTER to the current session window so stale out-of-window events (last
 // year's Jan–May holidays still sitting in calEvents defaults) don't reach the portal.
+// STU-NAMES start - short name + colour dot for students (v2068). Same rules as davan-scraper stu_feed.py stu_name: change both (tests/sem/test_feed.py compares them).
+function calStuName(name, type, half) {
+  let n = String(name || '').replace(/\s+/g, ' ').trim(); const t = String(type || '').toLowerCase();
+  if (!n || /^(🔴|🟠|🟣|🔵|🟢)/.test(n)) return n;
+  const m = n.match(/^(commencement|start|reopening|closure|end|last working day)\b.*?\bsem(?:ester)?s?\b(.*)/i);
+  if (m && !t.includes('holiday')) {
+    const R = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6 }, nos = (m[2].split(/\bof the\b|\bacademic\b|20\d\d/i)[0].match(/\b(iii|ii|iv|vi|v|i|[1-6])\b/gi) || []).map(x => String(R[x.toLowerCase()] || x));
+    return '🟢 ' + half + ' semester ' + (/^(com|sta|reo)/i.test(m[1]) ? 'starts' : 'ends') + (nos.length ? ': Sem ' + nos.join(', ') : '');
+  }
+  const k = calIntNo(n);
+  if (k && (t.includes('exam') || t.includes('internal'))) return '🟠 ' + ['', '1st', '2nd', '3rd'][k] + ' Internal (IA-' + k + ')';
+  if (t.includes('vacc') && /placement/i.test(n)) n = 'VACC and placement training';
+  else if (/^finali[sz]ation of ia marks/i.test(n)) n = 'Final IA marks and attendance shortage list';
+  else {
+    n = n.replace(/^issue of admission tickets? for\b/i, 'Admission tickets:').split(/\s+(?:in association|on account)\b|\s+-\s+multiple\b/i)[0].replace(/\s*-\s*20\d\d(?:-\d\d)?$/, '').trim();
+    if (n.length > 52) { const s = n.slice(0, 50), i = s.lastIndexOf(' '); n = (i > 0 ? s.slice(0, i) : s).replace(/[ ,-]+$/, '') + '…'; }
+  }
+  if (t.includes('working')) return n;
+  return (t.includes('holiday') ? '🔴' : t.includes('exam') || t.includes('internal') ? '🟠' : t.includes('vacc') ? '🟣' : '🔵') + ' ' + n;
+}
+function calIntNo(name) {
+  const n = String(name || '').toLowerCase(); if (!/\binternals?\b|\bia\s*-?\s*(\d|i+)\b/.test(n)) return 0;
+  let m = n.match(/\b([123])(?:st|nd|rd)\b/) || n.match(/(?:internals?|assessment|test|\bia)\s*[-–:]?\s*([123])\b/); if (m) return +m[1];
+  m = n.match(/(?:internals?|assessment|test|\bia)\s*[-–:]?\s*(i{1,3})\b/); return m ? m[1].length : n.includes('first') ? 1 : n.includes('second') ? 2 : n.includes('third') ? 3 : 0;
+}
+// STU-NAMES end
 function _normCalForPortal(events) {
   if (!Array.isArray(events)) return [];
   // Session window from SESSION_CONFIG (fallback: none = no filtering).
@@ -11433,7 +11459,11 @@ function _normCalForPortal(events) {
     return `${y}-${m}-${dd}`;
   };
   const dayOf = s => { const d = new Date(String(s).replace(/\//g,'-')+'T00:00:00'); return isNaN(d)?'':['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()]; };
-  return events
+  const sc0 = (typeof SESSION_CONFIG !== 'undefined' && SESSION_CONFIG) || {}, half = /odd/i.test(sc0.semType || '') ? 'Odd' : 'Even';
+  // v2068: first line = the semester itself, ONE day only (a range would be "today's event" until the last day); sem: 1 = not an event of that day
+  const a0 = ws && we ? iso(sc0.startDate || sc0.start) : '', b0 = a0 ? new Date(we) : null, top = a0 ? [{ date: a0, endDate: '', dateLabel: fmt(a0), endDateLabel: '', day: dayOf(a0), Type: 'event', type: 'event',
+    event: '🟢 ' + half + ' Semester ' + (sc0.academicYear || '') + ' (till ' + b0.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][b0.getMonth()] + ')', for: '', only: [], sem: 1 }] : [];
+  return top.concat(events
     .filter(e => {
       if (!ws || !we) return true; // no window → keep all
       const d = new Date(String(e.from || e.date || '').replace(/\//g,'-')+'T00:00:00');
@@ -11454,10 +11484,10 @@ function _normCalForPortal(events) {
       day:     e.day || dayOf(e.from || e.date),
       Type:    e.type || e.Type || '',
       type:    e.type || e.Type || '',
-      event:   e.name || e.event || '',
+      event:   calStuName(e.name || e.event, e.type || e.Type, half),
       for:     e.for || '',
       only:    calOnly(e)   // v1978: courses this event is for (empty = whole college)
-    }));
+    })));
 }
 
 // Auto-push the academic calendar + session_config to DB2 (called after calendar saves).
@@ -19759,7 +19789,7 @@ function setTopbarVersion(text) {
 // does not, or vice versa -- they are one atomic edit, always made in the
 // same pass as the version bump itself, before the changelog entry is
 // written, not after.
-const CODE_BUILD = 2067;  // always = HTML footer version number
+const CODE_BUILD = 2068;  // always = HTML footer version number
 const BUILD_TIMESTAMP = { date: '29-Sep-2026', time: '13:00', full: '29-Sep-2026 13:00 IST' }; // hardcoded build time — do NOT use runtime time. Bump in lockstep with CODE_BUILD, every time -- see HARD RULE 13 above.
 // v999: the latest published APK versionCode + download URL — PWA-owned, written to
 // davan_pub/widget_latest on every login (wcpPublishLatestApk) so (a) this same PWA can
@@ -30877,6 +30907,7 @@ function updateDataStrip() {
 // ── Fetch version from backend and populate footer ──────────────
 // HTML-side changelog entries (prepended above backend entries)
 const HTML_CHANGELOG = [
+{ v: 'v2068', date: '01-Jan-2027 IST', note: '📅 Calendar for students: short names with a colour dot (🔴 holiday, 🟠 internal, 🟣 VACC, 🔵 event, 🟢 semester dates). Staff still see the full names. The student widget shows when the next internal is and who is in charge.' },
 { v: 'v2067', date: '01-Jan-2027 IST', note: '📅 Calendar import: the student website now also gets the new semester\'s holiday list. Before, last semester\'s list stayed there until the next attendance run.' },
 { v: 'v2066', date: '01-Jan-2027 IST', note: '📋 Academic Calendar: events now have a Details button: who is in charge, support staff, what to keep ready by which date, and what is expected. Your home page shows the events you are in charge of, and the staff app reminds you before them. The details come from the same Excel when the calendar is imported. Students do not see them.' },
 { v: 'v2065', date: '01-Jan-2027 IST', note: '📦 A new semester now works by itself. Import its calendar: the old semester is fully copied first (staff app and student website together) and checked, then the students move to their new class and the new dates start. If the copy fails, nothing changes. Admin Settings, Semester Archive shows every saved semester. Last semester\'s internals cut-off and permissions no longer count in the new one. Archive TT as 2025-26 is removed.' },
@@ -30891,7 +30922,6 @@ const HTML_CHANGELOG = [
 { v: 'v2056', date: '31-Dec-2026 IST', note: '🌱 Grow report: Resume and LinkedIn now shows its real stages (The top of the page, Projects and work, One clean page, LinkedIn, Send it), the resume score in points and the weak point of each student.' },
 { v: 'v2055', date: '31-Dec-2026 IST', note: '🌱 Grow report: Interview ready now shows its real stages (Know yourself, Your stories, The company, Difficult questions, Group discussion, The real day), the interview score in points and the weak point of each student.' },
 { v: 'v2054', date: '30-Dec-2026 IST', note: '🌱 Grow report: only the skills are listed. The weekly league points of the new student app do not show up there as a skill.' },
-{ v: 'v2053', date: '30-Dec-2026 IST', note: '🌱 New page Grow report (Super Admin): who joined each 30-day skill in the new student app, who is active, missed, stopped or finished, on which day they stop, scores, phone number with a Call button, the reason after the call, and Excel. It fills by itself after the new app is launched.' },
 ];
 
 function renderChangelogBody(backendRows, backendVersion) {
