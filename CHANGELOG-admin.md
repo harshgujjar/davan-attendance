@@ -2,6 +2,37 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2076 · 01-Jan-2027 IST
+User: "can this labs be merged and made one as its 2 hours lab". A lab in hours next to each other is one box in all class, teacher, faculty-name and subject-name views and in the class, master, draft and faculty prints, also across a short break (3.30 - 3.40), never across lunch. The editor and the Excel files keep one box per hour. Display only: no data, no reads or writes. ttLabMark, ttMergeLabs, ttMergeTable.
+
+## v2075 · 01-Jan-2027 IST
+User: "make this 9.30 to 10.30 one line, the table will look neat and clean". The time column is wider and on one line, and times are shown without the leading 0 in all timetable views, the editor and the prints. Display only: saved slots are unchanged. The teacher's table and print now take their hours from the timetable itself (ttAllSlots), and the built-in start list is the new College time, so an old list of hours can never hide a period. No reads or writes. ttT, ttBuildGrid and the other grid builders.
+
+## v2074 · 01-Jan-2027 IST
+User: "the logo is very big now, give live option to me to set the size in line bar". Every timetable print page has two sliders (left logo, DAVAN logo, 50 to 170 %, so a page never spills over) that resize the logos live, with Reset; not printed. The wide DAVAN logo is no longer squeezed into a square, and the sharp file is used in place of the tiny upload.
+Data: branding.printLogo {l, r} (Firestore app_data/branding + DB1 davan_pub/branding/printLogo), one small write per change by an admin; others change only their own print. No extra reads. brandPrintSizes, brandPrintImg, brandPrintCss, brandPrintBar, brandPrintSave.
+
+## v2073 · 01-Jan-2027 IST
+User: "make it straight" (the break column in the timetable). Leisure / Lunch and their times are written straight in View Timetable (days as rows) , in the class and master print and in the Excel files; a break without a name is called Lunch from 30 minutes, else Leisure. No reads or writes. ttBuildGridTransposed, _ttPrintClassGrid.
+
+## v2072 · 01-Jan-2027 IST
+User: "I said no concept of morning and afternoon, you were changing it in all places, what happened". v2070 had removed the shift from sections and class settings only. Now every timetable page shows the whole day in ONE table: View Timetable (normal, transposed, faculty names, subject names), Edit Timetable, planning builder, class print and master print; the last shift badges are gone. Saturday shows only for an old semester that had Saturday classes. Internal exam sessions (morning / afternoon) are unchanged: those are real exam sittings.
+No new reads or writes. ttDays, ttBuildGrid, ttBuildGridTransposed, ttBuildFacultyOnlyGrid, ttBuildSubjectIndexGrid, _ttBuildStagingGrid, print section.
+
+## v2071 · 01-Jan-2027 IST
+User: "load and build it" (the Even 2026-27 timetable Excel). The timetable is loaded: 234 periods, 9 classes, one time grid "College time" (9:30 to 4:40), the 11 old grids gone (backup kept in semesters_2026-27_even/tt_backup_<time>). The Excel button reads the college's own file: list first (classes, times, unknown codes to choose, clashes, teachers that differ), then Load and save; only the classes in the file are replaced and teachers never change from it.
+Trap closed: the old reader knew only the 2026 layout and wrote timetable + allocation into the browser without asking; its button on Edit Allocation is gone.
+Same writes as a normal timetable save (app_data/timetable, tg_staging, class_meta, class_notes, DB2 timetable_portal). Pairs with davan-scraper tools/tt_load.py. ttHandleUpload, ttxRead, ttxFind, ttxPlan, ttxClashes, ttxShow, ttxApply.
+
+## v2070 · 01-Jan-2027 IST
+User: "morning / afternoon is now removed, we run class whole day and Saturday is holiday" and "this is dropdown, make it chips". Sections are "Section (A)"; the shift column, its import button and the shift badges are gone; old semesters still open as saved. Edit Allocation: course and semester are chips with subject counts. Saturday was already off for degree classes (working days 81).
+No new reads or writes. Pairs with website v11.142 and davan-scraper portal_alloc.py (renames the live list). _aleChips, aleChip, _aleSecs, _metaNoShift, normalizeSection, classSettingsRender.
+
+## v2069 · 01-Jan-2027 IST
+User: "allocate the faculty as per subject, its been done in my davandvg.com, take it from there". The allocation comes from the college portal by itself (davan-scraper tools/portal_alloc.py, after the college scrape, once a day); only portal changes are taken, swaps made in Edit Allocation stay.
+Traps closed: what goes to the students (davan_pub/allocations) is always the saved live list read fresh, never the page's memory (the built-in 2025-26 list had reached the students); that built-in list is used in 2025-26 only; Activate & Go Live keeps the live list / timetable of the same semester and never puts last year's untouched copy live. One extra read (~15 KB) per allocation or timetable save.
+Pairs with davan-scraper portal_alloc.py. allocLiveRows, allocPortalPush, allocPortalHeal, _autoPushTimetableToPortal, lmLoadData, _scfgDoActivate, _ttSaveStaging.
+
 ## v2068 · 01-Jan-2027 IST
 User: "it should be proper colour coded ... build it". The calendar sent to students (davan_pub/calendar) has short names with a colour dot (red holiday, orange internal, purple VACC, blue event, green semester dates) and a first line that names the semester (one day only, sem: 1). "Internal Assessment - I" goes out as "1st Internal (IA-1)", which the student website needs to match the eligibility line. Staff keep the full names. No extra reads or writes.
 Pairs with student website v11.141 and davan-scraper v116 (stu_feed.py stu_name has the same rules, tests compare them). calStuName, calIntNo, _normCalForPortal.

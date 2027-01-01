@@ -1,12 +1,24 @@
 # NOTES - Staff app, student portal / widgets, results, library, placement, meter and other apps
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
+
+## 🗓️ Even timetable (1-Jan-2027, staff v2071) - LIVE
+- 234 periods, 9 classes, one time grid "College time" (9:30 to 4:40, `std`); everything before it is in Firestore `semesters_2026-27_even/tt_backup_<time>` (JSON texts). Codes = the app's allocation codes, labs "DS - Lab A1·Lab 1" (Excel Lab A = Lab 1, B = Lab 2).
+- Next semester needs no Claude: Edit Timetable -> 📤 Excel reads the college's own workbook (ttxRead / ttxPlan / ttxShow / ttxApply). Loader used this time: davan-scraper tools/tt_load.py.
+- Davan 39 / p40 (1-Jan): early timetable (Data.early). College calendar: 4-8 Jan training (no classes), classes from 11-Jan, so first attendance + lesson plans are expected about 11-Jan, not 4-Jan. CHECK on 4-Jan (Today = training day, Timetable normal) and 11-Jan.
+- OPEN (tell him): the widget ends an afternoon lab at 4:30 (old rule "a lab has no break"), the staff timetable says 4.40.
+- v2076: a 2-hour lab is one joined box in views + prints (ttLabMark / ttMergeLabs); editor + Excel keep one per hour. Hr / Week counts a 2-hour lab as 1 (user's decision, 1-Jan).
+- OPEN, check on Mon 4-Jan (user: "leave it, we see on 4th"): lesson plans are on the portal but not in the app, because app.py stops at "0 students" before it reaches lesson plans; they should come with the first run that finds attendance (1:00 / 5:30 pm). If not: run lesson plans even without attendance, and _lpFilterByAY hides plans stamped before the semester start. Fee cards in the student app: the user closes both windows on the 💰 Fees page (idea offered: close by itself 7 days after the last date).
+- v2074: logo size sliders on every print page (branding.printLogo, brandPrintBar); break text straight (v2073).
+- v2072: every timetable view is one table for the whole day (ttDays hides Saturday); only internal exam sittings still say morning / afternoon. Data Structure teacher also changed in the portal by the user (1-Jan). Open: check on Monday 4-Jan: first classes on student widget + website.
+
 ## 📋 College event details (1-Jan-2027, staff v2066) - BUILT
 Details page of the calendar Excel -> Firestore app_data/academic_calendar.details, keyed by event id. Reader + name rules: src/index.src.html calDetFrom / calIsNamed; the same name rules in davan-scraper tools/cal_remind.py (7:07 am push). Staff only, never in davan_pub/calendar.
 
 ## 📅 What students see of the calendar + internals card (1-Jan-2027, staff v2068, portal v11.141, davan-scraper v116 stu_feed.py) - LIVE
 - No widget build. Short names + colour dot in DB2 `davan_pub/calendar`; `calStuName` here = `stu_name` in stu_feed.py (change both, tests/sem/test_feed.py). First line names the semester, one day only (`sem: 1`).
 - Page 4 card = `cards_by_urn/<URN>/int_plan`: date + in charge of the next internal, follows each student's own marks. Written after every sync and daily 7:07 am.
+- OPEN (asked 1-Jan, his choice): "Latest from Davan" (Instagram) updates once a day, 6:35 am, since 26-Nov (free GitHub minutes); 24 to 31-Dec it failed (minutes used up). One run = about 1 minute. Offered: 4 or 5 runs a day (worker startIg times).
 - In Davan 37 (admin + test phones now, everyone after Resume): heading "EVEN SEM 2026-27", whole line in colour, right internal number from the calendar.
 
 ## 📦 New semester + archive (1-Jan-2027, staff v2065, portal v11.140) - BUILT

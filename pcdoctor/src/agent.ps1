@@ -563,6 +563,11 @@ function A-Do([string]$kind, $a, [string]$by, [string]$id) {
       try { $o += 'Windows: ' + (Get-CimInstance Win32_OperatingSystem).Caption + ' build ' + (Get-CimInstance Win32_OperatingSystem).BuildNumber + ' | model ' + (Get-CimInstance Win32_ComputerSystem).Model + ' | BIOS ' + (Get-CimInstance Win32_BIOS).SMBIOSBIOSVersion } catch {}
       if (!$o.Count) { $o += 'Nothing matches ' + $m }
       @{ ok = $true; txt = ($o -join "`n") } }
+    '^(proc_info)$'  {   # 1.134 read-only (user, 01-Jan-2027, GUJJAR: AddInProcess): args.names (+ args.days, 0 = do not keep looking)
+      $pn = @(PD-ProcNames $a.names); if (!$pn.Count) { return @{ ok = $false; txt = 'Which program? (args.names, e.g. AddInProcess)' } }
+      $tx = PD-ProcInfo $pn; $dd = $(if ($null -ne $a.days) { [math]::Max(0, [math]::Min(30, [int]$a.days)) } else { 7 }); $nr = @($pn | Where-Object { !(Get-Process -Name $_ -ErrorAction SilentlyContinue) })
+      if ($nr.Count -and $dd) { PD-WriteJson (Join-Path $PD.Root 'state\procwatch.json') @{ names = $nr; until = ((PD-NowMs) + $dd * 86400000) }; $tx += "`nNot running now: " + ($nr -join ', ') + " - PC Doctor looks every minute for $dd day(s) and sends the details when it runs." }
+      @{ ok = $true; txt = $tx } }
     '^(usb_check)$'  { @{ ok = $true; txt = (PD-UsbCheck) } }   # 1.121 read-only: USB printer not showing (NUTANA1 HP 1020)
     '^(share_diag)$' { @{ ok = $true; txt = (PD-ShareDiag $(if ($a.hours) { [double]$a.hours } else { 3 })) } }   # 1.70 read-only; the code is PD-ShareDiag (checks.ps1, 1.71)
     '^(temp_check)$' {   # 1.56 read-only (user, 05-Nov-2026: "build CPU temperature, fan, 12 V so it tells why GUJJARHOME switches off"): why the built-in sensor reader gives nothing
@@ -626,7 +631,7 @@ function A-Do([string]$kind, $a, [string]$by, [string]$id) {
       @{ ok = $true; txt = ($o -join "`n") } }
     '^(agent_log)$'  { $lf = Join-Path $PD.Root 'log\agent.log'; $rq = @(Get-ChildItem (Join-Path $PD.Root 'req') -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + ' ' + $_.Length + ' bytes ' + $_.LastWriteTime.ToString('HH:mm:ss') })
                        $trs = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'DavanPCDoctor\\bin\\tray\.ps1' } | ForEach-Object { 'tray pid ' + $_.ProcessId + ' since ' + $_.CreationDate.ToString('HH:mm:ss') }); $trj = PD-ReadJson (Join-Path $PD.Root 'req\tray_run.json')
-                       @{ ok = $true; txt = ('Agent ' + (A-Ver) + ', trays: ' + ($trs -join ', ') + ', tray file ' + ((Get-Item (Join-Path $PD.Root 'bin\tray.ps1')).LastWriteTime.ToString('HH:mm:ss')) + ', tray said sha ' + $(if ($trj) { ([string]$trj.sha).Substring(0, 8) } else { 'none (old tray)' }) + ', laptop mode ' + [bool]$S.laptop + ', req folder: ' + ($rq -join '; ')); data = @($(if (Test-Path $lf) { Get-Content $lf -Tail 40 } else { 'no log' })) } }   # 1.43 read-only: Claude reads a PC's own log (no screenshot needed)
+                       @{ ok = $true; txt = ('Agent ' + (A-Ver) + ', trays: ' + ($trs -join ', ') + ', tray file ' + ((Get-Item (Join-Path $PD.Root 'bin\tray.ps1')).LastWriteTime.ToString('HH:mm:ss')) + ', tray said sha ' + $(if ($trj) { ([string]$trj.sha).Substring(0, 8) } else { 'none (old tray)' }) + ', laptop mode ' + [bool]$S.laptop + ', req folder: ' + ($rq -join '; ')); data = $(if (Test-Path $lf) { ((Get-Content $lf -Tail 40) -join "`n") } else { 'no log' }) } }   # 1.43 read-only: Claude reads a PC's own log (no screenshot needed)
     # 1.45 (user, 05-Nov-2026: "B1 is not Frozen, I turned Deep Freeze off" - Check disk stayed in "Thaw needed"): the first Thawed boot after a
     # Frozen time always reads Frozen (the marker went back to the frozen image), so the Console's "✅ It is Thawed - run now" tells the agent so:
     # this boot counts as Thawed (df_state.json) and the waiting fixes run at once
@@ -648,7 +653,7 @@ function A-Do([string]$kind, $a, [string]$by, [string]$id) {
     '^(clean_plan)$' { $p = PD-AndroidPlan; $S.cleanGB = $p.gb; @{ ok = $true; txt = "Clean now will free ≈ $($p.gb) GB ($($p.items.Count) folders)"; data = @{ gb = $p.gb; items = @($p.items | Select-Object -First 60) } } }
     '^(undo)$'       { @{ ok = $true; txt = (PD-Undo $a.undo) } }
     '^(save_usb)$'   { $u = A-Usb -Force; @{ ok = [bool]$u; txt = $(if ($u) { "Saved to $u" } else { 'No pendrive' }) } }
-    '^(loader_log)$' { $lf = Join-Path $PD.Root 'log\loader.log'; @{ ok = $true; txt = 'Last updater log lines'; data = @($(if (Test-Path $lf) { Get-Content $lf -Tail 30 } else { 'no log' })) } }   # 1.25 read-only
+    '^(loader_log)$' { $lf = Join-Path $PD.Root 'log\loader.log'; @{ ok = $true; txt = 'Last updater log lines'; data = $(if (Test-Path $lf) { ((Get-Content $lf -Tail 30) -join "`n") } else { 'no log' }) } }   # 1.25 read-only
     '^(wall_sync)$'  { A-SyncPc; PD-Cfg -Force | Out-Null; A-Wall -Full; $ws = PD-ReadJson (Join-Path (A-WallDir) 'state.json'); @{ ok = $true; txt = 'Desktop background: ' + [string]$ws.sig.Split('|')[0] } }
     # 1.111 (user, 03-Dec-2026: "build screenshot - light on the server, few tokens"): the tray (in the user's session) takes ONE small JPEG,
     # this agent puts it in lab/shot/<hwid> (one slot per PC, overwritten; deleted after 24 h). Read-only; the PC shows a note.
@@ -928,6 +933,9 @@ function A-Watch {
     if ($e.k -eq 'wupg') { PD-Alert 'winupg' ("🪟 $env:COMPUTERNAME: " + $e.txt) ($e.prog + ' from ' + $e.dir + ' - a Windows upgrade program is running on this PC') 'amber' }
   }
   if ($new) { PD-WriteJson $sf $S.wseen }
+  # 1.134 proc_info: a program asked for earlier is running now -> its details as one event + one push (then no more looking for it)
+  $pw = PD-ProcWatch (Join-Path $PD.Root 'state\procwatch.json')
+  if ($pw) { PD-Event 'procinfo' '🔎' ('Found running: ' + ($pw.names -join ', ')) @{ msg = [string]$pw.txt } | Out-Null; PD-Alert 'procinfo' ("🔎 $env:COMPUTERNAME`: " + ($pw.names -join ', ') + ' is running') 'PC Doctor saved where it runs from and what started it.' 'amber' }
   # stuck at ~100%: the last 5 one-minute samples all high (CPU >= 90 or disk busy >= 95)
   $r = @($S.ring); if ($r.Count -ge 5) {
     $last5 = @($r[($r.Count - 5)..($r.Count - 1)]); $hi = @($last5 | Where-Object { [int]$_.cpu -ge 90 -or [int]$_.busy -ge 95 }).Count

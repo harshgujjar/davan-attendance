@@ -503,3 +503,63 @@ function PD-UsbCheck {   # 1.121 (user, 04-Dec-2026, NUTANA1: HP 1020 plugged by
   try { $o += 'Drivers installed (HP / Canon): ' + ((@(Get-CimInstance Win32_PrinterDriver -ErrorAction SilentlyContinue | ForEach-Object { ([string]$_.Name).Split(',')[0] } | Where-Object { $_ -match 'HP|LaserJet|Canon' }) | Sort-Object -Unique) -join '; ') } catch {}
   ($o -join "`n")
 }
+
+# ---------- 1.134 proc_info (user, 01-Jan-2027, GUJJAR: AddInProcess takes half the processor - where is it from, what starts it?) - READ-ONLY: stops, changes and deletes nothing ----------
+function PD-ProcNames($v) { @(([string]$v) -split '[,;|]' | ForEach-Object { ($_.Trim() -replace '(?i)\.exe$', '') } | Where-Object { $_ -match '^[\w][\w .+()-]{0,60}$' } | Select-Object -First 5) }
+function PD-HideSecrets([string]$txt) { $txt -replace '(?i)((?:pass(?:word|wd)?|pwd|token|secret|api[-_]?key|auth(?:orization)?)["'']?\s*[=: ]\s*)("[^"]*"|\S+)', '$1***' }
+function PD-FileFacts([string]$f) {
+  if (!$f) { return 'file: not readable' }
+  if (!(Test-Path -LiteralPath $f)) { return "file: $f (NOT on the disk now)" }
+  $r = "file: $f"
+  try { $i = Get-Item -LiteralPath $f -Force; $r += ' | ' + [math]::Round($i.Length / 1KB) + ' KB, put there ' + $i.CreationTime.ToString('dd MMM yyyy HH:mm') + ' | maker: ' + $i.VersionInfo.CompanyName + ' | product: ' + $i.VersionInfo.ProductName } catch {}
+  try { $g = Get-AuthenticodeSignature -LiteralPath $f; $r += ' | signature: ' + $g.Status + $(if ($g.SignerCertificate) { ' (' + (([string]$g.SignerCertificate.Subject -split ',')[0]) + ')' } else { '' }) } catch {}
+  try { $r += ' | sha256 ' + (Get-FileHash -Algorithm SHA256 -LiteralPath $f).Hash.ToLower() } catch {}
+  $r
+}
+# the running copies: path, command line, owner, connections and the chain of programs that started them
+function PD-ProcLive([string[]]$names) {
+  $o = @(); $all = @(Get-CimInstance Win32_Process -ErrorAction Stop); $by = @{}; foreach ($x in $all) { $by[[int]$x.ProcessId] = $x }
+  foreach ($x in @($all | Where-Object { $names -contains ([string]$_.Name -replace '(?i)\.exe$', '') } | Select-Object -First 6)) {
+    $o += 'RUNNING ' + $x.Name + ' (pid ' + $x.ProcessId + '), started ' + $(if ($x.CreationDate) { $x.CreationDate.ToString('dd MMM HH:mm:ss') } else { '?' }) + ', processor time used ' + [math]::Round(([double]$x.KernelModeTime + [double]$x.UserModeTime) / 600000000, 1) + ' min, memory ' + [math]::Round([double]$x.WorkingSetSize / 1MB) + ' MB (private ' + [math]::Round([double]$x.PrivatePageCount / 1KB) + ' MB)'
+    $o += '  ' + (PD-FileFacts ([string]$x.ExecutablePath)); $o += '  command line: ' + (PD-HideSecrets ([string]$x.CommandLine))
+    try { $w = Invoke-CimMethod -InputObject $x -MethodName GetOwner -ErrorAction Stop; $o += '  user: ' + $w.Domain + '\' + $w.User } catch {}
+    try { $cn = @(Get-NetTCPConnection -OwningProcess $x.ProcessId -ErrorAction Stop | Where-Object { $_.RemotePort -gt 0 } | Select-Object -First 8 | ForEach-Object { $_.RemoteAddress + ':' + $_.RemotePort + ' ' + $_.State }); $o += '  internet connections: ' + $(if ($cn.Count) { $cn -join ', ' } else { 'none' }) } catch { $o += '  internet connections: none' }
+    $cur = $x; for ($i = 1; $i -le 6; $i++) {
+      $up = $by[[int]$cur.ParentProcessId]
+      if (!$up -or [int]$up.ProcessId -eq 0 -or ($up.CreationDate -and $cur.CreationDate -and $up.CreationDate -gt $cur.CreationDate)) { $o += '  started by: pid ' + $cur.ParentProcessId + ' (already closed)'; break }
+      $o += '  started by: ' + $up.Name + ' (pid ' + $up.ProcessId + ') ' + $up.ExecutablePath + ' | ' + (PD-HideSecrets ([string]$up.CommandLine))
+      if ([string]$up.Name -match '^(services|explorer|wininit|winlogon|System)(\.exe)?$') { break }; $cur = $up }
+    if ($x.CreationDate) { $near = @($all | Where-Object { $_.ProcessId -ne $x.ProcessId -and $_.CreationDate -and [math]::Abs(($_.CreationDate - $x.CreationDate).TotalSeconds) -le 60 } | Select-Object -First 10 | ForEach-Object { $_.Name + ' (' + $_.ExecutablePath + ')' }); if ($near.Count) { $o += '  started within a minute of it: ' + ($near -join ', ') } }
+  }
+  $o
+}
+function PD-ProcInfo([string[]]$names) {
+  $o = @('Asked: ' + ($names -join ', ') + ' | ' + (Get-Date).ToString('dd MMM yyyy HH:mm'))
+  try { $lv = @(PD-ProcLive $names); if ($lv.Count) { $o += $lv } else { $o += 'Not running right now.' } } catch { $o += 'Programs: ' + $_.Exception.Message }
+  foreach ($n in $names) { try { $pf = @(Get-ChildItem "$env:SystemRoot\Prefetch\$n.EXE-*.pf" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 3); foreach ($x in $pf) { $o += "Last start of $n (Windows Prefetch): " + $x.LastWriteTime.ToString('dd MMM HH:mm') + ' ' + $x.Name } } catch {} }
+  # what starts by itself on this PC
+  $keys = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run') +
+    @(Get-ChildItem 'Registry::HKEY_USERS' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^S-1-5-21-[\d-]+$' } | ForEach-Object { "Registry::HKEY_USERS\$($_.PSChildName)\Software\Microsoft\Windows\CurrentVersion\Run"; "Registry::HKEY_USERS\$($_.PSChildName)\Software\Microsoft\Windows\CurrentVersion\RunOnce" })
+  foreach ($k in $keys) { $it = Get-ItemProperty $k -ErrorAction SilentlyContinue; if ($it) { foreach ($q in @($it.PSObject.Properties | Where-Object { $_.Name -notmatch '^PS(Path|ParentPath|ChildName|Drive|Provider)$' })) { $o += 'Startup entry: ' + $q.Name + ' = ' + (PD-HideSecrets ([string]$q.Value)) } } }
+  try { foreach ($d in @("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Startup") + @(Get-ChildItem 'C:\Users' -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName)\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup" })) { foreach ($x in @(Get-ChildItem $d -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'desktop.ini' })) { $tg = ''; if ($x.Extension -eq '.lnk') { try { $ln = (New-Object -ComObject WScript.Shell).CreateShortcut($x.FullName); $tg = ' -> ' + $ln.TargetPath + ' ' + $ln.Arguments } catch {} }; $o += 'Startup folder: ' + $x.FullName + (PD-HideSecrets $tg) } } } catch {}
+  try { foreach ($x in @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -notlike '\Microsoft\*' -and $_.State -ne 'Disabled' } | Select-Object -First 60)) { $o += 'Timed task: ' + $x.TaskPath + $x.TaskName + ' -> ' + (PD-HideSecrets ((@($x.Actions | ForEach-Object { [string]$_.Execute + ' ' + [string]$_.Arguments }) -join ' ; '))) } } catch { $o += 'Timed tasks: ' + $_.Exception.Message }
+  try { foreach ($x in @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -like '\Microsoft\*' -and $_.State -ne 'Disabled' })) { $ac = (@($x.Actions | ForEach-Object { [string]$_.Execute + ' ' + [string]$_.Arguments }) -join ' ; '); if ($ac -match '(?i)\\Users\\|\\ProgramData\\(?!Microsoft\\)|\\Temp\\|powershell|mshta|wscript|cscript|regsvcs|regasm|installutil|addinprocess') { $o += 'Timed task (under a Microsoft name): ' + $x.TaskPath + $x.TaskName + ' -> ' + (PD-HideSecrets $ac) } } } catch {}
+  try { foreach ($x in @(Get-CimInstance Win32_Service -ErrorAction Stop | Where-Object { $_.State -eq 'Running' -and $_.PathName -and ($_.PathName -notmatch '(?i)^"?C:\\(Windows\\(System32|servicing|Microsoft\.NET)|Program Files)' -or $names -contains [IO.Path]::GetFileNameWithoutExtension(($_.PathName -replace '(?i)^"?(.+?\.exe).*$', '$1'))) } | Select-Object -First 30)) { $o += 'Service: ' + $x.Name + ' (' + $x.DisplayName + ', ' + $x.StartMode + ') -> ' + (PD-HideSecrets ([string]$x.PathName)) } } catch {}
+  try { foreach ($cl in 'CommandLineEventConsumer', 'ActiveScriptEventConsumer') { foreach ($x in @(Get-CimInstance -Namespace root\subscription -ClassName $cl -ErrorAction SilentlyContinue)) { $w = [string]$x.CommandLineTemplate + [string]$x.ScriptFileName + [string]$x.ScriptText; $o += "Hidden WMI starter ($cl): " + $x.Name + ' -> ' + (PD-HideSecrets $w.Substring(0, [math]::Min(300, $w.Length))) } } } catch {}
+  # what Windows Defender found before, and what it was told to skip
+  try { $nm = @{}; foreach ($x in @(Get-MpThreat -ErrorAction Stop)) { $nm[[string]$x.ThreatID] = [string]$x.ThreatName + $(if ($x.IsActive) { ' (STILL ACTIVE)' } else { '' }) }
+    $dt = @(Get-MpThreatDetection -ErrorAction Stop | Sort-Object InitialDetectionTime -Descending); $o += 'Defender found: ' + $dt.Count + ' (newest 15 below)'
+    foreach ($x in ($dt | Select-Object -First 15)) { $o += '  ' + $x.InitialDetectionTime.ToString('dd MMM yyyy HH:mm') + ' ' + $nm[[string]$x.ThreatID] + ' | handled: ' + $x.ActionSuccess + ' | ' + ((@($x.Resources) | Select-Object -First 2) -join ' ; ') } } catch { $o += 'Defender history: not readable' }
+  try { $mp = Get-MpPreference -ErrorAction Stop; $ex = @($mp.ExclusionPath) + @($mp.ExclusionProcess) + @($mp.ExclusionExtension) | Where-Object { $_ }; $o += 'Defender is told to skip: ' + $(if (@($ex).Count) { @($ex) -join ' ; ' } else { 'nothing' }) } catch {}
+  $r = (@($o | ForEach-Object { $ln2 = [string]$_; $ln2.Substring(0, [math]::Min(900, $ln2.Length)) }) -join "`n"); $r.Substring(0, [math]::Min(40000, $r.Length))
+}
+# The program comes and goes: proc_info keeps looking for it (once a minute, args.days, normally 7) and saves one report when it is running, then stops looking.
+function PD-ProcWatch([string]$file) {
+  $w = PD-ReadJson $file; if (!$w) { return $null }
+  $left = @($w.names | Where-Object { $_ }); if (!$left.Count -or (PD-NowMs) -gt [int64]$w.until) { Remove-Item $file -Force -ErrorAction SilentlyContinue; return $null }
+  $hit = @($left | Where-Object { Get-Process -Name $_ -ErrorAction SilentlyContinue }); if (!$hit.Count) { return $null }
+  $live = @(PD-ProcLive $hit); if (!$live.Count) { return $null }
+  $rest = @($left | Where-Object { $hit -notcontains $_ })
+  if ($rest.Count) { PD-WriteJson $file @{ names = $rest; until = [int64]$w.until } } else { Remove-Item $file -Force -ErrorAction SilentlyContinue }
+  @{ names = $hit; txt = (($live -join "`n")) }
+}
