@@ -2,6 +2,10 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2070 · 01-Jan-2027 IST
+User: "morning / afternoon is now removed, we run class whole day and Saturday is holiday" and "this is dropdown, make it chips". Sections are "Section (A)"; the shift column, its import button and the shift badges are gone; old semesters still open as saved. Edit Allocation: course and semester are chips with subject counts. Saturday was already off for degree classes (working days 81).
+No new reads or writes. Pairs with website v11.142 and davan-scraper portal_alloc.py (renames the live list). _aleChips, aleChip, _aleSecs, _metaNoShift, normalizeSection, classSettingsRender.
+
 ## v2069 · 01-Jan-2027 IST
 User: "allocate the faculty as per subject, its been done in my davandvg.com, take it from there". The allocation comes from the college portal by itself (davan-scraper tools/portal_alloc.py, after the college scrape, once a day); only portal changes are taken, swaps made in Edit Allocation stay.
 Traps closed: what goes to the students (davan_pub/allocations) is always the saved live list read fresh, never the page's memory (the built-in 2025-26 list had reached the students); that built-in list is used in 2025-26 only; Activate & Go Live keeps the live list / timetable of the same semester and never puts last year's untouched copy live. One extra read (~15 KB) per allocation or timetable save.

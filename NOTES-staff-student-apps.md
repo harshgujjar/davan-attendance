@@ -3,7 +3,7 @@ Read this for work on index.src.html (staff app), student_portal.html, the widge
 
 
 ## OPEN (1-Jan-2027): Even timetable
-- Allocation of 2026-27 Even is live (67 rows, 9 classes, from the portal). The Even TIMETABLE is still to be made: the live one is the Odd one, students see it until a new one is saved.
+- Allocation of 2026-27 Even is live (67 rows, 9 classes, from the portal). The Even TIMETABLE is still to be made: the live one is the Odd one, the student website hides it until a new one is saved. Rules: whole day, Monday to Friday, no shifts (user, 1-Jan-2027).
 - Edit Timetable proposal given to the user, NOT built (waits for his "build it"): details in davan-scraper docs/SEMESTER-CHANGE.md, "Timetable".
 
 ## 📋 College event details (1-Jan-2027, staff v2066) - BUILT
