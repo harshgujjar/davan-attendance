@@ -2,6 +2,11 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2066 · 01-Jan-2027 IST
+User: "Details of the event page ... build it". Academic Calendar import also reads the Excel's details page and the coordinator column: a Details button on each event (in charge, support staff, ready by, expected, remarks, DoP), a home card "Your college events" for the people in charge and "Coming events and who is in charge" for Principal / admin / manager / VP. Republic Day, Independence Day and Gandhi Jayanti are full holidays even without H. Staff only: students' calendar never carries the details.
+Data: Firestore app_data/academic_calendar.details (same document as the events; one read after login for the home card). Reminders by push: cloud job in davan-scraper (tools/cal_remind.py, daily 7:07 am), registry key cal_duty.
+calDetFrom, calDetLines, calIsNamed, calDutyOf, calDetOpen, calDutyCard, calImportConfirm, calRenderTable.
+
 ## v2065 · 01-Jan-2027 IST
 User: "build it ... sem by sem the app should be self independent, all traps closed permanently". Starting a new semester (calendar import, Session Configuration, Activate & Go Live) first makes ONE full copy of the old one for both apps, reads it back and counts it, then moves the students (1, 3, 5 to 2, 4, 6; into Odd Sem 6 passes out), then sets the dates; any error stops before a change. Admin Settings has a Semester Archive card with every saved copy. Internals cut-offs, permissions, entries and logs dated before the semester's first day no longer count. Removed: "Archive TT as 2025-26", the question that could delete day attendance.
 Data: writes DB2 davan_pub/archive/<key>, DB2 portal_students (class, semester, status), Firestore semesters_<key>, backups_<key>_<date>, app_data/archive_index; a few MB once per semester. Pairs with student website v11.140 and the cloud scraper v114, which makes the same copy by itself.

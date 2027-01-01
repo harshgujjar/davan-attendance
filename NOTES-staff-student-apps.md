@@ -1,6 +1,9 @@
 # NOTES - Staff app, student portal / widgets, results, library, placement, meter and other apps
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
+## 📋 College event details (1-Jan-2027, staff v2066) - BUILT
+Details page of the calendar Excel -> Firestore app_data/academic_calendar.details, keyed by event id. Reader + name rules: src/index.src.html calDetFrom / calIsNamed; the same name rules in davan-scraper tools/cal_remind.py (7:07 am push). Staff only, never in davan_pub/calendar.
+
 ## 📦 New semester + archive (1-Jan-2027, staff v2065, portal v11.140) - BUILT
 How it works, rules and tests: davan-scraper docs/SEMESTER-CHANGE.md. One copy shape from two places (semArchiveAll here, sem_archive.py in the cloud): change both together.
 OPEN: watch the first import (Even 2026-27, starts 4-Jan-2027) and the first attendance run after it. Phone app: class notices to passed-out students are fixed in the source, comes with its next build.
