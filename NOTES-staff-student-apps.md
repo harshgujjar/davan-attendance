@@ -20,6 +20,7 @@ Read this for work on index.src.html (staff app), student_portal.html, the widge
 4. Instagram "Latest from Davan" 4 or 5 times a day in place of once.
 5. Publish page p39 / p40 to all (public p37 has the Grow league error); it also goes with Davan 39 after Resume.
 6. On 31-Dec he wanted students to see only "starts on 4 January", no 11-January line. Davan 39 says "Classes start on Mon 11 Jan" (told him before building, he said build). If he minds: text in Pages.early and main.js erlPg.
+**Harmless leftover:** "sem" in student-app-ver.json still ends 2027-04-21. It is only a fallback between two semesters; the saved calendar dates (to 3-May) always win. Put the next semester's dates there when known.
 **To check**
 - 2-Jan 7:50 am: did the 7:30 greeting play (PLAN.md).
 - Davan 39 on a real phone: page 2 and Study, Timetable.
