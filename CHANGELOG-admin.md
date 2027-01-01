@@ -2,6 +2,10 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2068 · 01-Jan-2027 IST
+User: "it should be proper colour coded ... build it". The calendar sent to students (davan_pub/calendar) has short names with a colour dot (red holiday, orange internal, purple VACC, blue event, green semester dates) and a first line that names the semester (one day only, sem: 1). "Internal Assessment - I" goes out as "1st Internal (IA-1)", which the student website needs to match the eligibility line. Staff keep the full names. No extra reads or writes.
+Pairs with student website v11.141 and davan-scraper v116 (stu_feed.py stu_name has the same rules, tests compare them). calStuName, calIntNo, _normCalForPortal.
+
 ## v2067 · 01-Jan-2027 IST
 The calendar push to the student database also sends the new semester's holiday list (davan_pub/session_config.holidays); last semester's list stayed until the next attendance run. No extra writes. _autoPushCalendarToPortal.
 
