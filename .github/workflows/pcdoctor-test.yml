@@ -69,6 +69,15 @@ jobs:
           $bad = @(); if ($x -notmatch 'RUNNING PING') { $bad += 'not found' }; if ($x -notmatch 'started by: cmd\.exe') { $bad += 'no parent' }; if ($x -notmatch 'signature: Valid') { $bad += 'no signature' }; if ($x -match 'SECRET123') { $bad += 'secret shown' }; if ($x -notmatch 'Defender') { $bad += 'no Defender line' }
           if (!$r -or $r.txt -notmatch 'RUNNING PING' -or !$gone) { $bad += 'the look did not report once' }; if ($sw.Elapsed.TotalSeconds -gt 90) { $bad += 'too slow' }
           if ($bad.Count) { Write-Host "::error::proc_info: $($bad -join ', ')"; exit 1 }; exit 0
+      - name: Defender skip list - take one item off (setting + policy), then Undo
+        run: |
+          . .\pcdoctor\src\common.ps1; . .\pcdoctor\src\checks.ps1; . .\pcdoctor\src\fixes.ps1; $PD.Test = $true   # never touch DB5 from the runner
+          $k = "$PD_DEFPOL\Processes"; New-Item $k -Force | Out-Null; New-ItemProperty $k -Name 'pdtest.exe' -Value 0 -PropertyType String -Force | Out-Null; New-ItemProperty $k -Name 'keepme.exe' -Value 0 -PropertyType String -Force | Out-Null
+          try { Add-MpPreference -ExclusionProcess 'pdtest.exe' -ErrorAction Stop; 'setting added too' } catch { "Defender setting: $($_.Exception.Message)" }
+          $a = [pscustomobject]@{ item = 'pdtest.exe' }; if ((PD-Verify 'defender_unskip' $a).ok) { Write-Host '::error::item not seen on the list'; exit 1 }
+          $r = Fix-defender_unskip $a; "$($r.ok) - $($r.txt)"; $v = PD-Verify 'defender_unskip' $a; "$($v.ok) - $($v.txt)"; if (!$r.ok -or !$v.ok) { Write-Host '::error::item not removed'; exit 1 }
+          if (@((Get-Item $k).GetValueNames()) -notcontains 'keepme.exe') { Write-Host '::error::another item was removed'; exit 1 }
+          PD-Undo ($r.undo | ConvertTo-Json -Depth 9 | ConvertFrom-Json); $n = @((Get-Item $k).GetValueNames()); "after undo: $($n -join ', ')"; if ($n -notcontains 'pdtest.exe' -or $n -notcontains 'keepme.exe') { Write-Host '::error::undo did not work'; exit 1 }; exit 0
       - name: Safe-Mode service compiles
         run: |
           $s = Get-Content pcdoctor\src\install.ps1 -Raw; $cs = [regex]::Match($s, "(?s)\`$cs = @'\r?\n(.*?)\r?\n'@").Groups[1].Value
