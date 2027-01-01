@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      4.3
+// @version      4.4
 // @description  Copies the Meesho catalog form, the Meesho orders and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://sellercentral.amazon.in/*
@@ -28,7 +28,7 @@
   /* v4.2 (user: "when I open it, it should be ready and up to date"): on every page the newest watcher is asked for first and run from our own site. Tampermonkey itself looks
      only after the browser was open for an hour. No internet, or the page does not allow it: the last saved copy, else this one. Only the newer number ever runs. */
   function boot() {
-    var A = 'https://harshgujjar.github.io/davan-attendance/', ME = '4.3', over = false;
+    var A = 'https://harshgujjar.github.io/davan-attendance/', ME = '4.4', over = false;
     function num(v) { var p = String(v || '').split('.'); return (+p[0] || 0) * 1000 + (+p[1] || 0); }
     function get(u, ms, cb) { var d = 0, f = function (t) { if (!d) { d = 1; cb(t); } }; setTimeout(function () { f(''); }, ms + 500); try { GM_xmlhttpRequest({ method: 'GET', url: u, timeout: ms, onload: function (r) { f(r.status === 200 ? r.responseText : ''); }, onerror: function () { f(''); }, ontimeout: function () { f(''); } }); } catch (e) { f(''); } }
     function good(c) { return c && num(c.v) > num(ME) && String(c.s).indexOf("VER = '" + c.v + "'") > 0 && /^\/\/ ==UserScript==/.test(c.s); }
@@ -39,7 +39,7 @@
       get(A + 'business-watch.user.js?v=' + v, 9000, function (s) { var c = { v: v, s: s }; if (good(c)) { GM_setValue('code', c); go(c); } else go(old); }); });
   }
   function main() {
-  var seen = '', VER = '4.3', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '4.4', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -70,13 +70,13 @@
     /* v3.7: drag it by the black bar, − makes it small, + opens it; place and size are remembered */
     r.innerHTML = '<div id="p" style="position:fixed;z-index:2147483647;background:#fff;color:#111;border:1px solid #ccc;border-radius:14px;box-shadow:0 8px 28px #0004;font:13px system-ui,sans-serif;overflow:hidden"><div id="h" style="background:#0E0F12;color:#fff;padding:8px 12px;cursor:move;display:flex;justify-content:space-between;align-items:center;gap:8px;user-select:none;touch-action:none"><span><b>My Business · Amazon</b> <small>v' + VER + '</small></span><span id="x" title="Small or full" style="cursor:pointer;padding:0 6px;font-weight:700;font-size:18px">−</span></div><div id="c" style="padding:8px 12px 10px;max-height:78vh;overflow:auto"><div id="s"></div></div></div>';
     var s = r.getElementById('s'), pos = GM_getValue('azPos', { r: 12, b: 12 }), small = GM_getValue('azMin', false);
-    function place() { var p = r.getElementById('p'); pos.r = Math.max(0, Math.min(Math.max(0, innerWidth - 120), pos.r)); pos.b = Math.max(0, Math.min(Math.max(0, innerHeight - 40), pos.b)); p.style.right = pos.r + 'px'; p.style.bottom = pos.b + 'px'; p.style.width = small ? '215px' : '300px'; r.getElementById('c').style.display = small ? 'none' : ''; r.getElementById('x').textContent = small ? '+' : '−'; }
+    function place() { var p = r.getElementById('p'); pos.r = Math.max(0, Math.min(Math.max(0, innerWidth - 120), pos.r)); p.style.width = small ? '215px' : '300px'; var cc = r.getElementById('c'); cc.style.display = small ? 'none' : ''; cc.style.maxHeight = Math.max(80, innerHeight - 80) + 'px'; var hh = p.offsetHeight || 40; pos.b = Math.max(0, Math.min(Math.max(0, innerHeight - hh - 6), pos.b)); p.style.right = pos.r + 'px'; p.style.bottom = pos.b + 'px'; r.getElementById('x').textContent = small ? '+' : '−'; }
     r.getElementById('x').onclick = function () { small = !small; GM_setValue('azMin', small); place(); };
     r.getElementById('h').onpointerdown = function (d) { if (d.target.id === 'x') return; var sx = d.clientX, sy = d.clientY, x = pos.r, y = pos.b;
       function mv(m) { pos = { r: x - (m.clientX - sx), b: y - (m.clientY - sy) }; place(); }
       function up() { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); GM_setValue('azPos', pos); }
       addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); d.preventDefault(); };
-    place(); addEventListener('resize', place);
+    place(); addEventListener('resize', place); var ph = 0; setInterval(function () { var h = r.getElementById('p').offsetHeight; if (h !== ph) { ph = h; place(); } }, 400);
     function status(t) { if (t !== said) { said = t; s.textContent = t; } }
     function ask() { if (r.getElementById('code')) return; said = ''; s.innerHTML = '<div>Paste the setup code from the app (Settings → Laptop watcher).</div><input id="code" type="password" style="width:100%;box-sizing:border-box;margin:6px 0;padding:6px"><button id="go">Connect</button>';
       r.getElementById('go').onclick = function () { GM_setValue('setup', r.getElementById('code').value.trim()); if (!setup()) { GM_setValue('setup', ''); r.getElementById('code').value = ''; return; } s.textContent = 'Connected'; }; }
@@ -153,16 +153,18 @@
     /* ---- v4.3 (user: "highlight what is not filled; filled: show the data; not filled: show empty"): every box of this tab as one line with Amazon's own title ---- */
     var NAMES = { title_differentiation: 'Item Highlight', brand: 'Brand Name', externally_assigned_product_identifier: 'External Product ID', item_name: 'Item Name', recommended_browse_nodes: 'Recommended Browse Nodes', contribution_sku: 'SKU', product_description: 'Product Description', bullet_point: 'Bullet Point', external_product_information: 'HSN Code', item_type_name: 'Item Type Name', included_components: 'Included Components' };
     var FTAG = /^(input|textarea|select|kat-input|kat-textarea|kat-dropdown|kat-predictive-input|kat-radiobutton)$/, SWT = /^(kat-toggle|kat-switch|kat-checkbox)$/, NOT = /^this product does(?: not|n['’]t) have an? (.+?)\.?$/i, SIDE = /(unit|type|language_tag|marketplace_id)(-value)?$/i;
-    function isSw(e) { return SWT.test(e.tagName.toLowerCase()) || e.getAttribute('role') === 'switch' || e.tagName === 'INPUT' && e.getAttribute('type') === 'checkbox'; }
-    function swOn(e) { var c; try { c = (e.wrappedJSObject || e).checked; } catch (x) {} if (c === true) return true; var a = e.getAttribute('checked'); if (c === undefined && a !== null && a !== 'false' || e.getAttribute('aria-checked') === 'true') return true; var i = (e.shadowRoot || e).querySelector('input,[role=switch],[role=checkbox]'); return !!(i && (i.checked === true || i.getAttribute('aria-checked') === 'true')); }
-    function swPress(e) { e.click(); setTimeout(function () { if (swOn(e)) return; var i = (e.shadowRoot || e).querySelector('input,button,[role=switch],[role=checkbox],label'); if (i) i.click(); }, 500); }
-    function showOf(el) { var v = valOf(el), i, L; if (!v) return ''; try { if (el.tagName === 'SELECT') return el.selectedOptions[0].textContent.trim() || v; L = JSON.parse(el.getAttribute('options') || 'null'); i = L && L.filter(function (x) { return String(x.value) === v; })[0]; if (i) return String(i.name || i.label || v); } catch (e) {} i = el.shadowRoot && el.shadowRoot.querySelector('input'); return i && i.value && i.value.trim() || v; }
+    function sr_(e) { try { return e.shadowRoot || e.openOrClosedShadowRoot || null; } catch (x) { return null; } }
+    function isSw(e) { var t = e.tagName.toLowerCase(); return SWT.test(t) || t.indexOf('-') > 0 && /toggle|switch/.test(t) || e.getAttribute('role') === 'switch' || e.tagName === 'INPUT' && e.getAttribute('type') === 'checkbox'; }
+    function swOn(e) { var c; try { c = (e.wrappedJSObject || e).checked; } catch (x) {} if (c === true) return true; var a = e.getAttribute('checked'); if (c === undefined && a !== null && a !== 'false' || e.getAttribute('aria-checked') === 'true') return true; var i = (sr_(e) || e).querySelector('input,[role=switch],[role=checkbox]'); return !!(i && (i.checked === true || i.getAttribute('aria-checked') === 'true')); }
+    function swPress(e) { e.click(); setTimeout(function () { if (swOn(e)) return; var i = (sr_(e) || e).querySelector('input,button,[role=switch],[role=checkbox],label'); if (i) i.click(); }, 500); }
+    function showOf(el) { var v = valOf(el), i, L; if (!v) return ''; if (/^\d{6,}$/.test(v)) { var w = /[^\n>]{3,60}(?: > [^\n>]{2,60})+/.exec(((sr_(el) || el).textContent || '') + '\n' + [].map.call((sr_(el) || el).querySelectorAll('input'), function (q) { return q.value; }).join('\n')); if (w) return w[0].trim(); } try { if (el.tagName === 'SELECT') return el.selectedOptions[0].textContent.trim() || v; L = JSON.parse(el.getAttribute('options') || 'null'); i = L && L.filter(function (x) { return String(x.value) === v; })[0]; if (i) return String(i.name || i.label || v); } catch (e) {} i = sr_(el) && sr_(el).querySelector('input'); return i && i.value && i.value.trim() || v; }
     function formRows() {
-      var R = [], T = [], cur = null, title = '', req = false, sw = null, swAt = 0, n = 0, wait = null, keys = {};
+      var R = [], T = [], cur = null, title = '', req = false, sw = null, swAt = 0, n = 0, wait = null, keys = {}, star = {}, same = {};
       function row(t, q) { cur = { t: t, req: q, k: [], sw: null }; R.push(cur); return cur; }
       function label(t) { var m = NOT.exec(t); if (!m) return; var w = sw && n - swAt < 14 ? sw : null, x = cur || row(title || m[1], req); if (x.sw) return; x.what = m[1]; if (w) { x.sw = w; sw = null; } else { wait = x; } }
       function text(t) {
-        n++; var m = /^(?:\*\s*)?(.*?)\s*Feedback$/.exec(t);
+        n++; if (t === T[T.length - 1] && t !== '*') return; if (/^\*/.test(t) && t.length > 1 || T[T.length - 1] === '*' && t !== '*') star[t.replace(/^\*\s*/, '')] = 1; if (/\S\s*\*$/.test(t)) star[t.replace(/\s*\*$/, '')] = 1;
+        var m = /^(?:\*\s*)?(.*?)\s*Feedback$/.exec(t);
         if (m) { var i = T.length - 1, st = /^\*/.test(t), ti = m[1]; if (!ti) { while (i >= 0 && T[i] === '*') { st = true; i--; } ti = T[i] || ''; i--; } if (/^\*/.test(ti) || T[i] === '*') st = true; title = ti.replace(/^\*\s*/, '').replace(/\s*\*$/, ''); req = st; cur = null; sw = null; wait = null; return; }
         label(t); T.push(t); if (T.length > 6) T.shift();
       }
@@ -171,12 +173,13 @@
         if (e.nodeType === 1) {
           var tag = e.tagName.toLowerCase(); if (/^(script|style|option|noscript|template)$/.test(tag)) return; n++;
           if (!inSw && isSw(e)) { inSw = true; if (wait) { wait.sw = e; wait = null; } else { sw = e; swAt = n; } var la = e.getAttribute('label') || e.getAttribute('aria-label'); if (la) label(la.trim()); }
+          else if (/^kat-(label|link|button|text|tooltip|heading)/.test(tag)) { var ta = (e.getAttribute('text') || e.getAttribute('label') || '').replace(/\s+/g, ' ').trim(); if (ta) text(ta); }
           var name = e.getAttribute('name'), type = e.getAttribute('type');
           if (name && FTAG.test(tag) && LISTING.test(name) && !NEVER.test(name) && !/^(hidden|password|file|checkbox)$/.test(type || '') && !/audience(?!=ALL)|language_tag|marketplace_id/.test(name)) {
             var k = name.replace(/^medeaForm-/, ''), ra = tag === 'kat-radiobutton' || type === 'radio', on = ra && (e.checked || e.hasAttribute('checked')), v = ra ? on ? e.getAttribute('label') || valOf(e) : '' : showOf(e);
-            if (keys[k]) { if (v && !keys[k].v) keys[k].v = v; } else { var x = cur || row(title || NAMES[k.split('-')[0]] || nice(k), title ? req : false); if (!title) cur = null; keys[k] = { k: k, el: e, v: v }; x.k.push(keys[k]); }
+            if (keys[k]) { if (v && !keys[k].v) keys[k].v = v; } else { if (!title) cur = same[k.split('-')[0]] || null; var x = cur || row(title || NAMES[k.split('-')[0]] || nice(k), title ? req : !!star[NAMES[k.split('-')[0]]]); if (!title) same[k.split('-')[0]] = cur; keys[k] = { k: k, el: e, v: v }; x.k.push(keys[k]); }
           }
-          if (tag === 'select') return; if (e.shadowRoot) go(e.shadowRoot, inSw);
+          if (tag === 'select') return; if (sr_(e)) go(sr_(e), inSw);
         }
         for (var c = e.firstChild; c; c = c.nextSibling) go(c, inSw);
       })(document.body, false);
@@ -186,12 +189,20 @@
         x.say = x.off ? 'No ' + x.what + ' (switch on)' : f.length ? f.map(function (b) { var u = x.k.filter(function (y) { return y !== b && y.v && SIDE.test(y.k) && y.k.split('-').slice(0, -1).join('-').indexOf(b.k.split('-').slice(0, -1).join('-')) === 0; })[0]; return b.v + (u && /unit/i.test(u.k) ? ' ' + u.v : ''); }).join(' · ').slice(0, 90) + (x.st === 1 ? ' (' + f.length + ' of ' + main.length + ')' : '') : 'EMPTY'; return x;
       });
     }
+    /* the brand box had no switch beside it: log how Amazon built that row (names of parts only), so it can be corrected without asking him */
+    function diag(el) {
+      var p = el, q, n = 0, out = ''; while ((q = p.parentNode || p.host) && q !== document.body && n++ < 14) { p = q; if (/does not have a brand/i.test(all_(p))) break; }
+      (function go(e, d) { if (e.nodeType === 3) { var t = e.textContent.trim(); if (t) out += '"' + t.slice(0, 40) + '"'; return; } if (e.nodeType === 1) { if (/^(script|style|svg|path)$/i.test(e.tagName)) return; out += '<' + e.tagName.toLowerCase() + [].map.call(e.attributes, function (a) { return /^(class|style|d|data-.*|options)$/.test(a.name) ? '' : ' ' + a.name + '=' + a.value.slice(0, 40); }).join('') + '>'; } if (sr_(e)) { out += '#'; go(sr_(e), d + 1); } for (var c = e.firstChild; c; c = c.nextSibling) go(c, d + 1); })(p.nodeType === 11 ? p : p, 0);
+      for (var i = 0; i < Math.min(out.length, 2800); i += 280) lg('amazon row ' + (i / 280 + 1) + ': ' + out.slice(i, i + 280));
+    }
+    function all_(e) { var t = ''; (function go(x) { if (x.nodeType === 3) t += x.textContent + ' '; if (x.nodeType === 1) t += (x.getAttribute('label') || '') + ' '; if (sr_(x)) go(sr_(x)); for (var c = x.firstChild; c; c = c.nextSibling) go(c); })(e); return t; }
     var lsig = '', OL = [], swTold = '';
     function drawList() {
       var R = formRows(), sig = JSON.stringify(R.map(function (x) { return [x.t, x.req, x.st, x.say]; }));
-      var red = []; R.forEach(function (x) { if (x.st < 2) x.main.forEach(function (b) { if (!b.v) red.push([b.el.shadowRoot && b.el.shadowRoot.querySelector('input,textarea,select,[role=button],[role=combobox]') || b.el, x.req ? '3px solid #D92D20' : '2px dashed #F79009']); }); });
+      var red = []; R.forEach(function (x) { if (x.st < 2) x.main.forEach(function (b) { if (!b.v) red.push([sr_(b.el) && sr_(b.el).querySelector('input,textarea,select,[role=button],[role=combobox]') || b.el, x.req ? '3px solid #D92D20' : '2px dashed #F79009']); }); });
       OL.forEach(function (e) { if (!red.some(function (y) { return y[0] === e; })) e.style.outline = ''; }); red.forEach(function (y) { if (!y[0].style.outline) { y[0].style.outline = y[1]; y[0].style.outlineOffset = '2px'; } }); OL = red.map(function (y) { return y[0]; });
       var tell = R.filter(function (x) { return x.what; }).map(function (x) { return x.t + ': ' + (x.sw ? x.sw.cloneNode(false).outerHTML.slice(0, 120) : 'switch not found ❌'); }).join(' | '); if (tell && tell !== swTold) { swTold = tell; lg('amazon switches: ' + tell); }
+      var br = R.filter(function (x) { return x.main[0] && /^brand-/.test(x.main[0].k); })[0]; if (br && !br.sw && !GM_getValue('azDiag4', 0)) { GM_setValue('azDiag4', 1); diag(br.main[0].el); }
       if (sig === lsig) return; lsig = sig; var top = lbox.firstChild && lbox.lastChild.scrollTop || 0; lbox.innerHTML = ''; if (!R.length) return;
       var el = function (tag, css, t) { var e = document.createElement(tag); e.style.cssText = css; if (t) e.textContent = t; return e; }, full = R.filter(function (x) { return x.st === 2; }).length;
       lbox.appendChild(el('div', 'margin-top:8px;padding:7px 10px;border-radius:10px;font-weight:700;color:#fff;background:' + (full === R.length ? '#1E7B3A' : '#B42318'), 'This tab: ' + full + ' of ' + R.length + ' filled' + (full === R.length ? ' ✅' : '')));
