@@ -1,5 +1,7 @@
 # money.html changelog (My Money - private app; its data and notes live in the private repo davan-scraper, money/MONEY.md)
 
+**v5.74 (1-Jan-2027)** - Unused share money a broker sends back (IIFL, Dhan, Zerodha ...) is own money: shown as ↩️ Back from shares, never income, for both people (user). A bank text with no sender name is matched with the broker's payout text. Job: flow.payx (60 days). Pairs with app m59 (passes the broker's SMS on). bkLG, bkLLine, month page; job broker, payouts, lak, _cat.
+
 **v5.73 (1-Jan-2027)** - Funds page: every fund card shows what it is worth now in its own bright row, 💰 You have ₹… (user: know it at one glance). No data change. fundsTab.
 
 **v5.72 (31-Dec-2026)** - Card 💰 INTEREST ON EVERY ₹10,000 (rate, a day, a month, a year; the old figures for 60 days after a rate change) in Accounts → Axis OD and on the OD's own page (user). No new reads. od10k.
