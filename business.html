@@ -122,7 +122,7 @@ nav[hidden]{display:none!important}
 <body>
 <div id="v"></div><nav id="nav" hidden></nav><div id="zoom"></div><div id="toast"></div>
 <script>
-var BZ_VER = '2.29', BZ_DATE = '1 Jan 2027, 12:58 pm', BZ_STAMP = '1/1 12.58pm';   /* change all three with every version */
+var BZ_VER = '2.30', BZ_DATE = '1 Jan 2027, 1:55 pm', BZ_STAMP = '1/1 1.55pm';   /* change all three with every version */
 var CREDIT = 'Built by Harsha Gujjar with the support of Vijayalakshmi 💛';
 var FB = { apiKey: 'AIzaSyBnWSfjilDwri7dBpONF2GwgXDJnc1W--w', authDomain: 'davan-student-portal.firebaseapp.com',
   databaseURL: 'https://davan-student-portal-default-rtdb.asia-southeast1.firebasedatabase.app', projectId: 'davan-student-portal' };
@@ -865,12 +865,83 @@ function azBoxes(p) {
   if (a.barcode) L.push(['externally_assigned_product_identifier-0-value', 'Barcode', String(a.barcode)]);
   return L.filter(function (x) { return String(x[2] || '').trim(); });
 }
-function azAdd(id) { AZA = id; go('azadd'); }
-function azSave(k, v) { var p = prod(AZA); if (!p) return; p.az2 = Object.assign({}, p.az2); p.az2[k] = String(v).trim(); p.azReady = null; touch(p); save(); }
+/* v2.30 (user: "my app should know per page what data will come and fill it before I approve"): the Amazon sheet. Amazon's 5 pages, every box with its data.
+   Box names: the known ones + every box the laptop watcher saw on this product's form, or on a listing of the same kind (pg). A value comes from: what he typed here,
+   then AI, then texts written for the SKU (amazon-text.json), then the Meesho details, then answers that are the same on his other listings. */
+var AZP = [['product_identity', 'Product Identity'], ['description', 'Description'], ['product_details', 'Product Details'], ['offer', 'Offer'], ['safety_and_compliance', 'Safety & Compliance']], AZOP = {}, AZT = {}, AZAI = { on: null, url: '', busy: '' };
+var AZT_ = { title_differentiation: 'Item Highlight', item_type_name: 'Item Type Name', brand: 'Brand Name', externally_assigned_product_identifier: 'External Product ID', style: 'Style', condition_type: 'Item Condition', batteries_required: 'Batteries needed?', supplier_declared_dg_hz_regulation: 'Dangerous goods', packer_contact_information: 'Packer contact', number_of_packs: 'Number of packs' };
+var AZSAME = /^(packer_contact_information|batteries_required|supplier_declared_dg_hz_regulation|condition_type|fulfillment_availability-\d+-fulfillment_channel_code)/, AZSIDE = /(unit|type|unit-value|type-value|language_tag|marketplace_id)$/;
+var AZREQ = /^(item_name|brand|externally_assigned_product_identifier-0-value|product_description|bullet_point-0|manufacturer|external_product_information|country_of_origin|contribution_sku|fulfillment_availability-\d+-quantity|item_package_(weight|dimensions))|our_price|maximum_retail_price/;
+/* facts AI must never fill: he types them */
+var AZNOAI = /weight|dimension|length|width|height|depth|diameter|volume|capacity|size|brand|manufacturer|importer|packer|contact|country|origin|price|quantity|number|count|identifier|sku|model|part|hsn|product_information|certif|complian|regulat|hazard|ghs|safety|batter|warranty|voltage|current|temperature|power|watt|expir|shelf|date|url|audience|condition|channel|browse|tax|code|color|age/i;
+function azPg(k) { return /^(item_name|title_differentiation|brand|externally_assigned|recommended_browse|variation)/.test(k) ? 0 : /^(product_description|bullet_point)/.test(k) ? 1 : /^(contribution_sku|purchasable_offer|fulfillment_availability|condition_|item_package_(dimensions|weight)|item_dimensions|list_price|merchant_shipping)/.test(k) ? 3 : /^(country_of_origin|batter|supplier_declared|ghs|hazmat|safety|contains_)/.test(k) ? 4 : 2; }
+var AZOWN = { 'brand-0-value': 'brand', 'externally_assigned_product_identifier-0-value': 'barcode', 'fulfillment_availability-0-quantity': 'stock', 'purchasable_offer[audience=ALL]-0-our_price-0-schedule-0-value_with_tax': 'price', 'item_package_dimensions-0-length-value': 'l', 'item_package_dimensions-0-width-value': 'w', 'item_package_dimensions-0-height-value': 'h', 'item_package_weight-0-value': 'wt' };
+function azSeen(p) {
+  var gen = function (x) { return String(x ? msVal(x, 'generic') || '' : '').trim().toLowerCase(); }, g = gen(p), mine = mkOf({ p: p }).a, by = {}, L = azList().filter(function (a) { return a.pg; }); if (!L.length) return {};
+  mkAll().forEach(function (it) { if (it.a) by[it.a.id] = it.p; }); var o = {}, rank = function (a) { return a.pid === p.id || mine && mine.id === a.id ? 1 : 0; };
+  L.filter(function (a) { return rank(a) || g && (gen(by[a.id]) === g || gen(a.pid && prod(a.pid)) === g); }).sort(function (a, b) { return rank(a) - rank(b); }).forEach(function (a) { Object.keys(a.pg).forEach(function (t) { var i = AZP.map(function (z) { return z[0]; }).indexOf(t); (a.pg[t] || []).forEach(function (x) { o[x[0]] = { t: x[1], req: !!x[2], pg: i < 0 ? azPg(x[0]) : i }; }); }); });
+  return o;
+}
+function azSheet(p) {
+  var a = azAsk(p), typed = (p.az2 || {}).b || {}, ai = (p.azAi || {}).b || {}, T = AZT[p.sku] || {}, base = {}, names = {}, same = {}, seen = azSeen(p), K = [], at = {}, none = /^none$/i.test(a.brand), ownB = Object.keys(ai).concat(Object.keys(T)).some(function (k) { return /^bullet_point/.test(k); });
+  var key = function (k) { if (!at[k]) { at[k] = 1; K.push(k); } };
+  azBoxes(p).concat(azExtra(p)).forEach(function (b) { if (ownB && /^bullet_point/.test(b[0])) return; base[b[0]] = b[2]; names[b[0]] = b[1]; });
+  azList().slice().reverse().forEach(function (x) { Object.keys(x.f || {}).forEach(function (k) { if (AZSAME.test(k) && x.f[k]) same[k] = x.f[k]; }); });
+  ['item_name-0-value', 'title_differentiation-0-value', 'brand-0-value', 'externally_assigned_product_identifier-0-value', 'product_description-0-value'].concat([0, 1, 2, 3, 4].map(function (i) { return 'bullet_point-' + i + '-value'; }), Object.keys(base), ['item_type_name-0-value', 'style-0-value', 'manufacturer-0-value', 'country_of_origin-0-value'], Object.keys(same), Object.keys(T), Object.keys(ai), Object.keys(typed), Object.keys(seen)).forEach(key);
+  return K.filter(function (k) { return !/recommended_browse|audience=(?!ALL)|language_tag|marketplace_id/.test(k); }).map(function (k) {
+    var own = AZOWN[k], src = '', v = '', s = seen[k] || {}, m = k.split('-')[0], n = +(/-(\d+)-/.exec(k) || [0, 0])[1];
+    [[!own && typed[k], 'Typed by you'], [!own && ai[k], '✨ AI'], [!own && T[k], 'Written for this product'], [base[k], 'From your product'], [same[k], 'Same as your other listings']].some(function (x) { if (x[0] == null || x[0] === false || String(x[0]).trim() === '') return false; v = String(x[0]); src = x[1]; return true; });
+    var ok = v !== '', say = ''; if (k === 'brand-0-value' && none) { ok = true; say = 'No brand. Fill turns on Amazon’s switch.'; } if (/^externally_assigned.*value$/.test(k) && !a.barcode) { ok = true; say = 'No barcode. Fill turns on Amazon’s switch.'; }
+    return { k: k, t: names[k] && !s.t ? names[k] : m === 'bullet_point' ? 'Bullet ' + (n + 1) : s.t || AZT_[m] || azLabel(k), v: v, src: src, ok: ok, say: say, req: AZREQ.test(k) || !!s.req && n === 0, pg: s.pg == null ? azPg(k) : s.pg, own: own, side: AZSIDE.test(k) };
+  });
+}
+function azFinal(p) { return azSheet(p).filter(function (r) { return r.v; }).map(function (r) { return [r.k, r.t, r.v]; }); }
+function azBox(k, v) { var p = prod(AZA), own = AZOWN[k]; if (!p) return; v = String(v).replace(/\s*\n\s*/g, ' ').trim(); if (own) return azSave(own, v || (own === 'brand' ? 'none' : '')); var b = Object.assign({}, (p.az2 || {}).b); if (v) b[k] = v; else delete b[k]; azSave('b', b); }
+function azPages(p) {
+  var R = azSheet(p).filter(function (r) { return !r.side; });
+  return AZP.map(function (g, i) {
+    var L = R.filter(function (r) { return r.pg === i; }), w = function (r) { return r.ok ? 2 : r.req ? 0 : 1; }, full = L.filter(function (r) { return r.ok; }).length, red = L.filter(function (r) { return !w(r); }).length, open = AZOP[g[0]] == null ? red > 0 : AZOP[g[0]], st = i > 1 ? L.slice().sort(function (a, b) { return w(a) - w(b); }) : L;
+    return '<div class="c" data-pg="' + g[0] + '"><button type="button" ' + A('azPgo', g[0]) + ' style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;min-height:44px"><b>' + (i + 1) + '. ' + esc(g[1]) + '</b><span style="white-space:nowrap;font-weight:700;color:' + (red ? '#B42318' : full === L.length ? '#067647' : '#B54708') + '">' + full + ' of ' + L.length + ' filled ' + (open ? '▲' : '▼') + '</span></button>' + (open ? '<div style="max-height:560px;overflow:auto">' + (i === 0 ? '<div class="lab">Product Type and Browse Nodes: choose them on Amazon.</div>' : '') + st.map(function (r) {
+      var c = r.ok ? '#067647' : r.req ? '#B42318' : '#F79009', at = ' data-k="' + esc(r.k) + '" onchange="azBox(this.dataset.k, this.value)" style="border:' + (r.ok ? '1px solid #ABEFC6' : '2px solid ' + c) + '" placeholder="' + esc(r.say || 'EMPTY') + '"';
+      return '<label>' + esc(r.t) + (r.req ? ' *' : '') + ' <small style="font-weight:600;color:' + (r.ok ? '#067647' : c) + '">' + (r.v ? esc(r.src) : r.ok ? 'OK' : r.req ? 'EMPTY' : 'empty, optional') + '</small>' + (r.v.length > 42 || /description|bullet|highlight|contact/i.test(r.t) ? '<textarea rows="' + Math.min(7, Math.max(2, Math.ceil(r.v.length / 42))) + '"' + at + '>' + esc(r.v) + '</textarea>' : '<input value="' + esc(r.v) + '"' + at + '>') + '</label>';
+    }).join('') + '</div>' : '') + '</div>';
+  }).join('');
+}
+/* ---- AI, once for a product (worker davan-bizai, code tools/cloudflare-bizai-worker.js). Only text, only from the facts sent; no address, maker or price leaves the app. ---- */
+async function azInit() {
+  try { var t = await (await fetch('amazon-text.json?t=' + Date.now())).json(); AZT = Object.assign({}, t, { _: 1 }); } catch (e) {}
+  try { AZAI.url = (await (await fetch('amazon-ai.json?t=' + Date.now())).json()).url || ''; AZAI.on = !!(await (await fetch(AZAI.url)).json()).ok; } catch (e) { AZAI.on = false; }
+  var p = prod(AZA); if (P !== 'azadd' || !p) return; var ae = document.activeElement; if (!(ae && /INPUT|TEXTAREA/.test(ae.tagName))) draw();
+  if (AZAI.on && !p.azAi && !p.azReady && !AZT[p.sku]) azWrite(p.id);
+}
+function azFacts(p) { var o = { name: msVal(p, 'listing') || p.name, kind: msVal(p, 'generic'), details: msVal(p, 'desc'), material: msVal(p, 'material'), pieces_in_pack: azPackOf(p) }, d = ['length', 'breadth', 'height'].map(function (k) { return msVal(p, k); }); if (d.every(Boolean)) o.size_of_one = 'length ' + d[0] + ' cm, width ' + d[1] + ' cm, height ' + d[2] + ' cm'; return o; }
+/* AI text is kept only when every number and every claim in it is in the facts. Bad sentences are dropped. */
+function azClean(t, facts, max) {
+  var F = JSON.stringify(facts).toLowerCase(), nums = (F.match(/\d+(?:\.\d+)?/g) || []).map(Number), W = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 };
+  var bad = /guarante|warrant|certif|\bbis\b|\bisi\b|\bfda\b|approved|non[- ]?toxic|food[- ]?grade|bpa|unbreakable|shatter|leak|water ?proof|rust|dishwasher|microwave|oven|\bbest\b|premium|perfect|safe|durable|strong|sturdy|heavy[- ]duty|eco|organic|hygien|free|discount|offer|₹|\brs\b|stainless|made in/gi;
+  var ok = function (x) { var l = x.toLowerCase(); return (l.match(/\d+(?:\.\d+)?/g) || []).every(function (n) { return nums.indexOf(+n) >= 0; }) && (l.match(/[a-z]+/g) || []).every(function (w) { return !W[w] || nums.indexOf(W[w]) >= 0; }) && (l.match(bad) || []).every(function (w) { return F.indexOf(w) >= 0; }) && (!/air ?tight/.test(l) || /not air ?tight/.test(F) === /not air ?tight/.test(l) && /air ?tight/.test(F)) && !(/[a-z]/i.test(x) && x === x.toUpperCase() && x.length > 6); };
+  return azShort(String(t || '').replace(/[*#_`]/g, '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).filter(ok).join(' '), max);
+}
+async function azWrite(id) {
+  var p = prod(id); if (!p || AZAI.busy) return; AZAI.busy = id; draw(); var facts = azFacts(p);
+  try {
+    var ask = azSheet(p).filter(function (r) { return !r.ok && !r.side && !AZNOAI.test(r.k) && !AZNOAI.test(r.t) && !/^(bullet|style|item_type|title_)/.test(r.k); }).map(function (r) { return { key: r.k, title: r.t }; }).slice(0, 25);
+    var c = new AbortController(), tm = setTimeout(function () { c.abort(); }, 60000), r = await fetch(AZAI.url, { method: 'POST', body: JSON.stringify({ id: S.id, facts: facts, ask: ask }), signal: c.signal }), j = await r.json(); clearTimeout(tm);
+    if (!j.ok) throw new Error(j.limit ? 'The free AI limit of today is used. Try again tomorrow.' : j.msg || 'no answer');
+    var o = j.out, b = {}, put_ = function (k, v, n) { v = azClean(v, facts, n); if (v) b[k] = v; };
+    put_('product_description-0-value', o.description, 1900); var n = 0; (o.bullets || []).forEach(function (x) { var v = azClean(x, facts, 200).replace(/\.$/, ''); if (v.length > 12 && n < 5) b['bullet_point-' + (n++) + '-value'] = v; });
+    put_('title_differentiation-0-value', String(o.highlight || '').replace(/\.$/, ''), 125); if (!msVal(p, 'generic')) put_('item_type_name-0-value', o.item_type, 40); put_('style-0-value', o.style, 50);
+    ask.forEach(function (q) { if (o.more && typeof o.more[q.key] === 'string' && !/^(n\/?a|none|unknown|not (given|known|specified|mentioned).*)$/i.test(o.more[q.key].trim())) put_(q.key, o.more[q.key], 100); });
+    p = prod(id); if (!Object.keys(b).length) throw new Error('nothing usable in the answer');
+    p.azAi = { at: Date.now(), m: String(j.model || ''), b: b }; p.azReady = null; touch(p); AZAI.busy = ''; save(); appLog('Amazon text by AI: ' + Object.keys(b).length + ' boxes, ' + p.azAi.m); toast('✨ AI filled ' + Object.keys(b).length + plural(Object.keys(b).length, ' box', ' boxes') + '. Read them before you approve.', 5000);
+  } catch (e) { AZAI.busy = ''; draw(); toast('AI did not write: ' + (e.name === 'AbortError' ? 'no answer in a minute' : e.message), 6000); appLog('⚠️ Amazon AI: ' + (e.message || e)); }
+}
+function azAdd(id) { AZA = id; AZOP = {}; go('azadd'); azInit(); }
+function azSave(k, v) { var p = prod(AZA); if (!p) return; p.az2 = Object.assign({}, p.az2); p.az2[k] = typeof v === 'object' ? v : String(v).trim(); p.azReady = null; touch(p); save(); }
 async function azReady() {
   var p = prod(AZA); if (!p) return; var miss = azMissing(p); if (miss.length) return toast('Fill these first: ' + miss.join(', '), 6000);
   p.az2 = Object.assign({}, p.az2, { price: azAsk(p).price }); p.azSig = JSON.stringify(azBoxes(p));
-  try { await put('azf/' + p.id, { at: Date.now(), d: await enc({ name: p.name, sku: p.sku || '', boxes: azBoxes(p).concat(azExtra(p)) }, S.key) }); p.azReady = Date.now(); touch(p); save(); azPublish(); toast('Ready. On the laptop open Add a product on Amazon and tap Fill.', 6000); }
+  try { await put('azf/' + p.id, { at: Date.now(), d: await enc({ name: p.name, sku: p.sku || '', at: Date.now(), s: 2, boxes: azFinal(p) }, S.key) }); p.azReady = Date.now(); touch(p); save(); azPublish(); toast('Approved. On the laptop open Add a product on Amazon and tap Fill once.', 6000); }
   catch (e) { toast('Not saved for the laptop. Check the internet.', 5000); appLog('⚠️ Amazon sheet not saved: ' + (e.message || e)); }
 }
 /* v1.99 (user): the laptop watcher gets a list of ALL my products to choose from, kept up to date by itself (azl, encrypted; sent only when it changes) */
@@ -887,7 +958,8 @@ async function azPublish() {
   if (!S.key || !S.D || !S.open || !S.synced || AZL_BUSY) return; AZL_BUSY = true;
   try {
     try { await loadPhotos(); } catch (e) {}
-    var P = azApproved(), L = []; for (var i = 0; i < P.length; i++) L.push({ id: P[i].id, name: P[i].name, sku: P[i].sku || '', img: await azThumb(P[i]), boxes: azBoxes(P[i]).concat(azExtra(P[i])) });
+    if (!AZT._) try { AZT = Object.assign({}, await (await fetch('amazon-text.json?t=' + Date.now())).json(), { _: 1 }); } catch (e) { if (azApproved().length) { AZL_BUSY = false; return; } }   /* never send a list without the written texts */
+    var P = azApproved(), L = []; for (var i = 0; i < P.length; i++) L.push({ id: P[i].id, name: P[i].name, sku: P[i].sku || '', img: await azThumb(P[i]), at: P[i].azReady, s: 2, boxes: azFinal(P[i]) });
     var j = JSON.stringify(L);
     if (j !== ls('biz_azl')) { await put('azl2', { at: Date.now(), d: await enc(L, S.key) }); ls('biz_azl', j); }
   } catch (e) { if (e.message !== S.azlErr) { S.azlErr = e.message; appLog('⚠️ product list for the laptop not sent: ' + (e.message || e)); } }
@@ -896,12 +968,13 @@ async function azPublish() {
 setInterval(azPublish, 12000);
 V.azadd = function () {
   var p = prod(AZA); if (!p) return head('Add to Amazon', empty('Product not found', '') + btn('Back', A('go', 'products'), 'l'), 1);
-  var a = azAsk(p), miss = azMissing(p), B = azBoxes(p).concat(azExtra(p)), mrp = +msVal(p, 'mrp') || 0, pr = +a.price || 0, mo = pr ? azMoney({ f: {}, price: pr, cost: +p.cost || 0, pack: p.pack == null ? 15 : p.pack }) : null;
+  var a = azAsk(p), miss = azMissing(p), mrp = +msVal(p, 'mrp') || 0, pr = +a.price || 0, mo = pr ? azMoney({ f: {}, price: pr, cost: +p.cost || 0, pack: p.pack == null ? 15 : p.pack }) : null;
   var warn = (mrp && pr > mrp ? '<div class="lab" style="color:#B42318;font-weight:700;margin-top:8px">Your price is above the MRP ' + rs2(mrp) + '. Amazon will block it.</div>' : '') + (mo && p.cost ? '<div class="lab" style="margin-top:8px">Customer pays ' + hi(pr) + ' · my profit about <b style="color:' + (mo.keep < 0 ? '#B42318' : '#067647') + '">' + rs2(mo.keep) + '</b></div>' : '');
   return head('Add to Amazon', '<div class="azg">' +
-    '<div class="c"><b>1. Check · ' + esc(p.name) + '</b><div class="lab" style="margin-top:4px">Filled from your Meesho details. The parcel size is your product size: change it if the packed parcel is bigger. Red boxes are missing.</div>' + AZQ.map(function (q) { return '<label>' + q[1] + '<input value="' + esc(a[q[0]]) + '"' + (/brand|barcode|hl/.test(q[0]) ? '' : ' type="number" inputmode="decimal"') + ' onchange="azSave(\'' + q[0] + '\', this.value)"' + (miss.indexOf(q[1]) >= 0 ? ' style="border:2px solid #B42318"' : '') + '></label>'; }).join('') + warn + '</div>' +
-    '<div class="c"><b>2. Copied from your product (' + B.length + ')</b><div style="max-height:520px;overflow:auto">' + B.map(function (x, i) { return copyRow((i + 1) + '. ' + esc(x[1]), x[2]); }).join('') + '</div><div class="lab" style="margin-top:8px">Check the maker and origin against the packet.</div></div>' +
-    '<div class="c"><b>3. On the laptop</b><div class="lab" style="margin:6px 0">' + (miss.length ? 'Still needed: ' + miss.join(', ') + '.' : p.azReady ? '✅ Ready. Open Add a product on Amazon, then tap Fill in the watcher box.' : 'Everything is filled. Tap Ready.') + '</div>' + btn('Ready for Amazon', 'onclick="azReady()"', miss.length ? 'l' : '') + btn('Open Seller Central', A('azSite'), 'l') + '<div class="lab">Photos: download them from this product and upload on Amazon. You check every box and press Submit yourself.</div></div>' +
+    '<div class="c"><b>Check first · ' + esc(p.name) + '</b><div class="lab" style="margin-top:4px">Filled from your Meesho details. The parcel size is your product size: change it if the packed parcel is bigger. Red boxes are missing.</div>' + AZQ.filter(function (q) { return q[0] !== 'hl'; }).map(function (q) { return '<label>' + q[1] + '<input value="' + esc(a[q[0]]) + '"' + (/brand|barcode|hl/.test(q[0]) ? '' : ' type="number" inputmode="decimal"') + ' onchange="azSave(\'' + q[0] + '\', this.value)"' + (miss.indexOf(q[1]) >= 0 ? ' style="border:2px solid #B42318"' : '') + '></label>'; }).join('') + warn + '</div>' +
+    azPages(p) +
+    '<div class="c"><b>✨ Write with AI</b><div class="lab" style="margin:6px 0">' + (AZAI.busy ? '⏳ AI is writing. This takes up to a minute.' : AZAI.on === false ? 'AI is not connected yet. You can type in the boxes yourself.' : p.azAi ? 'AI wrote ' + Object.keys(p.azAi.b).length + ' boxes, marked ✨. Read them before you approve.' : 'AI writes the description, bullets, highlight and style from your own details. It never fills weight, size, brand, maker, country or price.') + '</div>' + (AZAI.on && !AZAI.busy ? btn(p.azAi ? '✨ Write again' : '✨ Write with AI', A('azAi', p.id), 'l') : '') + '</div>' +
+    '<div class="c"><b>Approve</b><div class="lab" style="margin:6px 0">' + (miss.length ? 'Still needed: ' + miss.join(', ') + '.' : p.azReady ? '✅ Approved. On the laptop, open this product on Amazon and tap Fill once. The next tabs fill when you open them.' : (function (n) { return n ? n + (n === 1 ? ' needed box is' : ' needed boxes are') + ' still EMPTY. You can approve and type ' + (n === 1 ? 'it' : 'them') + ' on Amazon.' : 'All needed boxes are filled. Read them, then approve.'; })(azSheet(p).filter(function (r) { return r.req && !r.ok; }).length)) + '</div>' + btn(p.azReady ? 'Approve again' : 'Approve for Amazon', 'onclick="azReady()"', miss.length || p.azReady ? 'l' : '') + btn('Open Seller Central', A('azSite'), 'l') + '<div class="lab">Photos: download them from this product and upload them on Amazon. You check every box and press Submit yourself.</div></div>' +
     '</div>' + btn('Back', A('go', 'products'), 'l'), 1);
 };
 /* v2.07 (user): two groups on every site tab: Listed on top, Yet to be listed below. Waiting and blocked items are with the site already, so they are in Listed, after the live ones. */
@@ -928,7 +1001,7 @@ async function azPull() {
         var old = (S.D.amz || []).filter(function (x) { return x.id === id; })[0];
         if (old && old.at >= all[id].at) continue;
         var e = await dec(all[id].d, S.key);
-        S.D.amz = mergeList(S.D.amz, [touch(Object.assign({}, old, { del: 0, id: id, at: all[id].at, asin: e.asin || '', sku: e.sku || '', title: e.title || '', status: e.status || (old && old.status) || '', f: Object.assign({}, old && old.f, e.f), fees: Object.assign({}, old && old.fees, e.fees), buy: old && old.buy, buyAt: old && old.buyAt, pics: (old && old.pics && old.pics.length ? old.pics : e.pics || []).slice(0, 4) }))]); got = e.title || e.asin || 'a listing';
+        S.D.amz = mergeList(S.D.amz, [touch(Object.assign({}, old, { del: 0, id: id, at: all[id].at, asin: e.asin || '', sku: e.sku || '', title: e.title || '', status: e.status || (old && old.status) || '', f: Object.assign({}, old && old.f, e.f), fees: Object.assign({}, old && old.fees, e.fees), pg: Object.assign({}, old && old.pg, e.pg), pid: e.pid || (old && old.pid) || '', buy: old && old.buy, buyAt: old && old.buyAt, pics: (old && old.pics && old.pics.length ? old.pics : e.pics || []).slice(0, 4) }))]); got = e.title || e.asin || 'a listing';
       }
       var bz = await rd('azb') || {}, sz = await rd('azs');
       (S.D.amz || []).forEach(function (x) { var b = x.asin && bz[x.asin]; if (b && b.at > (x.buyAt || 0)) { x.buy = b.buy; x.buyAt = b.at; touch(x); got = x.title || x.asin; } });
@@ -2414,6 +2487,8 @@ var ACT = {
   market: function (x) { window.open(MARKETS[+x].u, '_blank'); },
   mkt: function (x) { MKT = x; MFL = 'all'; PID = null; draw(); },
   azAdd: function (id) { azAdd(id); },
+  azPgo: function (t) { var p = prod(AZA), i = AZP.map(function (z) { return z[0]; }).indexOf(t), red = p && azSheet(p).some(function (r) { return r.pg === i && r.req && !r.ok; }); AZOP[t] = !(AZOP[t] == null ? red : AZOP[t]); draw(); },
+  azAi: function (id) { azWrite(id); },
   mfl: function (x) { MFL = x; PID = null; draw(); },
   mkSite: function (k) { k = +k; window.open(k === 0 ? MARKETS[0].u : k === 1 ? amzM().u : 'https://seller.flipkart.com/', '_blank'); },
   azShare: function (id) { var p = azList().filter(function (x) { return x.id === id; })[0], u = 'https://wa.me/?text=' + encodeURIComponent((p.title || '') + '\nhttps://www.amazon.in/dp/' + p.asin); if ((p.buy === 'no' || S.D.store.azOn === false) && !confirm('Buyers cannot order this on Amazon yet. Share the link anyway?')) return; window.open(u, '_blank'); },
