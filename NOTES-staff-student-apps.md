@@ -1,6 +1,10 @@
 # NOTES - Staff app, student portal / widgets, results, library, placement, meter and other apps
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
+## 📦 New semester + archive (1-Jan-2027, staff v2065, portal v11.140) - BUILT
+How it works, rules and tests: davan-scraper docs/SEMESTER-CHANGE.md. One copy shape from two places (semArchiveAll here, sem_archive.py in the cloud): change both together.
+OPEN: watch the first import (Even 2026-27, starts 4-Jan-2027) and the first attendance run after it. Phone app: class notices to passed-out students are fixed in the source, comes with its next build.
+
 ## 🎉 Launch of the new Davan (1-Jan-2027, staff v2062, portal v11.139, Davan 33) - LAUNCHED 1-Jan-2027
 Steps and details: PLAN.md in davan-scraper widgets/student-web. Staff app Global Switches -> Spoken alerts: 🔒 On / Off button for students (DB2 tts_cfg/unl {all, cls, stu}), 🎬 Who has seen the launch (DB4 learn/grow/launch).
 launch-pack.zip / launch-demo.zip on main = voices + pictures, made by launch/pack.py there; never edit by hand. The portal's download buttons change by themselves when student-widget-next.json is above 2000.

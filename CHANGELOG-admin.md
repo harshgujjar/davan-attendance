@@ -2,6 +2,11 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2065 · 01-Jan-2027 IST
+User: "build it ... sem by sem the app should be self independent, all traps closed permanently". Starting a new semester (calendar import, Session Configuration, Activate & Go Live) first makes ONE full copy of the old one for both apps, reads it back and counts it, then moves the students (1, 3, 5 to 2, 4, 6; into Odd Sem 6 passes out), then sets the dates; any error stops before a change. Admin Settings has a Semester Archive card with every saved copy. Internals cut-offs, permissions, entries and logs dated before the semester's first day no longer count. Removed: "Archive TT as 2025-26", the question that could delete day attendance.
+Data: writes DB2 davan_pub/archive/<key>, DB2 portal_students (class, semester, status), Firestore semesters_<key>, backups_<key>_<date>, app_data/archive_index; a few MB once per semester. Pairs with student website v11.140 and the cloud scraper v114, which makes the same copy by itself.
+semArchiveAll, semBeforeSwitch, semMoveStudents, semArchiveShow, calSetSemester, calImportConfirm, scfgSave, _scfgDoActivate, _safeWriteStudents, _iaOld, _iaWin.
+
 ## v2064 · 01-Jan-2027 IST
 The morning greeting played on no phone: Davan 33 and 34 had no WAKE_LOCK permission. "Who heard the greeting" now counts only phones with Davan 35 or later (reports of 33 / 34 and "at 0" are left out). Same reads as before. Pairs with Davan 35 (2035), greeting day 2-Jan-2027. gswHello.
 
