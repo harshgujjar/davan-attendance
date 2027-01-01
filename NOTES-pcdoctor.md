@@ -4,6 +4,11 @@
 Read this for ANY PC Doctor work. Newest first. Session story: SESSION-2026-12-04-pcdoctor.md. History: CHANGELOG-lab.md. Plan: ROADMAP-pcdoctor.md.
 Tools to read PCs: davan-scraper Actions DB5 cmd / peek / book / remove PC (CLAUDE.md has the rules).
 
+## ⏭️ 1-Jan-2027: 🛍️ Meesho watcher ready (fix `watcher_ready`, agent 1.133) for GUJJARSONY (hwid fc7e898392f38675)
+- Firefox policies.json: ExtensionSettings force_installed Tampermonkey (Mozilla latest.xpi) + 3rdparty jsonImport -> watch-tm-1.json (hash in fixes.ps1 $PD_WATCH, or lab/cfg watcher {url, hash}). NEVER change watch-tm-1.json (hash); a new watcher needs nothing here, it updates itself (v4.2 boot).
+- Tested: Linux Firefox 162 + Tampermonkey 5.5.1, and the Windows test Action (real Firefox). Only the user can paste the setup code (My Business > Settings > Laptop watcher) and log in to Meesho / Amazon.
+- Queued in the Sony's fix book 1-Jan (the user asked for it in the chat). The Sony last reported 21-Dec 10:37: it runs when it is on and has taken agent 1.133. NEXT: read lab/book/fc7e898392f38675 and check verify = Tampermonkey is in Firefox.
+
 ## ⏭️ 28-Dec-2026: GUJJAR laptop (hwid 90e4cc49c04fec48) - HP LaserJet 1020 Plus on USB "not recognized" (OPEN, waiting for the user's cable test)
 - Read live on the laptop (read-only): "Unknown USB Device (Port Reset Failed)", code 43, VID_0000. Same failure on 2 ports of 2 different USB controllers (4:07 pm Hub_#0001, 4:09 pm + 5:23 pm Hub_#0002), another USB device works. Driver "HP LaserJet 1020" is already installed. So not Windows / driver / port: USB cable first (NUTANA1's 1020 had the same code 43 on 04-Dec, a new cable fixed detection), then the printer's own USB socket / board. Nothing changed on the laptop.
 - Next: other short USB A-B cable straight into the laptop. Still code 43 -> try the printer + that cable on another PC. If detected but not printing: check the HP1020 print processor / port.
