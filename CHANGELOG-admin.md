@@ -2,6 +2,11 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2069 · 01-Jan-2027 IST
+User: "allocate the faculty as per subject, its been done in my davandvg.com, take it from there". The allocation comes from the college portal by itself (davan-scraper tools/portal_alloc.py, after the college scrape, once a day); only portal changes are taken, swaps made in Edit Allocation stay.
+Traps closed: what goes to the students (davan_pub/allocations) is always the saved live list read fresh, never the page's memory (the built-in 2025-26 list had reached the students); that built-in list is used in 2025-26 only; Activate & Go Live keeps the live list / timetable of the same semester and never puts last year's untouched copy live. One extra read (~15 KB) per allocation or timetable save.
+Pairs with davan-scraper portal_alloc.py. allocLiveRows, allocPortalPush, allocPortalHeal, _autoPushTimetableToPortal, lmLoadData, _scfgDoActivate, _ttSaveStaging.
+
 ## v2068 · 01-Jan-2027 IST
 User: "it should be proper colour coded ... build it". The calendar sent to students (davan_pub/calendar) has short names with a colour dot (red holiday, orange internal, purple VACC, blue event, green semester dates) and a first line that names the semester (one day only, sem: 1). "Internal Assessment - I" goes out as "1st Internal (IA-1)", which the student website needs to match the eligibility line. Staff keep the full names. No extra reads or writes.
 Pairs with student website v11.141 and davan-scraper v116 (stu_feed.py stu_name has the same rules, tests compare them). calStuName, calIntNo, _normCalForPortal.

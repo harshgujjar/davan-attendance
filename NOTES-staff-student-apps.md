@@ -1,6 +1,11 @@
 # NOTES - Staff app, student portal / widgets, results, library, placement, meter and other apps
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
+
+## OPEN (1-Jan-2027): Even timetable
+- Allocation of 2026-27 Even is live (67 rows, 9 classes, from the portal). The Even TIMETABLE is still to be made: the live one is the Odd one, students see it until a new one is saved.
+- Edit Timetable proposal given to the user, NOT built (waits for his "build it"): details in davan-scraper docs/SEMESTER-CHANGE.md, "Timetable".
+
 ## 📋 College event details (1-Jan-2027, staff v2066) - BUILT
 Details page of the calendar Excel -> Firestore app_data/academic_calendar.details, keyed by event id. Reader + name rules: src/index.src.html calDetFrom / calIsNamed; the same name rules in davan-scraper tools/cal_remind.py (7:07 am push). Staff only, never in davan_pub/calendar.
 

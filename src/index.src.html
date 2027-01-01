@@ -11258,12 +11258,22 @@ async function ttPortalCopy(rows, classes, breaks, from) {
    Edit Allocation wrote Firestore + DB1 davan_pub/allocations only. The student app (davan_pub/allocations on DB2) and the student widget
    (same node, reloaded when davan_pub/pub_ver/allocations moves) got the change only with a timetable push. Every allocation save now
    writes all three and bumps the stamp. One ~30 KB write per save. */
+/* v2069: what goes to the students is always the SAVED live list, read fresh - never this page's memory (after a semester change the memory
+   held the built-in list of 2025-26 and the self-repair sent that to every student). null = could not be read: then nothing is sent. */
+async function allocLiveRows() {
+  try {
+    const d = await db.collection('app_data').doc('allocations').get({ source: 'server' });
+    const a = d.exists ? (d.data() || {}).data : null;
+    return Array.isArray(a) && a.length ? a : null;
+  } catch (e) { return null; }
+}
 async function allocPortalPush(why) {
-  if (!Array.isArray(LM_ALLOCATIONS) || !LM_ALLOCATIONS.length) return false;
-  try { if (rtdb) rtdb.ref('davan_pub/allocations').set({ data: LM_ALLOCATIONS }).catch(() => {}); } catch (e) {}
+  const rows = await allocLiveRows();
+  if (!rows) return false;
+  try { if (rtdb) rtdb.ref('davan_pub/allocations').set({ data: rows }).catch(() => {}); } catch (e) {}
   try {
     const _ttk = (typeof _ttActiveSemKey === 'function') ? _ttActiveSemKey() : '';
-    await lpDb2Set('davan_pub/allocations', rtdbSanitizeKeys({ data: LM_ALLOCATIONS, ttSemKey: _ttk, pushedAt: Date.now(), pushedFrom: why || 'edit' }));
+    await lpDb2Set('davan_pub/allocations', rtdbSanitizeKeys({ data: rows, ttSemKey: _ttk, pushedAt: Date.now(), pushedFrom: why || 'edit' }));
     pubVerBump('allocations'); return true;
   } catch (e) { console.warn('[alloc] portal push', e.message); return false; }
 }
@@ -11274,10 +11284,10 @@ async function allocPortalHeal() {
     if (window._allocHealDone) return; window._allocHealDone = true;
     const r = (currentProfile && currentProfile.role) || '';
     if (!['admin', 'principal'].includes(r) && !(typeof umMeSuper === 'function' && umMeSuper())) return;
-    if (!Array.isArray(LM_ALLOCATIONS) || !LM_ALLOCATIONS.length || (typeof _semStagingMode !== 'undefined' && _semStagingMode)) return;
+    const live = await allocLiveRows(); if (!live) return;
     const cur = await lpDb2Get('davan_pub/allocations/data');
     const norm = a => JSON.stringify((a || []).map(x => [x.course, x.sem, x.section, x.subject, x.code, x.faculty].map(v => String(v || '').trim())));
-    if (norm(rtdbSanitizeKeys(LM_ALLOCATIONS)) !== norm(Array.isArray(cur) ? cur : Object.values(cur || {}))) {
+    if (norm(rtdbSanitizeKeys(live)) !== norm(Array.isArray(cur) ? cur : Object.values(cur || {}))) {
       const ok = await allocPortalPush('heal');
       console.log('[alloc] students\' copy was different - ' + (ok ? 're-pushed' : 'push failed'));
     }
@@ -11374,9 +11384,7 @@ async function _autoPushTimetableToPortal(opts) {
     } catch (e) {}
     await lpDb2Set('davan_pub/timetable', rtdbSanitizeKeys({ data: LM_TIMETABLE, ttSemKey: _ttk, pushedAt: Date.now(), pushedFrom: 'auto', classes, breaks }));
     await ttPortalCopy(LM_TIMETABLE, classes, breaks, 'auto');   // v1760
-    if (Array.isArray(LM_ALLOCATIONS) && LM_ALLOCATIONS.length) {
-      await lpDb2Set('davan_pub/allocations', rtdbSanitizeKeys({ data: LM_ALLOCATIONS, ttSemKey: _ttk, pushedAt: Date.now(), pushedFrom: 'auto' })); pubVerBump('allocations');
-    }
+    await allocPortalPush('auto');
     console.log('[AutoPush] timetable+allocations → portal DB2 (' + LM_TIMETABLE.length + ' slots)');
     const badge = document.getElementById('push-tt-db2-btn');
     if (badge) { const o = badge.textContent; badge.textContent = '✅ Auto-synced'; setTimeout(() => { badge.textContent = '📲 Push Timetable to Portal'; }, 2500); }
@@ -11553,11 +11561,12 @@ async function pushTimetableToPortalDB2() {
     // Also push allocations so the portal can resolve code → full subject name + faculty
     // (without these the portal timetable shows the raw code twice and no teacher).
     let allocN = 0;
-    if (Array.isArray(LM_ALLOCATIONS) && LM_ALLOCATIONS.length) {
+    const _liveAl = await allocLiveRows();
+    if (_liveAl) {
       await lpDb2Set('davan_pub/allocations', rtdbSanitizeKeys({
-        data: LM_ALLOCATIONS, ttSemKey: _ttk, pushedAt: Date.now(), pushedFrom: 'mother-app-direct'
+        data: _liveAl, ttSemKey: _ttk, pushedAt: Date.now(), pushedFrom: 'mother-app-direct'
       })); pubVerBump('allocations');
-      allocN = LM_ALLOCATIONS.length;
+      allocN = _liveAl.length;
     }
     // Also push the academic calendar (current 2026-27 events) + session_config so the
     // portal's calendar and dashboard sentence show current data, not last-year's.
@@ -19789,7 +19798,7 @@ function setTopbarVersion(text) {
 // does not, or vice versa -- they are one atomic edit, always made in the
 // same pass as the version bump itself, before the changelog entry is
 // written, not after.
-const CODE_BUILD = 2068;  // always = HTML footer version number
+const CODE_BUILD = 2069;  // always = HTML footer version number
 const BUILD_TIMESTAMP = { date: '29-Sep-2026', time: '13:00', full: '29-Sep-2026 13:00 IST' }; // hardcoded build time — do NOT use runtime time. Bump in lockstep with CODE_BUILD, every time -- see HARD RULE 13 above.
 // v999: the latest published APK versionCode + download URL — PWA-owned, written to
 // davan_pub/widget_latest on every login (wcpPublishLatestApk) so (a) this same PWA can
@@ -30907,6 +30916,7 @@ function updateDataStrip() {
 // ── Fetch version from backend and populate footer ──────────────
 // HTML-side changelog entries (prepended above backend entries)
 const HTML_CHANGELOG = [
+{ v: 'v2069', date: '01-Jan-2027 IST', note: '👩‍🏫 Faculty allocation now comes from davandvg.com by itself. Assign subjects to faculty there once; the app takes it over after the next college scrape. A swap you make in Edit Allocation stays. Also fixed: an old teacher list of last year can no longer reach the students.' },
 { v: 'v2068', date: '01-Jan-2027 IST', note: '📅 Calendar for students: short names with a colour dot (🔴 holiday, 🟠 internal, 🟣 VACC, 🔵 event, 🟢 semester dates). Staff still see the full names. The student widget shows when the next internal is and who is in charge.' },
 { v: 'v2067', date: '01-Jan-2027 IST', note: '📅 Calendar import: the student website now also gets the new semester\'s holiday list. Before, last semester\'s list stayed there until the next attendance run.' },
 { v: 'v2066', date: '01-Jan-2027 IST', note: '📋 Academic Calendar: events now have a Details button: who is in charge, support staff, what to keep ready by which date, and what is expected. Your home page shows the events you are in charge of, and the staff app reminds you before them. The details come from the same Excel when the calendar is imported. Students do not see them.' },
@@ -30921,7 +30931,6 @@ const HTML_CHANGELOG = [
 { v: 'v2057', date: '31-Dec-2026 IST', note: '📣 New page Coach\'s messages (Super Admin): switch the voice notes of the new student app on or off for each class, pause them, change their words, send your own message, set levels a week and see who comes back.' },
 { v: 'v2056', date: '31-Dec-2026 IST', note: '🌱 Grow report: Resume and LinkedIn now shows its real stages (The top of the page, Projects and work, One clean page, LinkedIn, Send it), the resume score in points and the weak point of each student.' },
 { v: 'v2055', date: '31-Dec-2026 IST', note: '🌱 Grow report: Interview ready now shows its real stages (Know yourself, Your stories, The company, Difficult questions, Group discussion, The real day), the interview score in points and the weak point of each student.' },
-{ v: 'v2054', date: '30-Dec-2026 IST', note: '🌱 Grow report: only the skills are listed. The weekly league points of the new student app do not show up there as a skill.' },
 ];
 
 function renderChangelogBody(backendRows, backendVersion) {
@@ -34878,6 +34887,7 @@ function lmLoadData() {
   // If the active sem is Even (should have Sem II,IV,VI) but localStorage has
   // Odd-sem rows (Sem I,III,V), the cache is stale from a planning-mode write.
   // Wipe it so Firestore data wins on the next loadFirestoreData() call.
+  const _alDef = _isSeedAY ? LM_ALLOC_DEFAULT : [];   // v2069: the built-in list belongs to 2025-26 only
   try {
     const _cachedAlloc = JSON.parse(localStorage.getItem('davan_allocations') || 'null');
     if (_cachedAlloc && _cachedAlloc.length && typeof getSemsForType === 'function') {
@@ -34890,17 +34900,17 @@ function lmLoadData() {
         // All rows are wrong-sem — this is stale planning data. Wipe cache.
         localStorage.removeItem('davan_allocations');
         console.warn('[lmLoadData] Stale allocation cache detected (wrong sem type for active session) — wiped. Firestore will reload.');
-        LM_ALLOCATIONS = LM_ALLOC_DEFAULT;
+        LM_ALLOCATIONS = _alDef;
       } else {
         LM_ALLOCATIONS = _cachedAlloc;
       }
     } else {
-      LM_ALLOCATIONS = _cachedAlloc || LM_ALLOC_DEFAULT;
+      LM_ALLOCATIONS = _cachedAlloc || _alDef;
     }
-  } catch(e){ LM_ALLOCATIONS = LM_ALLOC_DEFAULT; }
+  } catch(e){ LM_ALLOCATIONS = _alDef; }
   // v911: only backfill the default for the seed AY; a new AY is legitimately empty.
   if ((!LM_TIMETABLE || !LM_TIMETABLE.length) && _isSeedAY) LM_TIMETABLE = LM_TT_DEFAULT;
-  if (!LM_ALLOCATIONS || !LM_ALLOCATIONS.length)  LM_ALLOCATIONS = LM_ALLOC_DEFAULT;
+  if (!LM_ALLOCATIONS || !LM_ALLOCATIONS.length)  LM_ALLOCATIONS = _alDef;
   lmLoadClassMeta();
   try { if (typeof tgApplyOnLoad === 'function') tgApplyOnLoad(); } catch(e) { console.warn('[TG] onload', e && e.message); }
 }
@@ -36067,14 +36077,18 @@ async function _scfgDoActivate(semKey, sem) {
 
   try {
     // 1. Load staging allocation
-    const allocDoc = await fsGet('semesters_' + semKey, 'allocations');
+    // v2069: if the live list / timetable already belongs to this semester it is the newest one (portal import, swaps) - keep it.
+    const _own = (d, k) => (d && d[k] === semKey && Array.isArray(d.data) && d.data.length) ? d : null;
+    const allocDoc = _own(await fsGet('app_data', 'allocations'), 'activatedFrom') || await fsGet('semesters_' + semKey, 'allocations');
     const newAlloc = allocDoc?.data || [];
     if (!newAlloc.length) throw new Error('No staging allocation found for ' + semKey);
     if (!ALL_SEM_CONFIGS[semKey]) throw new Error('Save the start and end date of ' + sem.label + ' first');
     await semBeforeSwitch(semKey, m => { if (msg) msg.textContent = m; });   // v2065: before anything of the old semester is replaced
 
     // 2. Load staging timetable
-    const ttDoc  = await fsGet('semesters_' + semKey, 'timetable');
+    // v2069: a timetable only copied from last year (never saved by anyone) does not go live - the class starts empty instead.
+    const _stTT  = await fsGet('semesters_' + semKey, 'timetable');
+    const ttDoc  = _own(await fsGet('app_data', 'timetable'), 'ttSemKey') || (_stTT && _stTT.clonedFrom ? null : _stTT);
     const newTT  = ttDoc?.data || [];
 
     // 3. Write to app_data (Firestore — live)
@@ -41705,7 +41719,7 @@ async function _ttSaveStaging(semKey) {
       LM_TIMETABLE = (LM_TIMETABLE || []).filter(t => t.class !== c).concat(newEntries);
       total += newEntries.length;
     });
-    const ok = await fsSet('semesters_'+semKey, 'timetable', {data: LM_TIMETABLE, updatedAt: new Date().toISOString()});
+    const ok = await fsSet('semesters_'+semKey, 'timetable', {data: LM_TIMETABLE, clonedFrom: '', updatedAt: new Date().toISOString()});
     if (msg) { msg.style.color = ok ? 'var(--ok)' : 'var(--warn)'; msg.textContent = ok ? '\u2705 Saved all classes ('+total+' entries) to staging ('+semKey+').' : '\u26a0 Saved locally — Firestore sync failed.'; }
     if (ok) dvToast('\u2705 Staging timetable saved \u2014 '+total+' entries', 'ok', 3000);
     return;
@@ -41718,7 +41732,7 @@ async function _ttSaveStaging(semKey) {
     if (code) newEntries.push({class: cls, day: sel.dataset.day, slot: sel.dataset.slot, code});
   });
   LM_TIMETABLE = (LM_TIMETABLE || []).filter(t => t.class !== cls).concat(newEntries);
-  const ok = await fsSet('semesters_'+semKey, 'timetable', {data: LM_TIMETABLE, updatedAt: new Date().toISOString()});
+  const ok = await fsSet('semesters_'+semKey, 'timetable', {data: LM_TIMETABLE, clonedFrom: '', updatedAt: new Date().toISOString()});
   if (msg) { msg.style.color = ok ? 'var(--ok)' : 'var(--warn)'; msg.textContent = ok ? '\u2705 Saved '+newEntries.length+' entries for '+cls+' to staging ('+semKey+').' : '\u26a0 Saved locally \u2014 Firestore sync failed.'; }
   if (ok) dvToast('\u2705 Staging timetable saved \u2014 '+newEntries.length+' entries for '+cls, 'ok', 3000);
 }
