@@ -50,6 +50,8 @@ $PD_FIX = [ordered]@{
   'driver_share'  = @{ k = 'light';   l = 'Share this PC''s printer drivers with the other PCs (no-password printing)'; sw = $null; perm = $true }
   # 1.131 (user, 18-Dec-2026, NUTANA1): a printer marked Shared while this PC's Server service is off fails to share at every start (event 315, error 2114) -
   # nobody can reach it anyway, so stop sharing it (args: printer). Printing on this PC is not touched. ↩ Undo shares it again.
+  # 1.136 (user, 01-Jan-2027, GUJJAR: svchost.exe stays on Defender's skip list, its Remove button is grey): del = true -> only after a tap
+  'defender_unskip' = @{ k = 'light'; l = 'Remove an item from Windows Defender''s skip list (args: item)'; sw = $null; perm = $true; del = $true }
   'printer_unshare' = @{ k = 'light'; l = 'Stop sharing a printer that cannot be shared (args: printer)'; sw = $null; perm = $true }
   'printer_guest' = @{ k = 'light';   l = 'Add the shared printers of another PC without a password'; sw = $null; perm = $true }
   # 1.78 (user, 07-Nov-2026, option 1): one normal Windows user "print" on the printer PC; every other PC saves that login once (PC Doctor fills the password in)
@@ -605,6 +607,24 @@ function Fix-driver_share($a) {
 }
 # on the OTHER PCs: driver from \\host\PCDoctor-Drivers, then a printer whose port is \\host\<printer share> (args: host, shares = only these, else all)
 function PD-PrnWmi([string]$pn) { @(Get-WmiObject Win32_Printer -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq $pn }) | Select-Object -First 1 }
+# Where one item is on Defender's skip list: its own settings + the policy settings (an item set by policy has a grey Remove button)
+$PD_DEFPOL = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Exclusions'
+function PD-DefSkip([string]$item) {
+  $w = @(); $mp = Get-MpPreference -ErrorAction SilentlyContinue
+  foreach ($kd in 'Process', 'Path', 'Extension') { if ($mp -and @($mp.("Exclusion$kd")) -contains $item) { $w += @{ how = 'setting'; kind = $kd } } }
+  foreach ($kd in 'Processes', 'Paths', 'Extensions') { $it = Get-Item "$PD_DEFPOL\$kd" -ErrorAction SilentlyContinue; if ($it -and @($it.GetValueNames()) -contains $item) { $w += @{ how = 'policy'; kind = $kd; val = [string]$it.GetValue($item); type = [string]$it.GetValueKind($item) } } }
+  $w
+}
+function Fix-defender_unskip($a) {   # 1.136: only takes the named item off the list; no file is touched
+  $item = ([string]$a.item).Trim(); if (!$item) { return @{ ok = $false; txt = 'Which item? (args: item, e.g. svchost.exe)' } }
+  $was = @(PD-DefSkip $item); if (!$was.Count) { return @{ ok = $true; txt = "'$item' is not on Defender's skip list - nothing changed" } }
+  $er = @()
+  foreach ($x in @($was | Where-Object { $_.how -eq 'policy' })) { try { Remove-ItemProperty -LiteralPath "$PD_DEFPOL\$($x.kind)" -Name $item -Force -ErrorAction Stop } catch { $er += $_.Exception.Message } }
+  foreach ($kd in 'Process', 'Path', 'Extension') { if (@($was | Where-Object { $_.how -eq 'policy' -or $_.kind -eq $kd }).Count) { $pr = @{ "Exclusion$kd" = $item; ErrorAction = 'Stop' }; try { Remove-MpPreference @pr } catch { if (@($was | Where-Object { $_.how -eq 'setting' -and $_.kind -eq $kd }).Count) { $er += $_.Exception.Message } } } }
+  for ($i = 0; $i -lt 6 -and @(PD-DefSkip $item).Count; $i++) { Start-Sleep 3 }
+  $now = @(PD-DefSkip $item); $desc = (@($was | ForEach-Object { $_.how + ' ' + $_.kind }) -join ', ')
+  @{ ok = !$now.Count; txt = $(if (!$now.Count) { "'$item' is off Defender's skip list (it was there by: $desc). No file was changed." } else { "'$item' is still on the list by: " + (@($now | ForEach-Object { $_.how + ' ' + $_.kind }) -join ', ') + ' (before: ' + $desc + '). ' + ($er -join ' | ') }); undo = @{ fix = 'defender_unskip'; item = $item; was = $was } }
+}
 function Fix-printer_unshare($a) {   # 1.131 Win7 too: Set-Printer where it exists, else WMI, else printui; the result is read back
   $pn = [string]$a.printer; if (!$pn) { return @{ ok = $false; txt = 'no printer name given (args: printer)' } }
   $p = PD-PrnWmi $pn; if (!$p) { return @{ ok = $false; txt = "Printer '$pn' is not on this PC" } }
@@ -704,6 +724,7 @@ function PD-Verify([string]$fix, $a) {
                        return @{ ok = (($pr -notcontains 'Public') -and $fw -gt 0); txt = 'Network ' + ($pr -join ', ') + ', ' + $fw + ' sharing rules on'; t = (PD-NowMs) } }
       'rpc_print'    { $x = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Print' -ErrorAction SilentlyContinue).RpcAuthnLevelPrivacyEnabled; $y = (Get-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows NT\Printers\RPC' -ErrorAction SilentlyContinue).RpcUseNamedPipeProtocol
                        return @{ ok = ($x -eq 0 -and $y -eq 1); txt = "RpcAuthnLevelPrivacyEnabled=$x, RpcUseNamedPipeProtocol=$y"; t = (PD-NowMs) } }
+      'defender_unskip' { $dn = @(PD-DefSkip ([string]$a.item).Trim()).Count; return @{ ok = ($dn -eq 0); txt = $(if ($dn) { "'$($a.item)' is still on Defender's skip list" } else { "'$($a.item)' is not on Defender's skip list" }); t = (PD-NowMs) } }
       'printer_unshare' { $pn = [string]$a.printer; $p = PD-PrnWmi $pn; return @{ ok = [bool]($p -and !$p.Shared); txt = $(if (!$p) { "Printer '$pn' is not on this PC" } elseif ($p.Shared) { "Printer '$pn' is still shared as '$($p.ShareName)'" } else { "Printer '$pn' is not shared (prints from this PC only)" }); t = (PD-NowMs) } }
       'printer_remove' { $pn = [string]$a.printer; $g = Get-Printer -Name $pn -ErrorAction SilentlyContinue; return @{ ok = !$g; txt = $(if ($g) { "Printer '$pn' is still there" } else { "Printer '$pn' is gone; left: " + ((@(Get-Printer | ForEach-Object { $_.Name }) -join '; ')) }); t = (PD-NowMs) } }
       'printer_driver_set' { $pn = [string]$a.printer; $p = Get-Printer -Name $pn -ErrorAction SilentlyContinue; $pc = $(try { [string](Get-PrintConfiguration -PrinterName $pn -ErrorAction Stop).PaperSize } catch { '?' })
@@ -742,6 +763,7 @@ $PD_CMD = @{
   'upgrade_hold' = @{ c = 'reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" /v TargetReleaseVersion /t REG_DWORD /d 1 /f & reg add ... /v ProductVersion /d "Windows 10" & /v TargetReleaseVersionInfo /d 22H2 & /v DisableOSUpgrade /d 1'; u = 'reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" /v TargetReleaseVersion /f (and the other 3 values)' }
   'blank_pw_net' = @{ c = 'reg add "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" /v LimitBlankPasswordUse /t REG_DWORD /d 0 /f'; u = 'reg add "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" /v LimitBlankPasswordUse /t REG_DWORD /d 1 /f' }
   'save_login'   = @{ c = 'cmdkey /add:{host} /user:{user} /pass:THE-PASSWORD   (normal Command Prompt, NOT as admin; leave /pass: empty for no password)'; u = 'cmdkey /delete:{host}' }
+  'defender_unskip' = @{ c = 'Remove-MpPreference -ExclusionProcess "<item>" (and its value under HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Exclusions)'; u = 'Add-MpPreference -ExclusionProcess "<item>"' }
   'printer_unshare' = @{ c = 'Set-Printer -Name "<printer>" -Shared $false'; u = 'Set-Printer -Name "<printer>" -Shared $true -ShareName "<printer>"' }
   'printer_guest' = @{ c = 'Add-PrinterPort -Name "\\{host}\<printer share>"; Add-Printer -Name "<printer share> ({host})" -DriverName "<driver name>" -PortName "\\{host}\<printer share>"   (driver installed first)'; u = 'Remove-Printer -Name "<printer share> ({host})"' }
   'print_user'   = @{ c = 'net user print THE-PASSWORD /add /passwordchg:no /expires:never   (PC Doctor fills the password in from the Console)'; u = 'net user print /delete' }
@@ -817,6 +839,7 @@ function PD-Undo($u) {
     'blank_pw_net' { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' LimitBlankPasswordUse $(if ($null -eq $u.old) { 1 } else { [int]$u.old }) -Type DWord; 'other PCs need a password again (no-password logins blocked)' }
     'print_user'   { if ($u.new) { Remove-LocalUser -Name ([string]$u.user) -ErrorAction SilentlyContinue; Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList' -Name ([string]$u.user) -ErrorAction SilentlyContinue; Remove-Item (Join-Path $PD.Root 'state\printuser.json') -ErrorAction SilentlyContinue; 'printer login ' + $u.user + ' removed' } else { 'the user was there before - left as it was' } }
     'driver_share' { Remove-SmbShare -Name $PD_DRVSHARE -Force -ErrorAction SilentlyContinue; 'driver share PCDoctor-Drivers switched off (the copied driver files stay)' }
+    'defender_unskip' { foreach ($x in @($u.was)) { if ($x.how -eq 'policy') { New-Item "$PD_DEFPOL\$($x.kind)" -Force:$(!(Test-Path "$PD_DEFPOL\$($x.kind)")) -ErrorAction SilentlyContinue | Out-Null; New-ItemProperty -LiteralPath "$PD_DEFPOL\$($x.kind)" -Name ([string]$u.item) -Value $x.val -PropertyType ([string]$x.type) -Force | Out-Null } else { $pr = @{ "Exclusion$($x.kind)" = [string]$u.item }; Add-MpPreference @pr -ErrorAction SilentlyContinue } }; "'$($u.item)' is on Defender's skip list again" }
     'printer_unshare' { $p = PD-PrnWmi ([string]$u.printer); if ($p) { $sn = $(if ($u.share) { [string]$u.share } else { [string]$u.printer }); try { $p.Shared = $true; $p.ShareName = $sn; $null = $p.Put() } catch { & rundll32.exe printui.dll,PrintUIEntry /Xs /n ([string]$u.printer) sharename $sn attributes +Shared | Out-Null } }; "printer '$($u.printer)' shared again" }
     'printer_guest' { foreach ($n in @($u.names | Where-Object { $_ })) { Remove-Printer -Name ([string]$n) -ErrorAction SilentlyContinue }; foreach ($pq in @($u.ports | Where-Object { $_ })) { Remove-PrinterPort -Name ([string]$pq) -ErrorAction SilentlyContinue }; 'printers removed: ' + (@($u.names) -join ', ') }
     default       { 'nothing to undo' }
