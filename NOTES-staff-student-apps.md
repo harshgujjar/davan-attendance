@@ -3,7 +3,10 @@ Read this for work on index.src.html (staff app), student_portal.html, the widge
 
 
 ## ⭐ 1-Jan-2027 - everything decided and built today (READ FIRST)
-**Live now:** staff app v2076, website v11.142, scraper v118. Davan 41 (page p42 inside: new Calendar, Timetable, Results, Internal marks) = his phone + 3 test students only, queued for everyone; all other students still on Davan 35 / page p37.
+**Live now:** staff app v2077, website v11.142, scraper v119. Davan 41 (page p42 inside) went to EVERY student at 9:15 pm on 1-Jan (w219). Davan 42 (page p43 inside) = his phone + 3 test students only, NOT in "-next". Staff widget w396 is in "-next": his phone at once, all staff at the next nightly release unless he presses Stop.
+**📵 Who removed the app (built 1-Jan, TESTING):** PushTok.java (same file in widgets/staff and widgets/student) registers the phone with Google's push service -> DB2 davan_pub/push_tok/<code>; davan-scraper tools/push_check.py (push-check.yml, 12 noon + 7 pm IST) sends a silent push and writes davan_pub/uninst + ONE alert; staff app page 📵 Uninstalled (v2077). No new key needed (SA_DB2 may do it). Only people in push-cfg.json take part (his phones + 3 test students).
+- To check next: does push_tok/<code> have `t` (good) or `err` (which step failed on a real phone)? Then Action "Push check" mode dry, then run. Google Play services' answer could not be tried here, only on a real phone.
+- When he says "for everyone": Davan 42 or newer into "-next", and "all": true in push-cfg.json. No other build needed. Kannada / other texts: none.
 **What he decided**
 - Even semester 2026-27 = 4-Jan to 3-May-2027. Calendar of 1-Jan: 4 to 8-Jan training, classes from 11-Jan, 1st internal 24 to 27-Feb. (Older dates in PLAN.md, 17 to 19-Feb and 21-Apr, are replaced.)
 - No morning / afternoon shift anywhere, college 9:30 to 4:40, Saturday holiday, one time grid. Internal exam sittings still say morning / afternoon (not asked to change).
