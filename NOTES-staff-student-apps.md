@@ -3,7 +3,7 @@ Read this for work on index.src.html (staff app), student_portal.html, the widge
 
 
 ## ⭐ 1-Jan-2027 - everything decided and built today (READ FIRST)
-**Live now:** staff app v2076, website v11.142, scraper v118. Davan 40 (page p41 inside: new Calendar, Timetable, Results, Internal marks) = his phone + 3 test students only, queued for everyone; all other students still on Davan 35 / page p37.
+**Live now:** staff app v2076, website v11.142, scraper v118. Davan 41 (page p42 inside: new Calendar, Timetable, Results, Internal marks) = his phone + 3 test students only, queued for everyone; all other students still on Davan 35 / page p37.
 **What he decided**
 - Even semester 2026-27 = 4-Jan to 3-May-2027. Calendar of 1-Jan: 4 to 8-Jan training, classes from 11-Jan, 1st internal 24 to 27-Feb. (Older dates in PLAN.md, 17 to 19-Feb and 21-Apr, are replaced.)
 - No morning / afternoon shift anywhere, college 9:30 to 4:40, Saturday holiday, one time grid. Internal exam sittings still say morning / afternoon (not asked to change).
@@ -18,12 +18,12 @@ Read this for work on index.src.html (staff app), student_portal.html, the widge
 2. Fee cards still show to students: he closes both windows himself (staff app 💰 Fees, "⏹ Close the window", college and hostel). Offered: close by itself 7 days after the last date.
 3. Lesson plans for faculty in their login: he asked if it can be shown, decided "leave it, we see on 4th".
 4. Instagram "Latest from Davan" 4 or 5 times a day in place of once.
-5. Publish page p41 to all (public p37 has the Grow league error); it also goes with Davan 40 after Resume.
+5. Publish page p42 to all (public p37 has the Grow league error); it also goes with Davan 41 after Resume.
 6. On 31-Dec he wanted students to see only "starts on 4 January", no 11-January line. Davan 39 / 40 say "Classes start on Mon 11 Jan" (told him before building, he said build). If he minds: text in Pages.early and study.js V.timetable.
 **Harmless leftover:** "sem" in student-app-ver.json still ends 2027-04-21. It is only a fallback between two semesters; the saved calendar dates (to 3-May) always win. Put the next semester's dates there when known.
 **To check**
 - 2-Jan 7:50 am: did the 7:30 greeting play (PLAN.md).
-- Davan 40 on a real phone: the four Study pages, last semester's marks (402 of 421 students have them; the rest had none saved), widget page 2. From 11-Jan: "now" line and the lab end 4:40.
+- Davan 41 on a real phone: the four Study pages, last semester's marks (402 of 421 students have them; the rest had none saved), widget page 2. From 11-Jan: "now" line and the lab end 4:40.
 - 4-Jan: Today shows the training day, Timetable opens normally. 11-Jan: first classes, first attendance (1:00 / 5:30 pm), lesson plans after it.
 
 ## 🗓️ Even timetable (1-Jan-2027, staff v2071) - LIVE
