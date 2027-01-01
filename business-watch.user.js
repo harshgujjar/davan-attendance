@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         My Business watcher (Meesho)
 // @namespace    https://harshgujjar.github.io/davan-attendance/
-// @version      4.0
-// @description  Copies the Meesho catalog form and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
+// @version      4.1
+// @description  Copies the Meesho catalog form, the Meesho orders and the Amazon listing pages into the My Business app. Fills the form from the product you saved in the app, only when you tap it. Never submits.
 // @match        https://supplier.meesho.com/*
 // @match        https://sellercentral.amazon.in/*
 // @match        https://www.amazon.in/*
@@ -21,7 +21,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var seen = '', VER = '4.0', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
+  var seen = '', VER = '4.1', DB = 'https://davan-student-news-default-rtdb.asia-southeast1.firebasedatabase.app/biz/', APP = 'https://harshgujjar.github.io/davan-attendance/';
   var F = { gst: 'GST', hsn: 'HSN Code', netw: 'Net Weight', sku: 'Style code/ Product ID', listing: 'Product Name', size: 'Size', price: 'Meesho Price', rprice: 'Returns Price', mrp: 'MRP', stock: 'Inventory', skuid: 'SKU ID', color: 'Color', features: 'Features', generic: 'Generic Name', material: 'Material', qty: 'Net Quantity',
     breadth: 'Product Breadth', height: 'Product Height', length: 'Product Length', unit: 'Product Unit', pweight: 'Product Weight', wunit: 'Product Weight Unit', origin: 'Country of Origin', maker: 'Manufacturer Name', makerAddr: 'Manufacturer Address', makerPin: 'Manufacturer Pincode', packer: 'Packer Name', packerAddr: 'Packer Address',
     packerPin: 'Packer Pincode', importer: 'Importer Name', importerAddr: 'Importer Address', importerPin: 'Importer Pincode', brand: 'Brand', desc: 'Description' };
@@ -358,6 +358,40 @@
       rows.forEach(function (r) { lg('list: ' + r.st + ' · ' + r.cat + ' · ' + r.img.slice(0, 120)); }); show();
     } catch (e) { lg('❌ list not saved: ' + (e.message || e)); }
     qcBusy = false;
+  }
+  /* ---- v4.1 (user: "it's shipped, my app should update by itself"): the Meesho Orders page, tab by tab. Read only: nothing is pressed here. ---- */
+  var odNote = '', odBusy = false, odS = { path: '', snap: '', n: 0, t: 0 }, odLast = { tab: '', ids: '' }, odTold = '', ODT = { pending: 'Pending', 'ready-to-ship': 'Ready to Ship', shipped: 'Shipped', cancelled: 'Cancelled', 'on-hold': 'On Hold' };
+  function odTab() { var m = /\/orders\/([a-z-]+)/i.exec(location.pathname), k = m ? m[1].toLowerCase().replace(/_/g, '-').replace(/^canceled$/, 'cancelled') : ''; return ODT[k] ? k : ''; }
+  function odDay(t) { var m = /(\d{1,2})(?:st|nd|rd|th)?[\s\/-]+([A-Z][a-z]{2})/i.exec(t || ''), i = m ? ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[2].toLowerCase()) : -1; if (i < 0) return ''; var d = new Date(), y = d.getFullYear() + (i - d.getMonth() > 6 ? -1 : i - d.getMonth() < -6 ? 1 : 0); return y + '-' + ('0' + (i + 1)).slice(-2) + '-' + ('0' + m[1]).slice(-2); }
+  function odRows() {
+    var out = [], done = {}, tx = function (e) { return (e.innerText || '').replace(/\s+/g, ' ').trim(); }, L = Array.prototype.slice.call(document.querySelectorAll('tr,[role=row]')).filter(function (r) { return /\d{15,20}_\d+/.test(r.innerText || ''); });
+    L.filter(function (r) { return !L.some(function (q) { return q !== r && r.contains(q); }); }).forEach(function (r) {
+      var all = tx(r), ids = all.match(/\d{15,20}_\d+/g) || [], cell = Array.prototype.slice.call(r.querySelectorAll('td,[role=cell],[role=gridcell]')), tb = r.closest('table,[role=table],[role=grid]'), th = tb ? Array.prototype.slice.call(tb.querySelectorAll('th,[role=columnheader]')).map(tx) : [];
+      var col = function (re) { var i = th.length === cell.length ? th.findIndex(function (h) { return re.test(h); }) : -1; return i < 0 ? '' : tx(cell[i]); };
+      if (ids.length !== 1 || done[ids[0]]) return; done[ids[0]] = 1; var rest = all.replace(/\d{9,}(_\d+)?/g, ' '), sku = col(/^sku/i) || (/\b[A-Z0-9]{2,}(?:-[A-Z0-9]+){2,}\b/.exec(rest) || [])[0] || '', q = +(/^\d{1,3}$/.exec(col(/^(quantity|qty)/i)) || [])[0] || 0;
+      if (!q) cell.forEach(function (c) { if (!q && /^\d{1,2}$/.test(tx(c))) q = +tx(c); });
+      out.push({ no: ids[0], sku: sku.split(' ')[0].slice(0, 60), qty: q, courier: (/delhivery|valmo|shadowfax|xpress ?bees|ecom express|ekart|dtdc|blue ?dart|india post/i.exec(col(/partner|courier/i) || all) || [])[0] || '', due: odDay(col(/dispatch|sla|ship by/i)) });
+    });
+    return out;
+  }
+  async function sendOrders() {
+    var c = setup(), tab = odTab(); if (!tab || !c) { if (odNote) { odNote = ''; show(); } odS.path = ''; return; } if (odBusy) return;
+    var rows = odRows(), ids = rows.map(function (r) { return r.no; }).sort().join(), snap = JSON.stringify(rows), heads = Array.prototype.map.call(document.querySelectorAll('th,[role=columnheader]'), function (h) { return (h.innerText || '').trim(); }).join(' | ');
+    if (odS.path !== tab) odS = { path: tab, snap: snap, n: 0, t: now() }; else if (odS.snap !== snap) { odS.snap = snap; odS.n = 0; } else odS.n++;
+    /* right after a tab is pressed the old rows can still be on the screen: wait until they are still, belong to this tab, and differ from the last tab */
+    if (odS.n < 2 || /^Shipped/i.test(heads) !== (tab === 'shipped') && now() - odS.t < 20000 || ids && ids === odLast.ids && odLast.tab !== tab && now() - odS.t < 15000) return;
+    if (tab === 'shipped' ? heads && !/^Shipped/i.test(heads) : /^Shipped/i.test(heads)) return;
+    odLast = { tab: tab, ids: ids }; var sum = tab + ':' + rows.length + heads; if (sum !== odTold) { odTold = sum; lg('orders page ' + tab + ': ' + rows.length + ' rows [' + heads.slice(0, 160) + ']' + (!rows.length && /\d{15,20}_\d+/.test(document.body.innerText) ? ' ❌ numbers seen but not read' : '')); }
+    var all = GM_getValue('od', {}), moved = rows.filter(function (r) { var o = all[r.no]; return !o || o.tab !== tab || o.sku !== r.sku || o.qty !== r.qty || (r.due && o.due !== r.due) || (r.courier && o.courier !== r.courier); });
+    var say = rows.length ? rows.map(function (r) { return ODT[tab] + ' · …' + r.no.split('_')[0].slice(-4) + (r.sku ? ' · ' + r.sku : ''); }).join(' | ') + (moved.length ? '' : ' · sent ✅') : ODT[tab] + ': no orders here'; if (say !== odNote) { odNote = say; show(); }
+    if (!moved.length || now() < wait) return; odBusy = true;
+    try {
+      all = Object.assign({}, all); moved.forEach(function (r) { var o = all[r.no] || {}; all[r.no] = Object.assign({}, o, r, { tab: tab, at: o.tab === tab ? o.at : now(), due: r.due || o.due || '', courier: r.courier || o.courier || '' }); });
+      var keep = Object.keys(all).sort(function (a, b) { return all[b].at - all[a].at; }).slice(0, 300), cut = {}; keep.forEach(function (k) { cut[k] = all[k]; });
+      await req('PUT', DB + c.b + '/od.json', JSON.stringify({ at: now(), d: await lock({ rows: keep.map(function (k) { return cut[k]; }) }, c.k) })); await req('PUT', DB + c.b + '/wi.json', JSON.stringify(now()));
+      GM_setValue('od', cut); note = moved.length + (moved.length === 1 ? ' order' : ' orders') + ' sent to the app'; moved.forEach(function (r) { lg('order …' + r.no.split('_')[0].slice(-4) + ': ' + tab + ' · ' + r.sku + ' × ' + r.qty + (r.due ? ' · by ' + r.due : '') + (r.courier ? ' · ' + r.courier : '')); }); show();
+    } catch (e) { wait = now() + 10000; lg('❌ orders not saved: ' + (e.message || e)); }
+    odBusy = false;
   }
   /* the Pricing page: your price, Meesho's suggested price and the warning, matched to the app by Style ID */
   var prBusy = false, prNote = '';
@@ -775,8 +809,8 @@
     fillBox(); $('u').innerHTML = NEWV ? '<a href="' + APP + 'business-watch.user.js?v=' + esc(NEWV) + '" target="_blank" style="display:block;background:#B42318;color:#fff;border-radius:10px;padding:9px 12px;margin-bottom:8px;font-weight:700;text-decoration:none">Old watcher. Tap here to install v' + esc(NEWV) + ', then refresh this page.</a>' : '';
     var s = $('s'); if (!setup()) { if (!$('code')) { s.innerHTML = '<p>Paste the setup code from the app (Settings → Laptop watcher).</p><input id="code" type="password"><button id="go">Connect</button>'; $('go').onclick = function () { GM_setValue('setup', $('code').value.trim()); if (!setup()) { GM_setValue('setup', ''); $('code').value = ''; $('code').placeholder = 'That code is not right'; return; } s.innerHTML = ''; show(); }; } return; }
     var html = '', g = E ? E.form : {};
-    var onList = listNote || prNote;
-    html += '<p><b>' + (prNote ? 'My prices' : listNote ? 'My catalogs' : onForm() ? 'Watching' : /Front Image/.test(document.body.innerText) ? 'Copying pictures' : 'Open a catalog form') + '</b>' + (E && !onList ? ' · ' + (E.st === 'submitted' ? '⏳ Submitted' : '📝 Draft') + '<br>' + (dirty ? '⏳ saving' : '✅ saved ' + new Date(GM_getValue('savedAt', E.at)).toLocaleTimeString()) : '') + '</p>' + (onList ? '<p><b>' + esc(onList).split(' | ').join('<br>') + '</b></p>' : '') + (note ? '<p>' + esc(note) + '</p>' : '');
+    var onList = odNote || listNote || prNote;
+    html += '<p><b>' + (odNote ? 'My orders' : prNote ? 'My prices' : listNote ? 'My catalogs' : onForm() ? 'Watching' : /Front Image/.test(document.body.innerText) ? 'Copying pictures' : 'Open a catalog form') + '</b>' + (E && !onList ? ' · ' + (E.st === 'submitted' ? '⏳ Submitted' : '📝 Draft') + '<br>' + (dirty ? '⏳ saving' : '✅ saved ' + new Date(GM_getValue('savedAt', E.at)).toLocaleTimeString()) : '') + '</p>' + (onList ? '<p><b>' + esc(onList).split(' | ').join('<br>') + '</b></p>' : '') + (note ? '<p>' + esc(note) + '</p>' : '');
     if (E && E.bank && !onList) { var b = E.bank, stale = g.price && b.price !== null && +g.price !== b.price, gst = +g.gst || 0;
       html += stale ? '<p>⚠️ Check price breakdown again for ₹' + esc(g.price) + '</p>' : '<p>You get ₹' + b.settle + (b.buyer ? ' · buyer pays ₹' + b.buyer : '') + (E.cost ? '<br>Profit about ₹' + Math.round(b.settle - (b.price || +g.price) * gst / (100 + gst) - E.cost - (E.pack == null ? 10 : E.pack)) : '') + '</p>'; }
     Object.keys(els).forEach(function (k) { var v = els[k].value; html += '<div class="l" data-k="' + k + '"><span>' + (!v ? '⚠️' : g[k] === String(v).trim() && !dirty ? '✅' : '⏳') + ' ' + F[k] + '</span><span>' + esc(v || 'empty') + '</span></div>'; });
@@ -792,7 +826,7 @@
     function up() { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); GM_setValue('pos', pos); }
     addEventListener('mousemove', mv); addEventListener('mouseup', up); d.preventDefault(); };
   document.body.appendChild(host); place(); show(); lg('started on ' + location.pathname);
-  setInterval(function () { try { scan(); } catch (e) { note = '⚠️ ' + e.message; lg('❌ ' + e.message); show(); } send(); sendQc(); sendPrices(); sendLog(); }, 1200);
+  setInterval(function () { try { scan(); } catch (e) { note = '⚠️ ' + e.message; lg('❌ ' + e.message); show(); } send(); sendQc(); sendPrices(); sendOrders(); sendLog(); }, 1200);
   /* a newer watcher is out: a button that installs it (Tampermonkey also updates by itself, but often a day later) */
   function newer() { GM_xmlhttpRequest({ method: 'GET', url: APP + 'business-watch.json?t=' + now(), onload: function (r) { try { var v = JSON.parse(r.responseText).ver; if (v !== VER) { NEWV = v; show(); } } catch (e) {} } }); }
   newer(); setInterval(newer, 600000);
