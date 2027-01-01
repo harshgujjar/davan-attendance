@@ -7,7 +7,7 @@ Details page of the calendar Excel -> Firestore app_data/academic_calendar.detai
 ## 📅 What students see of the calendar + internals card (1-Jan-2027, staff v2068, portal v11.141, davan-scraper v116 stu_feed.py) - LIVE
 - No widget build. Short names + colour dot in DB2 `davan_pub/calendar`; `calStuName` here = `stu_name` in stu_feed.py (change both, tests/sem/test_feed.py). First line names the semester, one day only (`sem: 1`).
 - Page 4 card = `cards_by_urn/<URN>/int_plan`: date + in charge of the next internal, follows each student's own marks. Written after every sync and daily 7:07 am.
-- Waiting for the next Davan build (source ready, compiled, not built): heading "EVEN SEM 2026-27", whole line in colour, right internal number from the calendar.
+- In Davan 37 (admin + test phones now, everyone after Resume): heading "EVEN SEM 2026-27", whole line in colour, right internal number from the calendar.
 
 ## 📦 New semester + archive (1-Jan-2027, staff v2065, portal v11.140) - BUILT
 How it works, rules and tests: davan-scraper docs/SEMESTER-CHANGE.md. One copy shape from two places (semArchiveAll here, sem_archive.py in the cloud): change both together.

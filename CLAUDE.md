@@ -94,6 +94,10 @@ app must never link them. The old Davan Hostel Staff app (com.davan.hostelstaff,
 ## NO public release until the user says (user, 18-Nov-2026 - overrides the nightly-release rules below)
 "We stop public release - we don't release till I tell. All updates pile up for me and testing. When we release we update only one number:
 now v100, after 68 fixes testers see v100.68, then we release v101 only - when I say, it may be any number of days."
+- **Newest rule (user, 1-Jan-2027: "it will go to test students and me immediately, rest all in the night 9 or 9.30, all in one update, whole day update at one time"):** a new Davan build goes
+  at once to him + the test students (davan-app, davan-swap, student-widget-test json) AND into `Davan.Student-next.apk` + `student-widget-next.json`; the night job (9:15 pm, backup 9:45) gives
+  everyone that day's newest build as ONE update. While his switch "Stop until resume" is ON nothing reaches the other students; only he presses Resume. Never raise `student-app-ver.json` /
+  `student-app.html` for a test: a page reaches every student at once. The lines below are the older rule for the same switch.
 - Every student build goes ONLY to the test channel (`Davan.Student-test.apk` + `student-widget-test.json`). Never touch `Davan.Student-next.apk`,
   `student-widget-next.json`, the public APKs / version files, `LATEST_STUDENT_WIDGET_APK(_V)`. Same for the staff widget: no `-next` / public change unless the user says.
 - The next public student release IS Davan (new) (widgets/student-ng, build-ng.sh, versions 1000+N). Testers see w<public display>.<N> (e.g. w214.30).
