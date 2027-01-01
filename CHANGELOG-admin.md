@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2073 · 01-Jan-2027 IST
+User: "make it straight" (the break column in the timetable). Leisure / Lunch and their times are written straight in View Timetable (days as rows) , in the class and master print and in the Excel files; a break without a name is called Lunch from 30 minutes, else Leisure. No reads or writes. ttBuildGridTransposed, _ttPrintClassGrid.
+
 ## v2072 · 01-Jan-2027 IST
 User: "I said no concept of morning and afternoon, you were changing it in all places, what happened". v2070 had removed the shift from sections and class settings only. Now every timetable page shows the whole day in ONE table: View Timetable (normal, transposed, faculty names, subject names), Edit Timetable, planning builder, class print and master print; the last shift badges are gone. Saturday shows only for an old semester that had Saturday classes. Internal exam sessions (morning / afternoon) are unchanged: those are real exam sittings.
 No new reads or writes. ttDays, ttBuildGrid, ttBuildGridTransposed, ttBuildFacultyOnlyGrid, ttBuildSubjectIndexGrid, _ttBuildStagingGrid, print section.
