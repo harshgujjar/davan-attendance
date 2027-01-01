@@ -563,6 +563,11 @@ function A-Do([string]$kind, $a, [string]$by, [string]$id) {
       try { $o += 'Windows: ' + (Get-CimInstance Win32_OperatingSystem).Caption + ' build ' + (Get-CimInstance Win32_OperatingSystem).BuildNumber + ' | model ' + (Get-CimInstance Win32_ComputerSystem).Model + ' | BIOS ' + (Get-CimInstance Win32_BIOS).SMBIOSBIOSVersion } catch {}
       if (!$o.Count) { $o += 'Nothing matches ' + $m }
       @{ ok = $true; txt = ($o -join "`n") } }
+    '^(proc_info)$'  {   # 1.134 read-only (user, 01-Jan-2027, GUJJAR: AddInProcess): args.names (+ args.days, 0 = do not keep looking)
+      $pn = @(PD-ProcNames $a.names); if (!$pn.Count) { return @{ ok = $false; txt = 'Which program? (args.names, e.g. AddInProcess)' } }
+      $tx = PD-ProcInfo $pn; $dd = $(if ($null -ne $a.days) { [math]::Max(0, [math]::Min(30, [int]$a.days)) } else { 7 }); $nr = @($pn | Where-Object { !(Get-Process -Name $_ -ErrorAction SilentlyContinue) })
+      if ($nr.Count -and $dd) { PD-WriteJson (Join-Path $PD.Root 'state\procwatch.json') @{ names = $nr; until = ((PD-NowMs) + $dd * 86400000) }; $tx += "`nNot running now: " + ($nr -join ', ') + " - PC Doctor looks every minute for $dd day(s) and sends the details when it runs." }
+      @{ ok = $true; txt = $tx } }
     '^(usb_check)$'  { @{ ok = $true; txt = (PD-UsbCheck) } }   # 1.121 read-only: USB printer not showing (NUTANA1 HP 1020)
     '^(share_diag)$' { @{ ok = $true; txt = (PD-ShareDiag $(if ($a.hours) { [double]$a.hours } else { 3 })) } }   # 1.70 read-only; the code is PD-ShareDiag (checks.ps1, 1.71)
     '^(temp_check)$' {   # 1.56 read-only (user, 05-Nov-2026: "build CPU temperature, fan, 12 V so it tells why GUJJARHOME switches off"): why the built-in sensor reader gives nothing
@@ -928,6 +933,9 @@ function A-Watch {
     if ($e.k -eq 'wupg') { PD-Alert 'winupg' ("🪟 $env:COMPUTERNAME: " + $e.txt) ($e.prog + ' from ' + $e.dir + ' - a Windows upgrade program is running on this PC') 'amber' }
   }
   if ($new) { PD-WriteJson $sf $S.wseen }
+  # 1.134 proc_info: a program asked for earlier is running now -> its details as one event + one push (then no more looking for it)
+  $pw = PD-ProcWatch (Join-Path $PD.Root 'state\procwatch.json')
+  if ($pw) { PD-Event 'procinfo' '🔎' ('Found running: ' + ($pw.names -join ', ')) @{ msg = [string]$pw.txt } | Out-Null; PD-Alert 'procinfo' ("🔎 $env:COMPUTERNAME`: " + ($pw.names -join ', ') + ' is running') 'PC Doctor saved where it runs from and what started it.' 'amber' }
   # stuck at ~100%: the last 5 one-minute samples all high (CPU >= 90 or disk busy >= 95)
   $r = @($S.ring); if ($r.Count -ge 5) {
     $last5 = @($r[($r.Count - 5)..($r.Count - 1)]); $hi = @($last5 | Where-Object { [int]$_.cpu -ge 90 -or [int]$_.busy -ge 95 }).Count
