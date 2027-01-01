@@ -2,6 +2,10 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2072 · 01-Jan-2027 IST
+User: "I said no concept of morning and afternoon, you were changing it in all places, what happened". v2070 had removed the shift from sections and class settings only. Now every timetable page shows the whole day in ONE table: View Timetable (normal, transposed, faculty names, subject names), Edit Timetable, planning builder, class print and master print; the last shift badges are gone. Saturday shows only for an old semester that had Saturday classes. Internal exam sessions (morning / afternoon) are unchanged: those are real exam sittings.
+No new reads or writes. ttDays, ttBuildGrid, ttBuildGridTransposed, ttBuildFacultyOnlyGrid, ttBuildSubjectIndexGrid, _ttBuildStagingGrid, print section.
+
 ## v2071 · 01-Jan-2027 IST
 User: "load and build it" (the Even 2026-27 timetable Excel). The timetable is loaded: 234 periods, 9 classes, one time grid "College time" (9:30 to 4:40), the 11 old grids gone (backup kept in semesters_2026-27_even/tt_backup_<time>). The Excel button reads the college's own file: list first (classes, times, unknown codes to choose, clashes, teachers that differ), then Load and save; only the classes in the file are replaced and teachers never change from it.
 Trap closed: the old reader knew only the 2026 layout and wrote timetable + allocation into the browser without asking; its button on Edit Allocation is gone.

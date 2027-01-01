@@ -5,7 +5,7 @@ Read this for work on index.src.html (staff app), student_portal.html, the widge
 ## 🗓️ Even timetable (1-Jan-2027, staff v2071) - LIVE
 - 234 periods, 9 classes, one time grid "College time" (9:30 to 4:40, `std`); everything before it is in Firestore `semesters_2026-27_even/tt_backup_<time>` (JSON texts). Codes = the app's allocation codes, labs "DS - Lab A1·Lab 1" (Excel Lab A = Lab 1, B = Lab 2).
 - Next semester needs no Claude: Edit Timetable -> 📤 Excel reads the college's own workbook (ttxRead / ttxPlan / ttxShow / ttxApply). Loader used this time: davan-scraper tools/tt_load.py.
-- Open: the Data Structure teacher was changed in the app only; the college portal must be changed by the user too. Check on Monday 4-Jan: first classes on student widget + website.
+- v2072: every timetable view is one table for the whole day (ttDays hides Saturday); only internal exam sittings still say morning / afternoon. Data Structure teacher also changed in the portal by the user (1-Jan). Open: check on Monday 4-Jan: first classes on student widget + website.
 
 ## 📋 College event details (1-Jan-2027, staff v2066) - BUILT
 Details page of the calendar Excel -> Firestore app_data/academic_calendar.details, keyed by event id. Reader + name rules: src/index.src.html calDetFrom / calIsNamed; the same name rules in davan-scraper tools/cal_remind.py (7:07 am push). Staff only, never in davan_pub/calendar.
