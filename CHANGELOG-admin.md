@@ -2,6 +2,11 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2071 · 01-Jan-2027 IST
+User: "load and build it" (the Even 2026-27 timetable Excel). The timetable is loaded: 234 periods, 9 classes, one time grid "College time" (9:30 to 4:40), the 11 old grids gone (backup kept in semesters_2026-27_even/tt_backup_<time>). The Excel button reads the college's own file: list first (classes, times, unknown codes to choose, clashes, teachers that differ), then Load and save; only the classes in the file are replaced and teachers never change from it.
+Trap closed: the old reader knew only the 2026 layout and wrote timetable + allocation into the browser without asking; its button on Edit Allocation is gone.
+Same writes as a normal timetable save (app_data/timetable, tg_staging, class_meta, class_notes, DB2 timetable_portal). Pairs with davan-scraper tools/tt_load.py. ttHandleUpload, ttxRead, ttxFind, ttxPlan, ttxClashes, ttxShow, ttxApply.
+
 ## v2070 · 01-Jan-2027 IST
 User: "morning / afternoon is now removed, we run class whole day and Saturday is holiday" and "this is dropdown, make it chips". Sections are "Section (A)"; the shift column, its import button and the shift badges are gone; old semesters still open as saved. Edit Allocation: course and semester are chips with subject counts. Saturday was already off for degree classes (working days 81).
 No new reads or writes. Pairs with website v11.142 and davan-scraper portal_alloc.py (renames the live list). _aleChips, aleChip, _aleSecs, _metaNoShift, normalizeSection, classSettingsRender.
