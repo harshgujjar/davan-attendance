@@ -2,6 +2,10 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2074 · 01-Jan-2027 IST
+User: "the logo is very big now, give live option to me to set the size in line bar". Every timetable print page has two sliders (left logo, DAVAN logo, 50 to 170 %, so a page never spills over) that resize the logos live, with Reset; not printed. The wide DAVAN logo is no longer squeezed into a square, and the sharp file is used in place of the tiny upload.
+Data: branding.printLogo {l, r} (Firestore app_data/branding + DB1 davan_pub/branding/printLogo), one small write per change by an admin; others change only their own print. No extra reads. brandPrintSizes, brandPrintImg, brandPrintCss, brandPrintBar, brandPrintSave.
+
 ## v2073 · 01-Jan-2027 IST
 User: "make it straight" (the break column in the timetable). Leisure / Lunch and their times are written straight in View Timetable (days as rows) , in the class and master print and in the Excel files; a break without a name is called Lunch from 30 minutes, else Leisure. No reads or writes. ttBuildGridTransposed, _ttPrintClassGrid.
 
