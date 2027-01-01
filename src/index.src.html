@@ -19796,7 +19796,7 @@ function setTopbarVersion(text) {
 // does not, or vice versa -- they are one atomic edit, always made in the
 // same pass as the version bump itself, before the changelog entry is
 // written, not after.
-const CODE_BUILD = 2075;  // always = HTML footer version number
+const CODE_BUILD = 2076;  // always = HTML footer version number
 const BUILD_TIMESTAMP = { date: '29-Sep-2026', time: '13:00', full: '29-Sep-2026 13:00 IST' }; // hardcoded build time — do NOT use runtime time. Bump in lockstep with CODE_BUILD, every time -- see HARD RULE 13 above.
 // v999: the latest published APK versionCode + download URL — PWA-owned, written to
 // davan_pub/widget_latest on every login (wcpPublishLatestApk) so (a) this same PWA can
@@ -30914,6 +30914,7 @@ function updateDataStrip() {
 // ── Fetch version from backend and populate footer ──────────────
 // HTML-side changelog entries (prepended above backend entries)
 const HTML_CHANGELOG = [
+{ v: 'v2076', date: '01-Jan-2027 IST', note: '🧪 Timetable: a 2-hour lab is one joined box in every timetable view and print. In Edit Timetable each hour keeps its own box.' },
 { v: 'v2075', date: '01-Jan-2027 IST', note: '🕘 Timetable: the time stands on one line (9.30 to 10.30), without the 0 in front, on every timetable page and print.' },
 { v: 'v2074', date: '01-Jan-2027 IST', note: '🖨️ Timetable print: two size lines on top of the print page, one for the left logo and one for the DAVAN logo (internal marks print too). Move them and the logos change at once; the size is kept for every print. The DAVAN logo is sharp now.' },
 { v: 'v2073', date: '01-Jan-2027 IST', note: '☕ Timetable: the break and lunch columns are written straight (not turned sideways), on screen, in print and in Excel.' },
@@ -30928,7 +30929,6 @@ const HTML_CHANGELOG = [
 { v: 'v2064', date: '01-Jan-2027 IST', note: '🔊 Who heard the morning greeting: counts only phones with Davan 35 or later. Davan 33 and 34 could not play it, so their "played" was wrong.' },
 { v: 'v2063', date: '01-Jan-2027 IST', note: '🔊 Global Switches, Spoken alerts, Who has seen the launch: now also shows on how many phones the morning greeting of the new Davan played, and why not on the others (silent, in a call). Phones with Davan 34 report it.' },
 { v: 'v2062', date: '01-Jan-2027 IST', note: '🔒 Global Switches, Spoken alerts: Spoken reminders in the new Davan stay on and blurred until you unlock them, for everyone, one class or one student. 🎬 Who has seen the launch, class by class.' },
-{ v: 'v2061', date: '31-Dec-2026 IST', note: '📅 The Academic Calendar is the base now: import the new semester Excel there and the semester changes in all apps by itself. Moving the first or last day in the calendar moves the semester too. Old dates and the last semester numbers are hidden, one tap shows them.' },
 ];
 
 function renderChangelogBody(backendRows, backendVersion) {
@@ -31535,6 +31535,50 @@ function ttAllSlots() {
   const s = [...new Set((LM_TIMETABLE || []).filter(t => t && t.code && t.slot).map(t => t.slot))];
   return s.length ? s.sort((a, b) => tgSlotStartMin(a) - tgSlotStartMin(b)) : LM_SLOTS_ORDER;
 }
+/* v2076 (user, 1-Jan-2027: "can this labs be merged and made one as its 2 hours lab"): a lab that runs over hours next to each other is ONE box in
+   the view and print tables. Builders mark a lab cell with ttLabMark and a break cell with data-brk; ttMergeLabs joins them (also over a short
+   break like 3.30 - 3.40, never over lunch). The editor keeps one box per hour: saving needs them. */
+function ttLabMark(cls, code, slot) {
+  if (!code || !/\blab\b/i.test(code)) return '';
+  return ' data-lab="' + String(cls + '|' + code).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '" data-t="' + tgSlotStartMin(slot) + '-' + tgSlotEndMin(slot) + '"';
+}
+function ttMergeLabs(html) {
+  if (String(html).indexOf('data-lab="') < 0) return html;
+  try {
+    const tpl = document.createElement('template'); tpl.innerHTML = html;
+    tpl.content.querySelectorAll('tbody').forEach(tb => {
+      const rows = [...tb.rows], g = rows.map(() => []), brks = new Map();
+      rows.forEach((tr, r) => { let c = 0; [...tr.cells].forEach(td => { while (g[r][c]) c++;
+        for (let y = 0; y < td.rowSpan && r + y < rows.length; y++) for (let x = 0; x < td.colSpan; x++) g[r + y][c + x] = td;
+        if (td.hasAttribute('data-brk')) brks.set(td, { r, c, n: td.rowSpan, cut: new Set() }); c += td.colSpan; }); });
+      if (brks.size && [...tb.querySelectorAll('td')].some(td => td.colSpan > 1)) return;   // a "no classes" day row: leave this table as it is
+      const same = (a, b) => { if (!a || !b || a === b || !a.dataset.lab || a.dataset.lab !== b.dataset.lab) return false;
+        const gap = Number(b.dataset.t.split('-')[0]) - Number(a.dataset.t.split('-')[1]); return gap >= 0 && gap < 30; };
+      const grow = (a, b) => { a.dataset.t = a.dataset.t.split('-')[0] + '-' + b.dataset.t.split('-')[1]; a.style.verticalAlign = 'middle'; };
+      for (let r = 0; r < rows.length; r++) for (let c = 0; c < g[r].length; c++) {   // days as rows: to the right
+        const a = g[r][c]; if (!a || !a.dataset.lab || a.parentNode !== rows[r]) continue;
+        for (let n = c + 1; n < g[r].length; n++) {
+          const over = g[r][n] && brks.get(g[r][n]), b = over ? g[r][n + 1] : g[r][n]; if (!same(a, b)) break;
+          if (over) { over.cut.add(r); n++; } grow(a, b); a.colSpan += over ? 2 : 1; b.remove(); g[r][n] = a;
+        }
+      }
+      for (let c = 0; c < (g[0] || []).length; c++) for (let r = 0; r < rows.length; r++) {   // times as rows: downwards
+        const a = g[r][c]; if (!a || !a.dataset.lab || a.colSpan > 1) continue;
+        let n = r + 1; for (; n < rows.length && same(a, g[n][c]); n++) { const b = g[n][c]; grow(a, b); a.rowSpan++; b.remove(); g[n][c] = a; }
+        r = n - 1;
+      }
+      brks.forEach((k, td) => {   // the break column stays beside the rows whose lab does not cross it
+        if (!k.cut.size) return; const seg = [];
+        for (let r = k.r; r < k.r + k.n; r++) if (!k.cut.has(r)) { const l = seg[seg.length - 1]; if (l && l.r + l.n === r) l.n++; else seg.push({ r, n: 1 }); }
+        const big = seg.reduce((a, b) => (!a || b.n > a.n ? b : a), null);
+        seg.forEach(s => { const x = td.cloneNode(true); x.rowSpan = s.n; if (s !== big) x.innerHTML = ''; rows[s.r].insertBefore(x, g[s.r].slice(k.c + 1).find(y => y && y !== td && y.parentNode === rows[s.r]) || null); });
+        td.remove();
+      });
+    });
+    return tpl.innerHTML;
+  } catch (e) { console.warn('[tt] lab merge', e); return html; }
+}
+function ttMergeTable(inner) { return ttMergeLabs('<table>' + inner + '</table>').replace(/^<table>/, '').replace(/<\/table>$/, ''); }
 function ttDays() { return (LM_TIMETABLE || []).some(t => t && t.day === 'Saturday' && t.code) ? LM_DAYS_ORDER : LM_DAYS_ORDER.slice(0, 5); }
 
 // 2026-09-22: the text shown for a fully empty day (no real subjects on
@@ -37146,7 +37190,7 @@ function _ttPrintClassGrid(cls) {
     disp = disp.replace(/\s*-\s*LAB\s+([A-Z]?\d?)\s*·?\s*Lab\s*(\d)/i, ' $1/L$2')
                .replace(/\s{2,}/g, ' ')
                .trim();
-    return `<td class="pc">${esc(disp)}</td>`;
+    return `<td class="pc"${ttLabMark(cls, raw, slot)}>${esc(disp)}</td>`;
   }
   function section(slots) {
     if (!slots.length) return '';
@@ -37181,14 +37225,14 @@ function _ttPrintClassGrid(cls) {
           // cell height and centers its content on both axes — this is
           // the robust way to center rotated text regardless of engine,
           // rather than relying on vertical-align against rotated content.
-          return `<td class="pc pbrk" rowspan="${days.length}"><div class="pbrk-inner">${esc(c.label)}<br>${c.mins}m</div></td>`;
+          return `<td class="pc pbrk" data-brk="1" rowspan="${days.length}"><div class="pbrk-inner">${esc(c.label)}<br>${c.mins}m</div></td>`;
         }
         return codeCell(c.slot, d);
       }).join('')}</tr>`
     ).join('');
     return `<table class="ptab"><thead>${head}</thead><tbody>${body}</tbody></table>`;
   }
-  return `<div class="pgrids">${section(_slotsForThisClassP)}</div>`;
+  return ttMergeLabs(`<div class="pgrids">${section(_slotsForThisClassP)}</div>`);
 }
 
 function ttPrintMaster() {
@@ -37396,7 +37440,7 @@ function ttPrintFacultyMaster() {
 
     const rowsHtml = allSlots.map(slot => {
       const cellsHtml = days.map(day => {
-        let disp = '';
+        let disp = '', labAttr = '';
         for (const cls of facultyClasses) {
           // v1414 FIX: .find() only checked the FIRST timetable row at this
           // class+day+slot — but a lab slot can have MULTIPLE parallel batch
@@ -37416,16 +37460,17 @@ function ttPrintFacultyMaster() {
           if (entry) {
             const dispCode = lmBaseCode(entry.code) || entry.code;
             const clsLabel = cls.replace('III YEAR BCA','III BCA').replace('II YEAR BCA','II BCA').replace('I YEAR BCA','I BCA').replace(' YEAR','');
+            labAttr = ttLabMark(cls, entry.code, slot);
             disp = esc(dispCode) + ' <span style="color:#666;font-size:8px;">(' + esc(clsLabel) + ')</span>';
             break;
           }
         }
-        return `<td class="pc">${disp}</td>`;
+        return `<td class="pc"${labAttr}>${disp}</td>`;
       }).join('');
       return `<tr><td class="pdn">${ttT(slot.replace(' to ', '\u2013'))}</td>${cellsHtml}</tr>`;
     }).join('');
     const head = `<tr><th class="pday">Slot/Time</th>${days.map(d => `<th class="pslot">${d.slice(0,3)}</th>`).join('')}</tr>`;
-    const table = `<table class="ptab" style="width:100%;"><thead>${head}</thead><tbody>${rowsHtml}</tbody></table>`;
+    const table = `<table class="ptab" style="width:100%;"><thead>${head}</thead>${ttMergeTable('<tbody>' + rowsHtml + '</tbody>')}</table>`;
     const seen = new Set();
     let breaksHtml = '';
     facultyClasses.forEach(cls => {
@@ -38680,7 +38725,7 @@ function ttBuildGrid(cls, editable, showFaculty, showCt) {
           if (cellBase === 'K/H') {
             baseAttr = _ttIsPlainHin(code) ? 'K/H|HIN' : 'K/H|KAN|HIN';
           }
-          return `<td class="ttv-cell" data-ttv-base="${String(baseAttr).replace(/"/g,'&quot;')}" style="${tdStyle}${bg}">${codeHtml}${facHtml}</td>`;
+          return `<td class="ttv-cell"${ttLabMark(cls, code, slot)} data-ttv-base="${String(baseAttr).replace(/"/g,'&quot;')}" style="${tdStyle}${bg}">${codeHtml}${facHtml}</td>`;
         }
       }).join('');
       return `<tr><td style="${tdStyle}color:var(--accent);font-size:11px;vertical-align:middle;white-space:nowrap;">${ttT(slot)}</td>${cells}</tr>`;
@@ -38692,7 +38737,7 @@ function ttBuildGrid(cls, editable, showFaculty, showCt) {
   <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
     <table style="width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed;min-width:${editable ? 560 : 460}px;">
       <colgroup><col style="width:116px;"><col span="${days.length}"></colgroup>
-      ${buildSection(daySlots)}
+      ${editable ? buildSection(daySlots) : ttMergeTable(buildSection(daySlots))}
     </table>
   </div>${datalistHtml}`;
 }
@@ -38887,7 +38932,7 @@ function ttBuildGridTransposed(cls, editable, showFaculty, showCt) {
         const breakCellsForThisDay = cols.map(c => {
           if (c.type !== 'break') return '';
           if (dayIdx > 0) return ''; // covered by the first row's rowspan, same as the real-data path below
-          return `<td rowspan="${days.length}" style="position:relative;border:1px solid var(--border);background:rgba(122,182,255,0.06);color:#7ab6ff;padding:0;"><div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:10px;font-family:var(--mono);text-align:center;line-height:1.5;white-space:nowrap;">${tgEsc ? tgEsc(c.label) : c.label}<br>${c.mins}m</div></td>`;
+          return `<td data-brk="1" rowspan="${days.length}" style="position:relative;border:1px solid var(--border);background:rgba(122,182,255,0.06);color:#7ab6ff;padding:0;"><div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:10px;font-family:var(--mono);text-align:center;line-height:1.5;white-space:nowrap;">${tgEsc ? tgEsc(c.label) : c.label}<br>${c.mins}m</div></td>`;
         }).join('');
         return `<tr><td style="${dayTd}">${day.slice(0,3).toUpperCase()}</td><td colspan="${slotCols.length}" style="padding:6px 8px;border:1px solid var(--border);text-align:center;font-size:11px;font-family:var(--mono);color:var(--muted);background:rgba(255,255,255,0.02);">${ttEmptyDayText(cls)}</td>${breakCellsForThisDay}</tr>`;
       }
@@ -38916,7 +38961,7 @@ function ttBuildGridTransposed(cls, editable, showFaculty, showCt) {
           // is also what PDF (tgPrintDraft/ttPrintMaster-style print),
           // Excel (tgDownloadDraftExcel-style exports) and the DB2 push
           // to the student portal should stay visually consistent with.
-          return `<td rowspan="${days.length}" style="position:relative;border:1px solid var(--border);background:rgba(122,182,255,0.06);color:#7ab6ff;padding:0;"><div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:10px;font-family:var(--mono);text-align:center;line-height:1.5;white-space:nowrap;">${tgEsc ? tgEsc(c.label) : c.label}<br>${c.mins}m</div></td>`;
+          return `<td data-brk="1" rowspan="${days.length}" style="position:relative;border:1px solid var(--border);background:rgba(122,182,255,0.06);color:#7ab6ff;padding:0;"><div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:10px;font-family:var(--mono);text-align:center;line-height:1.5;white-space:nowrap;">${tgEsc ? tgEsc(c.label) : c.label}<br>${c.mins}m</div></td>`;
         }
         const slot = c.slot;
         const code = (map[slot] && map[slot][day]) || '';
@@ -38979,7 +39024,7 @@ function ttBuildGridTransposed(cls, editable, showFaculty, showCt) {
         const cellBase = (parsed.isLab && parsed.base) ? parsed.base : (typeof lmBaseCode === 'function' ? lmBaseCode(code) : parsed.base);
         let baseAttrT = cellBase || '';
         if (cellBase === 'K/H') baseAttrT = _ttIsPlainHin(code) ? 'K/H|HIN' : 'K/H|KAN|HIN';
-        return `<td class="ttv-cell" data-ttv-base="${String(baseAttrT||'').replace(/"/g,'&quot;')}" style="${tdStyle}${bg}">${codeHtml}${facHtml}</td>`;
+        return `<td class="ttv-cell"${ttLabMark(cls, code, slot)} data-ttv-base="${String(baseAttrT||'').replace(/"/g,'&quot;')}" style="${tdStyle}${bg}">${codeHtml}${facHtml}</td>`;
       }).join('');
       return `<tr><td style="${dayTd}">${day.slice(0,3).toUpperCase()}</td>${cells}</tr>`;
     }).join('');
@@ -39004,7 +39049,7 @@ function ttBuildGridTransposed(cls, editable, showFaculty, showCt) {
 
   return `
   <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
-    <table style="width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed;min-width:${editable ? 920 : 840}px;">${buildSection(daySlots)}</table>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed;min-width:${editable ? 920 : 840}px;">${editable ? buildSection(daySlots) : ttMergeTable(buildSection(daySlots))}</table>
   </div>${datalistHtml2}`;
 }
 // Shared workload summary table ("Subject Code / Class / Hr Week" strip) for
@@ -39069,7 +39114,7 @@ function ttBuildFacultyGrid(faculty) {
       let cellContent = '<span style="color:#333">—</span>';
       let bg = '';
       let cellBaseAttr = '';
-      let cellClsAttr = '';
+      let cellClsAttr = '', labAttr = '';
       for (const cls of facultyClasses) {
         // v1414 FIX: same real bug as ttPrintFacultyMaster — .find() only
         // checked the FIRST timetable row at this class+day+slot, but a lab
@@ -39114,11 +39159,11 @@ function ttBuildFacultyGrid(faculty) {
           const belowHtml = `<div style="font-size:9px;color:#6b7585;margin-top:2px;line-height:1.2;">${clsLabel}</div>`;
           cellContent = `<div style="font-weight:600;">${dispCode}${ctHtml}</div>${belowHtml}`;
           cellBaseAttr = _facCellBase;
-          cellClsAttr = cls;
+          cellClsAttr = cls; labAttr = ttLabMark(cls, entry.code, slot);
           break;
         }
       }
-      return `<td class="ttv-cell" data-ttv-base="${String(cellBaseAttr).replace(/"/g,'&quot;')}" data-ttv-cls="${String(cellClsAttr).replace(/"/g,'&quot;')}" style="${tdStyle}${bg}">${cellContent}</td>`;
+      return `<td class="ttv-cell"${labAttr} data-ttv-base="${String(cellBaseAttr).replace(/"/g,'&quot;')}" data-ttv-cls="${String(cellClsAttr).replace(/"/g,'&quot;')}" style="${tdStyle}${bg}">${cellContent}</td>`;
     }).join('');
     return `<tr><td style="${tdStyle}color:var(--accent);font-size:11px;white-space:nowrap;">${ttT(slot)}</td>${cells}</tr>`;
   }).join('');
@@ -39164,7 +39209,7 @@ function ttBuildFacultyGrid(faculty) {
   <div id="ttv-fac-block-${facId}" data-ttv-fac-id="${String(faculty).replace(/"/g,'&quot;')}" style="overflow-x:auto;margin-bottom:12px;">
     <table style="width:100%;border-collapse:collapse;font-size:13px;">
       <thead>${headers}</thead>
-      <tbody>${bodyRows}</tbody>
+      ${ttMergeTable('<tbody>' + bodyRows + '</tbody>')}
     </table>
   ${workloadHTML}
   </div>`;
@@ -39209,7 +39254,7 @@ function ttBuildFacultyOnlyGrid(cls, filterFaculty, showFaculty, showCt, transpo
             ? `<div style="font-size:11px;color:var(--text);line-height:1.3;font-family:var(--body);">${facList[0].faculty}</div>`
             : `<span style="color:#555;font-style:italic;font-size:10px;">unassigned</span>`)
       : '';
-    return `<td style="${tdStyle}background:rgba(${Math.round(Math.sin(hue*0.05)*30+50)},${Math.round(Math.cos(hue*0.03)*30+80)},${Math.round(Math.sin(hue*0.07)*30+100)},0.15);">
+    return `<td${ttLabMark(cls, entry.code, slot)} style="${tdStyle}background:rgba(${Math.round(Math.sin(hue*0.05)*30+50)},${Math.round(Math.cos(hue*0.03)*30+80)},${Math.round(Math.sin(hue*0.07)*30+100)},0.15);">
       <div style="font-size:10px;font-family:var(--mono);font-weight:700;color:var(--accent);margin-bottom:3px;">${code}${ctBadge}</div>
       ${facHtml}
     </td>`;
@@ -39245,7 +39290,7 @@ function ttBuildFacultyOnlyGrid(cls, filterFaculty, showFaculty, showCt, transpo
   <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
     <table style="width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed;min-width:560px;">
       <colgroup><col style="width:${transposed ? 72 : 116}px;"><col span="${transposed ? daySlots.length : days.length}"></colgroup>
-      ${buildSection(daySlots)}
+      ${ttMergeTable(buildSection(daySlots))}
     </table>
   </div>`;
 }
@@ -39328,7 +39373,7 @@ function ttBuildSubjectIndexGrid(cls, showFaculty, showCt, transposed, facultyCo
     const bg    = isMine ? bgBase : 'transparent';
     const codeColor = isMine ? 'var(--accent)' : '#3a3a4a';
     const textColor = isMine ? 'var(--text)' : '#3a3a4a';
-    return `<td style="${tdStyle}background:${bg};${isMine ? '' : 'opacity:0.45;'}">
+    return `<td${ttLabMark(cls, code, slot)} style="${tdStyle}background:${bg};${isMine ? '' : 'opacity:0.45;'}">
       <div style="font-size:11px;font-family:var(--mono);font-weight:700;color:${codeColor};margin-bottom:3px;">${code}${ctBadge}</div>
       <div style="font-size:10px;color:${textColor};line-height:1.3;font-family:var(--body);">${full !== code ? full : ''}</div>
       ${fac ? `<div style="font-size:9px;color:#60a5fa;line-height:1.3;font-family:var(--body);margin-top:2px;font-style:italic;">${fac}</div>` : ''}
@@ -39361,7 +39406,7 @@ function ttBuildSubjectIndexGrid(cls, showFaculty, showCt, transposed, facultyCo
   <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
     <table style="width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed;min-width:560px;">
       <colgroup><col style="width:${transposed ? 72 : 116}px;"><col span="${transposed ? daySlots.length : days.length}"></colgroup>
-      ${buildSection(daySlots)}
+      ${ttMergeTable(buildSection(daySlots))}
     </table>
   </div>`;
 }

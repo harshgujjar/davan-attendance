@@ -5,6 +5,8 @@ Read this for work on index.src.html (staff app), student_portal.html, the widge
 ## 🗓️ Even timetable (1-Jan-2027, staff v2071) - LIVE
 - 234 periods, 9 classes, one time grid "College time" (9:30 to 4:40, `std`); everything before it is in Firestore `semesters_2026-27_even/tt_backup_<time>` (JSON texts). Codes = the app's allocation codes, labs "DS - Lab A1·Lab 1" (Excel Lab A = Lab 1, B = Lab 2).
 - Next semester needs no Claude: Edit Timetable -> 📤 Excel reads the college's own workbook (ttxRead / ttxPlan / ttxShow / ttxApply). Loader used this time: davan-scraper tools/tt_load.py.
+- v2076: a 2-hour lab is one joined box in views + prints (ttLabMark / ttMergeLabs); editor + Excel keep one per hour. Hr / Week counts a 2-hour lab as 1 (user's decision, 1-Jan).
+- OPEN, check on Mon 4-Jan (user: "leave it, we see on 4th"): lesson plans are on the portal but not in the app, because app.py stops at "0 students" before it reaches lesson plans; they should come with the first run that finds attendance (1:00 / 5:30 pm). If not: run lesson plans even without attendance, and _lpFilterByAY hides plans stamped before the semester start. Fee cards in the student app: the user closes both windows on the 💰 Fees page (idea offered: close by itself 7 days after the last date).
 - v2074: logo size sliders on every print page (branding.printLogo, brandPrintBar); break text straight (v2073).
 - v2072: every timetable view is one table for the whole day (ttDays hides Saturday); only internal exam sittings still say morning / afternoon. Data Structure teacher also changed in the portal by the user (1-Jan). Open: check on Monday 4-Jan: first classes on student widget + website.
 

@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2076 · 01-Jan-2027 IST
+User: "can this labs be merged and made one as its 2 hours lab". A lab in hours next to each other is one box in all class, teacher, faculty-name and subject-name views and in the class, master, draft and faculty prints, also across a short break (3.30 - 3.40), never across lunch. The editor and the Excel files keep one box per hour. Display only: no data, no reads or writes. ttLabMark, ttMergeLabs, ttMergeTable.
+
 ## v2075 · 01-Jan-2027 IST
 User: "make this 9.30 to 10.30 one line, the table will look neat and clean". The time column is wider and on one line, and times are shown without the leading 0 in all timetable views, the editor and the prints. Display only: saved slots are unchanged. The teacher's table and print now take their hours from the timetable itself (ttAllSlots), and the built-in start list is the new College time, so an old list of hours can never hide a period. No reads or writes. ttT, ttBuildGrid and the other grid builders.
 
