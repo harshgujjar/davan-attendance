@@ -325,6 +325,14 @@ Every on/off switch button in any app: the WHOLE button is green when On (staff 
 ## ⏹ Stop / ▶ Hear again on every voice note (user, 2-Jan-2027 - rule)
 "Every voice note should have stop, once stop, hear again": in every app and widget a voice shows ⏹ Stop while it speaks and ▶ Hear again after it. Widgets and Davan: `NoteV.tie` / `NoteV.small` (NOTES-staff-student-apps.md, 2-Jan).
 
+## Every build is for staff too (user, 2-Jan-2027 - rule)
+"Make it rule: when we build we will think for staff also and build for them also, from here on." Every new student page or feature gets its staff side in the SAME session: what would a teacher, the Principal, the office or the hostel
+want to see or do here (not only a copy of the student page). Student side = Davan (student-web), staff side = Davan Staff (staff-web). Shared pages are ONE file used by both (example: page/lib.js). Mockups show both sides. If a page has nothing for staff, say so and why.
+
+## One topic a day, with a 1 minute video (user, 2-Jan-2027)
+Order: Library (2-Jan), share market, classes, attendance, then the rest. Each topic: the page for students and staff, then a 1 minute Kannada video only about it (ElevenLabs friend voice with laughs and expressions, Davan branding "new app", made like the New Year
+video: davan-scraper widgets/student-web/launch/video/README.md).
+
 ## Two chats at the same time (2-Jan-2027, two chats both built "Davan 43")
 `git fetch origin main` before choosing a version number AND again just before pushing. If main has moved, join both works, take the NEXT number, build and test again. Never push over the other chat's APK or version file.
 
