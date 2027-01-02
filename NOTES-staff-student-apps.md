@@ -3,7 +3,7 @@ Read this for work on index.src.html (staff app), student_portal.html, the widge
 
 
 ## 📌 STATUS 2-Jan-2027, 4 pm (READ FIRST)
-**Built now:** staff app v2087 · website v11.143 · scraper v121 · Davan 52 (2052, page p53: the icon opens Today, home screen widget line, page, pop-up + the sample for the admin) · staff widget w402 · Davan Staff 9 (3009). His phone and the 3 test students have the newest at once; everyone gets Davan 47 and w402 at 9:15 pm (not if he pressed Stop until resume).
+**Built now:** staff app v2087 · website v11.143 · scraper v121 · Davan 53 (2053, page p54: the logo on Today opens the website, versions of the other Davan apps in the Update box for the admin, the icon opens Today, home screen widget line, page, pop-up + the sample for the admin) · staff widget w402 · Davan Staff 10 (3010). His phone and the 3 test students have the newest at once; everyone gets Davan 47 and w402 at 9:15 pm (not if he pressed Stop until resume).
 **To check on 3-Jan:** release-state.json shows the 9:15 pm release · how many students and staff answered the two questions (before: 355 of 688 students, 18 staff) · "ERR me" in the phone logs · Stop / Hear again on a real phone: nobody has confirmed it yet, and the staff widget has no automatic tests.
 **Waits for his word (do not build before):** who removed the app for everyone (`"all": true` in push-cfg.json) and one line about it in the staff What's new · greeting and normal morning voice together · recorded names at the same volume · fee cards closing by themselves · Instagram 4 to 5 times a day.
 **Waits for something from him:** Dr. Shilpa's photo (never arrived) · the 14 April holiday dates.
