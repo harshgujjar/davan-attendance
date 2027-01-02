@@ -135,6 +135,12 @@ Each page links its OWN `manifest-<app>.json` with a unique `id` and `scope` = t
 service worker for its own page only (`register('app-sw.js', {scope: './<page>.html'})`). Only index.html's `sw.js` (push) sits at the folder.
 No data: / blob: manifests or blob: workers. Every icon a manifest lists must exist.
 
+## Permissions first, in every new app (user, 2-Jan-2027 - rule)
+"Whenever we build a new app, the permissions are taken in the first hand only - all the main required ones." Every new app (and big rebuild) opens the first time on ONE
+permission screen, before the login: each main permission with plain words why, one Allow button each, ticks as they are given, "x of y done", then the login. It must always include
+"Install unknown apps" (so updates come by themselves), notifications, exact alarms and battery where the app uses them. If Android refuses one, a Continue button appears after each was tried
+(asked again the next day) - nobody is locked out. Optional ones are marked. Never hide a missing main permission.
+
 ## Debug panels (user, 01-Oct-2026)
 
 Every debug / timing / diagnostic text shown to the user gets a one-tap **📋 Copy** button (`dvCopyText(text, btn)` in the staff app) so it can be pasted back fast.
