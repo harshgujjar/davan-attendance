@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2087 · 02-Jan-2027 IST
+User ("the voice of widgets updated in the last hour irritates me, keep only the notification"): new line in the Super Admin section of the 🔔 Notifications page with its own 🔔 and 🔊 switches. The voice is OFF until he turns it on. Data: `notif_off/stf/_sa/wupd_hr`, `_sav/wupd_hr` (false = voice on), read with the other switches, no extra reads. Pairs with staff widget w402 and Davan Staff 9 (3009). Functions: ntfCols, ntfSub, NOTIF_REGISTRY.
+
 ## v2086 · 02-Jan-2027 IST
 User ("I want students to install it", "so that the % increases"): the box "Who has seen the launch" now also shows how many phones have the Davan widget on the home screen, how many saw the line and the pop-up, how many added it after that, and the students without it class by class, with Copy. New line in the 🔔 list: Add the Davan widget (switch notif_off/stu/addwidget). Data: `student_widget_report/<code>/wid`, from the list the box already reads, no extra read. Pairs with Davan 50. Functions: gswWid, gswSeen.
 
