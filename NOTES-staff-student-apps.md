@@ -3,6 +3,8 @@ Read this for work on index.src.html (staff app), student_portal.html, the widge
 
 
 ## ⭐ 2-Jan-2027 - ⏹ Stop on every voice + the two questions (READ FIRST, then 1-Jan below)
+**⭐ Davan 46 (2046, page p47) + staff widget w399, 2-Jan-2027 (his phone + test phones at once, both "-next" files for 9:15 pm):** all sentences of a voice message at the same volume, measured as a phone speaker plays them (all hvw/ packs and widget sounds). To check: he listens to "Word of the day". Open: recorded names in DB2 hv_names not levelled yet (needs his yes).
+
 **⭐ Davan 45 (2045, page p46) + staff widget w398, 2-Jan-2027 (his phone + test phones at once, in both "-next" files for 9:15 pm):** the 🔔 rings while a message is unread and stays still when all are read; the recorded voice keeps one steady volume (the packing tool had changed the volume while a line was spoken; 1,500 lines repaired with davan-scraper widgets/human-voice/level.py, all hvw/ packs, nothing recorded again). To check: how it sounds on his phone.
 
 **Built and released to his phone + the 3 test students at once, and in BOTH "-next" files (everyone at the 9:15 pm release of 2-Jan; his words: "first my phone and test students and about 9pm for everyone by default"):** Davan 44 (2044, page p45 inside; also has the bell, strip and messages list of Davan 43), staff widget w397, staff app v2078. Davan 44 also carries PushTok of 42 (the college list push-cfg.json still decides who registers).
