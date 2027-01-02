@@ -39,7 +39,7 @@ The degree Principal could delete but not add or edit: his role was allowed, the
 **Waiting for his word (do not build before)**
 1. (Done in Davan 40: a lab shows 2:30 to 4:40 everywhere, as in the mockup he approved.)
 2. Fee cards still show to students: he closes both windows himself (staff app 💰 Fees, "⏹ Close the window", college and hostel). Offered: close by itself 7 days after the last date.
-3. Lesson plans for faculty in their login: he asked if it can be shown, decided "leave it, we see on 4th".
+3. (Done in v2080, 2-Jan: lesson plan given / not given.)
 4. Instagram "Latest from Davan" 4 or 5 times a day in place of once.
 5. Publish page p42 to all (public p37 has the Grow league error); it also goes with Davan 41 after Resume.
 6. On 31-Dec he wanted students to see only "starts on 4 January", no 11-January line. Davan 39 / 40 say "Classes start on Mon 11 Jan" (told him before building, he said build). If he minds: text in Pages.early and study.js V.timetable.
