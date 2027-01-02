@@ -2,7 +2,9 @@
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
 
-## 📋 Lesson plan given / not given (2-Jan-2027, staff app v2080 + davan-scraper app.py v120)
+## 📋 Lesson plan given / not given (2-Jan-2027, staff app v2080 + davan-scraper app.py v120) - LIVE
+Full discussion, status per teacher, what waits for his word: PRIVATE davan-scraper docs/EVEN-2027-DISCUSSION.md.
+- Portal checks: 1:00 and 5:30 pm on college days, 1:00 pm only on a holiday or Saturday off, never Sunday.
 - Built: faculty dashboard card (topics planned, first topic, or "not updated yet" + next check time), Lesson Plan page + Principal / admin dashboard card (who has given / not). Goes away by itself; no notification (his word).
 - Plans now come in every run that logs in, also with 0 students (before the first attendance) and in the light run of an off day. Two real runs on 2-Jan: 48 plans, 9 teachers all given, 7 teachers none (19 of 67 subjects).
 - The portal keeps OLD subject codes, so never match a plan by its code: use `sub_full` in the plan (lp_match.py: teacher + class + words in the plan).
@@ -47,14 +49,14 @@ The degree Principal could delete but not add or edit: his role was allowed, the
 **To check**
 - 2-Jan 7:50 am: did the 7:30 greeting play (PLAN.md).
 - Davan 41 on a real phone: the four Study pages, last semester's marks (402 of 421 students have them; the rest had none saved), widget page 2. From 11-Jan: "now" line and the lab end 4:40.
-- 4-Jan: Today shows the training day, Timetable opens normally. 11-Jan: first classes, first attendance (1:00 / 5:30 pm), lesson plans after it.
+- 4-Jan: Today shows the training day, Timetable opens normally. 11-Jan: first classes, first attendance (1:00 / 5:30 pm); the lesson plan card hands over to the normal pages.
 
 ## 🗓️ Even timetable (1-Jan-2027, staff v2071) - LIVE
 - 234 periods, 9 classes, one time grid "College time" (9:30 to 4:40, `std`); everything before it is in Firestore `semesters_2026-27_even/tt_backup_<time>` (JSON texts). Codes = the app's allocation codes, labs "DS - Lab A1·Lab 1" (Excel Lab A = Lab 1, B = Lab 2).
 - Next semester needs no Claude: Edit Timetable -> 📤 Excel reads the college's own workbook (ttxRead / ttxPlan / ttxShow / ttxApply). Loader used this time: davan-scraper tools/tt_load.py.
-- Davan 39 / p40 (1-Jan): early timetable (Data.early). College calendar: 4-8 Jan training (no classes), classes from 11-Jan, so first attendance + lesson plans are expected about 11-Jan, not 4-Jan. CHECK on 4-Jan (Today = training day, Timetable normal) and 11-Jan.
+- Davan 39 / p40 (1-Jan): early timetable (Data.early). College calendar: 4-8 Jan training (no classes), classes from 11-Jan, so the first attendance is expected about 11-Jan (lesson plans are already in). CHECK on 4-Jan (Today = training day, Timetable normal) and 11-Jan.
 - v2076: a 2-hour lab is one joined box in views + prints (ttLabMark / ttMergeLabs); editor + Excel keep one per hour. Hr / Week counts a 2-hour lab as 1 (user's decision, 1-Jan).
-- OPEN, check with the first attendance, about 11-Jan (user: "leave it, we see on 4th"): lesson plans are on the portal but not in the app, because app.py stops at "0 students" before it reaches lesson plans; they should come with the first run that finds attendance (1:00 / 5:30 pm). If not: run lesson plans even without attendance, and _lpFilterByAY hides plans stamped before the semester start. Fee cards in the student app: the user closes both windows on the 💰 Fees page (idea offered: close by itself 7 days after the last date).
+- Lesson plans without attendance: DONE 2-Jan (v2080 / app.py v120, top section). Fee cards in the student app: the user closes both windows on the 💰 Fees page (idea offered: close by itself 7 days after the last date).
 - v2074: logo size sliders on every print page (branding.printLogo, brandPrintBar); break text straight (v2073).
 - v2072: every timetable view is one table for the whole day (ttDays hides Saturday); only internal exam sittings still say morning / afternoon. Data Structure teacher also changed in the portal by the user (1-Jan). 
 
