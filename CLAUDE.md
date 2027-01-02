@@ -329,6 +329,9 @@ Every on/off switch button in any app: the WHOLE button is green when On (staff 
 "Make it rule: when we build we will think for staff also and build for them also, from here on." Every new student page or feature gets its staff side in the SAME session: what would a teacher, the Principal, the office or the hostel
 want to see or do here (not only a copy of the student page). Student side = Davan (student-web), staff side = Davan Staff (staff-web). Shared pages are ONE file used by both (example: page/lib.js). Mockups show both sides. If a page has nothing for staff, say so and why.
 
+## The name "Davan" in every voice (user, 2-Jan-2027 - rule)
+Every new voice, sound or video in any session says "Davan" like the sample he approved: davan-scraper `widgets/human-voice/davan-name.mp3`. In Kannada voice text write ದವನ್, never ದಾವನ್ ("dhaavan"). Details: "Every recorded voice" in davan-scraper CLAUDE.md. Old recordings and the parent call text: change only when he asks.
+
 ## One topic a day, with a 1 minute video (user, 2-Jan-2027)
 Order: Library (2-Jan), share market, classes, attendance, then the rest. Each topic: the page for students and staff, then a 1 minute Kannada video only about it (ElevenLabs friend voice with laughs and expressions, Davan branding "new app", made like the New Year
 video: davan-scraper widgets/student-web/launch/video/README.md).
