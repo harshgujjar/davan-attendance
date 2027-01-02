@@ -2,6 +2,11 @@
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
 
+## 2-Jan-2027 - Calendar of events: Print, PDF, Excel (staff app v2085)
+- Academic Calendar page: Colour / Black & white, Print, PDF, Excel. Code between `CAL-PRINT start / end` in index.src.html (calPrintRows = the list for all three). One A4 page always: the letters shrink (fit()). Excel: logos and page size are put into the finished file (calXlsxFinish), the Excel library cannot.
+- All prints use davan_logo_round.png instead of the moving logo.
+- OPEN: he said 14 April is a holiday, but the calendar has Ambedkar Jayanti as an event and IA-2 from 14 to 17 April. Asked twice, no dates yet.
+
 ## 📋 Lesson plan given / not given (2-Jan-2027, staff app v2080 + davan-scraper app.py v120) - LIVE
 Where: teacher = ☰ -> Attendance Analysis -> My Dashboard; Principal / admin = Dashboard (short) and Lesson Plan (full list). OPEN: he checks v2081 on a teacher's phone.
 v2081: the card is also on the Timetable page, and waits for a late allocation (it stayed empty before).
