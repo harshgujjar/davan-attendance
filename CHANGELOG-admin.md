@@ -2,6 +2,10 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2082 · 02-Jan-2027 IST
+User: "yes add it" (lesson plans given / not given in the new Davan Staff app, no "behind" count before classes). stwPublish now also saves who has given a lesson plan, and sends no syllabus numbers while no class was taken and no topic ticked: the published data said 48 subjects behind before the first day, and the staff widgets would have announced it on Sunday 6 pm.
+Data: DB2 `davan_pub/staff_pub/syl/lpg` and `fac/<name>/lpg` (a few KB, written only when something changes); no new reads. Pairs with Davan Staff page p6. Functions: stwPublish.
+
 ## v2081 · 02-Jan-2027 IST
 User (a teacher's Timetable page, no lesson plan message): "nothing is seen here, why". The card was only on the dashboard; now the Timetable Viewer shows it too (only the missing subjects). Bug fixed: when the subject allocation arrived after the lesson plans, the dashboard card stayed empty; it now looks again every 2 seconds, at most 20 times.
 Data: no new reads (phone copy of the plans). Functions: lpStatusMine, lpStatusDash, switchPanel.
