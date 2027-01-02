@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2086 · 02-Jan-2027 IST
+User ("I want students to install it", "so that the % increases"): the box "Who has seen the launch" now also shows how many phones have the Davan widget on the home screen, how many saw the line and the pop-up, how many added it after that, and the students without it class by class, with Copy. New line in the 🔔 list: Add the Davan widget (switch notif_off/stu/addwidget). Data: `student_widget_report/<code>/wid`, from the list the box already reads, no extra read. Pairs with Davan 50. Functions: gswWid, gswSeen.
+
 ## v2085 · 02-Jan-2027 IST
 User ("using timetable branding give option for calendar of events to download as Excel, PDF and print, portrait, one page", then logo size and black & white): three new buttons on the Academic Calendar page. Same heading, signatures and logo size lines as the timetable print; the letters get smaller until all events of the semester fit on one A4 page; Colour or Black & white for all three. Excel has the logos in it and prints on one page. Prints now use the still round logo (davan_logo_round.png), because the moving one could print half empty. No database reads or writes. Functions: calPrintRows, calPrintHtml, calPrint, calExcel, calXlsxFinish, brandPrintImg.
 
