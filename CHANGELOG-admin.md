@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2084 · 02-Jan-2027 IST
+User ("it was so nice before the check boxes, it looks odd"): the Add event form has its compact look back. The 9-tick grid became two one-line rows (year, course) and Classes stop / go on became a small list. An older entry with a mix the rows cannot show keeps its classes until a tick is changed. No data change. Functions: calFormClasses, calClsPicked, calOffSet.
+
 ## v2083 · 02-Jan-2027 IST
 User (I year starts 4 Jan, II and III year 11 Jan: "do I have an option so that we don't make mistakes"): the calendar now works class by class. Add event: type, start / end date, ticks for year + course, "Classes stop / go on", new types Semester starts / Semester ends, and a check before Save that says what every class gets. Older entries and Excel rows are read from their names, so the present ones are right without retyping. The calendar page shows the same summary; deleting or moving a start / end date moves the semester date. Classes not started yet are left out of the dashboard, live class board, class alerts, syllabus day count and the widgets' data.
 Data: Firestore `app_data/academic_calendar` events get cls / off; DB2 `davan_pub/calendar` gets cls / who / stop / gap, `staff_pub/calo` gets cl, `fac/<name>/tto/Later`, `board/<day>/later`. No new reads. Pairs with portal v11.143, widget w400, scraper v121 (cal_sem.py = same rules). Functions: CAL-SEM block (calCls, calStops, calBounds, calClassOff, calGaps), calStory, calCheckShow, calSaveEvent, calDeleteEvent, _normCalForPortal, stwPublish.
