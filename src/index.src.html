@@ -2252,6 +2252,17 @@ try{window.__dvStuIdb=new Promise(function(res){try{var r=indexedDB.open('davan_
       </div>
       <button onclick="facSaveDob()" id="fac-dob-btn" style="width:100%;padding:11px;background:var(--accent);color:#000;border:none;border-radius:8px;font-weight:800;font-size:13px;cursor:pointer;">Save &amp; Continue</button>
     </div>
+    <div id="fac-dob-stepg" style="display:none;">
+      <div style="font-size:20px;margin-bottom:8px;">🙂</div>
+      <div style="font-size:17px;font-weight:700;color:var(--text);margin-bottom:6px;">One quick question: Sir or Madam?</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:14px;">Only once, so that Davan and its voice notes greet you in the right way.</div>
+      <div style="display:flex;gap:10px;">
+        <button onclick="facSexSave('m')" class="fac-g" style="flex:1;padding:14px 6px;background:var(--surface2);color:var(--text);border:2px solid var(--border);border-radius:14px;font-weight:800;font-size:17px;cursor:pointer;"><span style="display:block;font-size:34px;line-height:1.2;">👨</span>Sir</button>
+        <button onclick="facSexSave('f')" class="fac-g" style="flex:1;padding:14px 6px;background:var(--surface2);color:var(--text);border:2px solid var(--border);border-radius:14px;font-weight:800;font-size:17px;cursor:pointer;"><span style="display:block;font-size:34px;line-height:1.2;">👩</span>Madam</button>
+      </div>
+      <div id="fac-g-msg" style="font-size:12.5px;color:var(--danger);min-height:18px;margin-top:10px;"></div>
+      <button onclick="facSexClose()" style="width:100%;padding:9px;background:transparent;color:var(--muted);border:none;font-size:13px;cursor:pointer;">Not now</button>
+    </div>
     <div id="fac-dob-step2" style="display:none;">
       <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">One optional extra</div>
       <div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:16px;">
@@ -16498,17 +16509,44 @@ async function facSaveProfileFields(fields) {
 
 function facCheckOwnDob() {
   if (!currentProfile || !currentUser) return;
-  if (!FAC_DOB_ROLES.includes(currentProfile.role)) return;
-  if (currentProfile.dob) return; // already have it — gate never fires
+  if (!FAC_DOB_ROLES.includes(currentProfile.role) || currentProfile.dob) { facSexAsk(); return; } // already have it — gate never fires; v2078: then Sir / Madam, when missing
   const modal = document.getElementById('fac-dob-modal');
   const s1 = document.getElementById('fac-dob-step1');
   const s2 = document.getElementById('fac-dob-step2');
   if (!modal || !s1 || !s2) return;
-  s1.style.display = 'block'; s2.style.display = 'none';
+  s1.style.display = 'block'; s2.style.display = 'none'; document.getElementById('fac-dob-stepg').style.display = 'none';
   const errEl = document.getElementById('fac-dob-err');
   if (errEl) errEl.style.display = 'none';
   modal.style.display = 'flex';
 }
+
+/* v2078 (user, 2-Jan-2027: "once they login we ask two things: date of birth, if present don't ask; male or female, if present don't ask"): Sir or Madam, once, only when
+   DB2 davan_pub/hv_names/<name letters>/g is missing (the staff widget asks the same). One tiny read per login until it is known, then remembered in this browser. */
+const FAC_SEX_FROM = Date.parse('2027-01-02T21:15:00+05:30');   // everyone from the evening release; before that only the preview on the Student questions page
+const FACG = { next: null, demo: false, key: '' };
+function facSexKey(n) { return String(n || '').replace(/[^A-Za-z]/g, '').toUpperCase(); }
+async function facSexRead(path) {   // a failed read must never look like "missing"
+  const t = await _lpGetPortalToken(), r = await fetch(LP_PORTAL_URL + '/davan_pub/hv_names' + path + (path.includes('?') ? '&' : '?') + 'auth=' + (t || '')); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+}
+async function facSexMissing() {
+  const k = facSexKey(currentProfile && currentProfile.name); if (!k || currentProfile.role === 'resident' || Date.now() < FAC_SEX_FROM) return '';
+  try { if (localStorage.getItem('facg_' + k)) return ''; } catch (e) {}
+  try { const g = await facSexRead('/' + k + '/g.json'); if (g === 'm' || g === 'f') { try { localStorage.setItem('facg_' + k, g); } catch (e) {} return ''; } return k; } catch (e) { return ''; }
+}
+function facSexShow(k, next, demo) {
+  FACG.key = k; FACG.next = next || null; FACG.demo = !!demo; document.getElementById('fac-g-msg').textContent = '';
+  document.getElementById('fac-dob-step1').style.display = 'none'; document.getElementById('fac-dob-step2').style.display = 'none'; document.getElementById('fac-dob-stepg').style.display = 'block'; document.getElementById('fac-dob-modal').style.display = 'flex';
+}
+async function facSexAsk() { const k = await facSexMissing(); if (k && document.getElementById('fac-dob-modal').style.display !== 'flex') facSexShow(k); }
+function facSexClose() { const n = FACG.next; FACG.next = null; document.getElementById('fac-dob-stepg').style.display = 'none'; document.getElementById('fac-dob-modal').style.display = 'none'; if (n) n(); }
+async function facSexSave(g) {
+  if (FACG.demo) { facSexClose(); dvToast('This is how it looks. Nothing was saved', 'ok'); return; }
+  const m = document.getElementById('fac-g-msg'), b = document.querySelectorAll('.fac-g'); b.forEach(x => { x.disabled = true; }); m.textContent = '';
+  try { await facSexWrite(FACG.key, g, 'staff'); try { localStorage.setItem('facg_' + FACG.key, g); } catch (e) {} facSexClose(); dvToast('✅ Saved. Thank you, ' + (g === 'f' ? 'Madam' : 'Sir'), 'ok'); }
+  catch (e) { m.textContent = 'Could not save. Check the internet and tap again.'; }
+  b.forEach(x => { x.disabled = false; });
+}
+function facSexWrite(k, g, by) { return lpDb2Patch('davan_pub/hv_names/' + k, { g, v: Math.floor(Date.now() / 1000), by }); }   // v = the phones fetch it again; the recorded name (c) stays
 
 // 2026-09-07 — the "Add now" button on the Step 2 nudge banner was
 // calling facCheckOwnDob() directly, which explicitly returns early the
@@ -16522,7 +16560,7 @@ function facOpenStep2FromNudge() {
   const s1 = document.getElementById('fac-dob-step1');
   const s2 = document.getElementById('fac-dob-step2');
   if (!modal || !s1 || !s2) return;
-  s1.style.display = 'none'; s2.style.display = 'block';
+  s1.style.display = 'none'; s2.style.display = 'block'; document.getElementById('fac-dob-stepg').style.display = 'none';
   const tEl = document.getElementById('fac-dob-time-input');
   const pEl = document.getElementById('fac-dob-place-input');
   if (tEl && currentProfile.dobTime) tEl.value = currentProfile.dobTime;
@@ -16775,6 +16813,7 @@ async function facSaveDob() {
   if (btn) { btn.disabled = false; btn.textContent = 'Save & Continue'; }
   if (!ok) { showErr('Could not save. Check your connection and try again.'); return; }
   hcHostelDobSync(v);   // v1549: the widget's horoscope page (Hostel login) uses this date
+  const gk = await facSexMissing(); if (gk) { facSexShow(gk, facOpenStep2FromNudge); return; }   // v2078
   facOpenStep2FromNudge();   // v1549: step 2 with the saved time / place filled in
 }
 // v1549: anyone (the Director too - admin is not in FAC_DOB_ROLES, so the automatic form never opened) can open their
@@ -16785,7 +16824,7 @@ function facOpenOwnDob() {
   const inp = document.getElementById('fac-dob-input'); if (inp) inp.value = currentProfile.dob || '';
   try { facDobPreviewSign(); } catch (e) {}
   const errEl = document.getElementById('fac-dob-err'); if (errEl) errEl.style.display = 'none';
-  s1.style.display = 'block'; s2.style.display = 'none'; modal.style.display = 'flex';
+  s1.style.display = 'block'; s2.style.display = 'none'; document.getElementById('fac-dob-stepg').style.display = 'none'; modal.style.display = 'flex';
 }
 // v1549: keep the Hostel login's date of birth (hostel/logins/{user}.dob, DB4) in step, so the widget's horoscope page
 // shows the right sign after the next Hostel login. One tiny read + write, only when a date is saved.
@@ -19806,7 +19845,7 @@ function setTopbarVersion(text) {
 // does not, or vice versa -- they are one atomic edit, always made in the
 // same pass as the version bump itself, before the changelog entry is
 // written, not after.
-const CODE_BUILD = 2077;  // always = HTML footer version number
+const CODE_BUILD = 2078;  // always = HTML footer version number
 const BUILD_TIMESTAMP = { date: '29-Sep-2026', time: '13:00', full: '29-Sep-2026 13:00 IST' }; // hardcoded build time — do NOT use runtime time. Bump in lockstep with CODE_BUILD, every time -- see HARD RULE 13 above.
 // v999: the latest published APK versionCode + download URL — PWA-owned, written to
 // davan_pub/widget_latest on every login (wcpPublishLatestApk) so (a) this same PWA can
@@ -30924,6 +30963,7 @@ function updateDataStrip() {
 // ── Fetch version from backend and populate footer ──────────────
 // HTML-side changelog entries (prepended above backend entries)
 const HTML_CHANGELOG = [
+{ v: 'v2078', date: '02-Jan-2027 IST', note: '🙂 After login one short question, Sir or Madam, only when the college does not have it (everyone from tonight 9:15 pm). The Super Admin sees and corrects the answers in Student questions.' },
 { v: 'v2077', date: '01-Jan-2027 IST', note: '📵 New page Uninstalled (Super Admin): who removed the Davan app, when it was last seen, who came back, and phones silent for 7 days. Checked at 12 noon and 7 pm. Testing first.' },
 { v: 'v2076', date: '01-Jan-2027 IST', note: '🧪 Timetable: a 2-hour lab is one joined box in every timetable view and print. In Edit Timetable each hour keeps its own box.' },
 { v: 'v2075', date: '01-Jan-2027 IST', note: '🕘 Timetable: the time stands on one line (9.30 to 10.30), without the 0 in front, on every timetable page and print.' },
@@ -30938,7 +30978,6 @@ const HTML_CHANGELOG = [
 { v: 'v2066', date: '01-Jan-2027 IST', note: '📋 Academic Calendar: events now have a Details button: who is in charge, support staff, what to keep ready by which date, and what is expected. Your home page shows the events you are in charge of, and the staff app reminds you before them. The details come from the same Excel when the calendar is imported. Students do not see them.' },
 { v: 'v2065', date: '01-Jan-2027 IST', note: '📦 A new semester now works by itself. Import its calendar: the old semester is fully copied first (staff app and student website together) and checked, then the students move to their new class and the new dates start. If the copy fails, nothing changes. Admin Settings, Semester Archive shows every saved semester. Last semester\'s internals cut-off and permissions no longer count in the new one. Archive TT as 2025-26 is removed.' },
 { v: 'v2064', date: '01-Jan-2027 IST', note: '🔊 Who heard the morning greeting: counts only phones with Davan 35 or later. Davan 33 and 34 could not play it, so their "played" was wrong.' },
-{ v: 'v2063', date: '01-Jan-2027 IST', note: '🔊 Global Switches, Spoken alerts, Who has seen the launch: now also shows on how many phones the morning greeting of the new Davan played, and why not on the others (silent, in a call). Phones with Davan 34 report it.' },
 ];
 
 function renderChangelogBody(backendRows, backendVersion) {
@@ -88396,8 +88435,28 @@ function sqList() {
     + ids.map(id => { const d = SQP.defs[id], n = sqCount(id), on = d.on !== false;
       return '<div onclick="sqOpenQ(\'' + hcEsc(id) + '\')" style="display:flex;gap:10px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--border);cursor:pointer;"><div style="flex:1;min-width:0;"><b>' + hcEsc(d.q) + '</b><div style="font-size:12px;color:var(--muted);">' + sqOptsOf(d).map(o => hcEsc(sqOptLab(o))).join(' · ') + ' · must answer</div></div>'
         + '<div style="text-align:right;font-size:12px;"><span style="padding:1px 8px;border-radius:999px;font-weight:700;background:' + (on ? '#173a25' : '#3a3010') + ';color:' + (on ? '#7be0a0' : '#ffd666') + ';">' + (on ? 'On' : 'Off') + '</span><br><span style="color:var(--muted);">' + n + ' of ' + T + '</span></div></div>'; }).join('')
+    + '<div onclick="sqStaff()" style="display:flex;gap:10px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--border);cursor:pointer;"><div style="flex:1;min-width:0;"><b>Staff: Sir or Madam?</b><div style="font-size:12px;color:var(--muted);">👨 Sir · 👩 Madam · asked once at login, only when it is missing. Tap to see or correct</div></div><span>›</span></div>'
     + '<div style="font-size:12px;color:var(--muted);margin-top:10px;">Tap a question for its page: summary, per class and section, the student list. A student answers each question once, at login, and cannot skip it. A question can be switched Off but not deleted.</div>';
 }
+// v2078: who is Sir, who is Madam (davan_pub/hv_names/<name letters>/g) - it picks the voice of the staff widget (ladies hear the gents' voice, gents the ladies' voice).
+async function sqStaff() {
+  const root = document.getElementById('sq-root'); if (!root) return; root.innerHTML = '<div style="padding:16px;color:var(--muted);">Loading…</div>';
+  try {
+    const [S, us, ks] = await Promise.all([facActiveSets(), dvGetUsersCached(false), facSexRead('.json?shallow=true')]), seen = {};
+    SQP.stf = (us || []).filter(u => u && u.name && u.role !== 'resident' && u.role !== 'student' && facIsActive(u, S)).map(u => ({ n: String(u.name).trim(), k: facSexKey(u.name) })).filter(x => x.k && !seen[x.k] && (seen[x.k] = 1));
+    await Promise.all(SQP.stf.filter(x => ks && ks[x.k]).map(async x => { x.g = await facSexRead('/' + x.k + '/g.json') || ''; }));
+  } catch (e) { root.innerHTML = '⚠ Could not load: ' + hcEsc(e.message) + ' <button class="btn" onclick="sqStaff()">⟳ Retry</button>'; return; }
+  sqStaffDraw();
+}
+function sqStaffDraw() {
+  const root = document.getElementById('sq-root'), L = (SQP.stf || []).slice().sort((a, b) => (a.g ? 1 : 0) - (b.g ? 1 : 0) || a.n.localeCompare(b.n)), no = L.filter(x => !x.g).length; if (!root) return;
+  const b = (x, g, lab) => '<button class="btn" style="font-size:12.5px;padding:7px 10px;' + (x.g === g ? 'background:#1E7B3A;border-color:#1E7B3A;color:#fff;font-weight:800;' : '') + '" onclick="sqStaffSet(\'' + x.k + '\',\'' + g + '\')">' + (x.g === g ? '✅ ' : '') + lab + '</button>';
+  root.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;"><button class="btn" onclick="sqInit()">← All questions</button><button class="btn" onclick="facSexShow(\'\', null, true)">👁 See the question</button></div>'
+    + '<div style="font-weight:800;margin-bottom:2px;">Staff: Sir or Madam?</div><div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">' + (no ? no + (no === 1 ? ' person has' : ' people have') + ' no answer yet. They are asked at the next login, in the staff app or on the widget.' : 'Everyone has an answer.') + ' Madam hears the gents\' voice, Sir the ladies\' voice. A change reaches the widget within a week.</div>'
+    + L.map(x => '<div style="display:flex;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--border);">' + _facAvatar(x.n, 40, true) + '<div style="flex:1;min-width:0;"><b>' + hcEsc(x.n) + '</b>' + (x.g ? '' : '<div style="font-size:12px;color:#B26A00;">Not answered yet</div>') + '</div><div style="display:flex;gap:6px;">' + b(x, 'm', 'Sir') + b(x, 'f', 'Madam') + '</div></div>').join('');
+  if (typeof _facAvatarInject === 'function') _facAvatarInject();
+}
+async function sqStaffSet(k, g) { const x = (SQP.stf || []).find(y => y.k === k); if (!x || x.g === g) return; try { await facSexWrite(k, g, 'admin'); x.g = g; sqStaffDraw(); dvToast('✅ Saved: ' + (g === 'f' ? 'Madam' : 'Sir'), 'ok'); } catch (e) { alert('Could not save: ' + e.message); } }
 function sqNewForm() {
   const root = document.getElementById('sq-root'); if (!root) return;
   root.innerHTML = '<button class="btn" onclick="sqList()" style="margin-bottom:8px;">← All questions</button><div style="max-width:480px;"><b>📝 New question</b>'

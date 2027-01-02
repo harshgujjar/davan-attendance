@@ -2,7 +2,14 @@
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
 
-## ⭐ 1-Jan-2027 - everything decided and built today (READ FIRST)
+## ⭐ 2-Jan-2027 - ⏹ Stop on every voice + the two questions (READ FIRST, then 1-Jan below)
+**Built and released to his phone + the 3 test students at once, and in BOTH "-next" files (everyone at the 9:15 pm release of 2-Jan; his words: "first my phone and test students and about 9pm for everyone by default"):** Davan 43 (2043, page p44 inside), staff widget w397, staff app v2078. Davan 43 also carries PushTok of 42 (the college list push-cfg.json still decides who registers).
+- **⏹ / ▶ rule (NoteV):** every voice has ⏹ Stop while it speaks, ▶ Hear again after. A voice started by a button: `NoteV.tie(c, notification id)` before it; a voice without its own notification: `NoteV.small(c, words)` = small silent notification, id 7443, goes when the voice ends. A NEW voice must do one of the two. Launch greeting = `Launch.play` (message time AT = -7), coach = GrowNote's own buttons.
+- **The two questions:** students in Davan (Me.java, page/ask.js): date of birth and boy / girl, only what is missing in DB2 portal_students/<URN>/dob and sq_a/gender/<URN>, "Not now" = tomorrow again, never overwrites, never in "Open as". Staff: Sir or Madam, widget card (Me.java, w397) and staff app after login (v2078, from 9:15 pm of 2-Jan), stored in hv_names/<name letters>/g. Staff date of birth = the old form of the staff app. Nobody fills hv_names by hand any more; corrections: staff app, Student questions -> "Staff: Sir or Madam?" and the boy / girl question.
+- He can see the student card without saving: Me -> 🙂 The two questions (admin only); the staff one: Student questions -> Staff -> 👁 See the question.
+- **Check on 3-Jan:** how many answered (sq_a/gender was 355 of 688 on 2-Jan; hv_names had 18), errors "ERR me" in the phone logs.
+
+## ⭐ 1-Jan-2027 - everything decided and built
 **Live now:** staff app v2077, website v11.142, scraper v119. Davan 41 (page p42 inside) went to EVERY student at 9:15 pm on 1-Jan (w219). Davan 42 (page p43 inside) = his phone + 3 test students only, NOT in "-next". Staff widget w396 is in "-next": his phone at once, all staff at the next nightly release unless he presses Stop.
 **📵 Who removed the app (built 1-Jan, TESTING):** PushTok.java (same file in widgets/staff and widgets/student) registers the phone with Google's push service -> DB2 davan_pub/push_tok/<code>; davan-scraper tools/push_check.py (push-check.yml, 12 noon + 7 pm IST) sends a silent push and writes davan_pub/uninst + ONE alert; staff app page 📵 Uninstalled (v2077). No new key needed (SA_DB2 may do it). Only people in push-cfg.json take part (his phones + 3 test students).
 - 1-Jan 11:25 pm: proven on real phones: the admin phone (staff app + both student builds) and 1 of the 3 test students registered (t, no err). The other two test phones had not updated yet. Still to try: remove the app from one test phone and see it on the page.
