@@ -328,6 +328,9 @@ Every on/off switch button in any app: the WHOLE button is green when On (staff 
 ## Every build is for staff too (user, 2-Jan-2027 - rule)
 "Make it rule: when we build we will think for staff also and build for them also, from here on." Every new student page or feature gets its staff side in the SAME session: what would a teacher, the Principal, the office or the hostel
 want to see or do here (not only a copy of the student page). Student side = Davan (student-web), staff side = Davan Staff (staff-web). Shared pages are ONE file used by both (example: page/lib.js). Mockups show both sides. If a page has nothing for staff, say so and why.
+**STRICT, he had to say it again the same evening ("my rule is clear, what we do we do it for both apps, why are you skipping it"):** this covers EVERY change, also small ones (a button, a box in Settings, a logo tap, a fix), not only new pages.
+A screenshot or request about one app means BOTH: Davan (widgets/student-web) and Davan Staff (widgets/staff-web) are built, tested and published in the same turn. Before saying "done", check the same screen in the other app
+(Davan: Settings = `settings`; Davan Staff: Settings = `setts` in page/real.js) and end the reply with both version numbers.
 
 ## The name "Davan" in every voice (user, 2-Jan-2027 - rule)
 Every new voice, sound or video in any session says "Davan" like the sample he approved: davan-scraper `widgets/human-voice/davan-name.mp3`. In Kannada voice text write ದವನ್, never ದಾವನ್ ("dhaavan"). Details: "Every recorded voice" in davan-scraper CLAUDE.md. Old recordings and the parent call text: change only when he asks.
