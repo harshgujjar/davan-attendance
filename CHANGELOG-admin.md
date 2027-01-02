@@ -2,6 +2,11 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2080 · 02-Jan-2027 IST
+User: "lesson plans have come on davandvg.com; the faculty should see a summary, those who have not given should see not updated yet, gone once given", "Principal and me should know who has given and who has not", "say it will be shown if you have given". Faculty dashboard: a card with each subject, number of topics and the first topic, or "Lesson plan not updated yet" with the next check time; once classes run only missing ones show. Lesson Plan page: teachers not given / some missing / given, with photo; the same in short on the Principal's and admins' dashboard. Plans given up to 45 days before the first day now count, and old portal codes show the real subject name.
+Data: reads DB2 `davan_pub/scraper/lp` (a few bytes, at most every 10 min); the admin dashboard now also loads the lesson plans (phone copy, only changed plans are downloaded).
+Pairs with davan-scraper app.py v120 (plans come before the first attendance, `sub_full`). Functions: lpStatusRows, lpStatusMine, lpStatusAll, lpStatusDash, lpCheckedAt, _lpThisSem, _lpFilterByAY, _lpResolveName, lpKeyForTt, fdbRenderLP, lpInit, wgtRenderAdmin.
+
 ## v2079 · 02-Jan-2027 IST
 User: "my degree principal says he can't edit nor add new calendar of events but he can delete it, fix that". His role was allowed all along; the form opened on top of the page, out of sight for someone down in the list (1,770 px above on a phone), so Edit looked dead. Add and Edit are now a pop-up on the screen. A saved event always shows (another filter, or a date before the semester, hid it), a failed save says so and leaves the list as it was, a To date before the From date is refused, no double save. Same for everyone who can edit.
 Data: same single Firestore write app_data/academic_calendar, no extra reads. Functions: calFormOpen, calShowAddForm, calEditEvent, calSaveEvent.

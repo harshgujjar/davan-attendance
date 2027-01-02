@@ -2,6 +2,12 @@
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
 
+## 📋 Lesson plan given / not given (2-Jan-2027, staff app v2080 + davan-scraper app.py v120)
+- Built: faculty dashboard card (topics planned, first topic, or "not updated yet" + next check time), Lesson Plan page + Principal / admin dashboard card (who has given / not). Goes away by itself; no notification (his word).
+- Plans now come in every run that logs in, also with 0 students (before the first attendance) and in the light run of an off day. Two real runs on 2-Jan: 48 plans, 9 teachers all given, 7 teachers none (19 of 67 subjects).
+- The portal keeps OLD subject codes, so never match a plan by its code: use `sub_full` in the plan (lp_match.py: teacher + class + words in the plan).
+- OPEN: 11-Jan check that the normal lesson-plan pages take over. Student portal / student widget still match by code and hide plans stamped before the semester start (user said stop lesson plans for students - ask before changing). ~72 old Odd plans are still in DB2 lessonPlan (archived copy exists; delete only with his yes). Staff widget and the new Davan Staff app have no given / not given card.
+
 ## 📅 Academic Calendar: Add / Edit pop-up (2-Jan-2027, staff v2079) - LIVE
 The degree Principal could delete but not add or edit: his role was allowed, the form opened out of sight on top of the page. Now a pop-up (calFormOpen); a saved event always shows. OPEN: he has to confirm on his own phone; if it still fails, ask for the red message in the pop-up.
 
