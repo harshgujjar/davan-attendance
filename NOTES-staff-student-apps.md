@@ -2,6 +2,9 @@
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
 
+## 📅 Academic Calendar: Add / Edit pop-up (2-Jan-2027, staff v2079) - LIVE
+The degree Principal could delete but not add or edit: his role was allowed, the form opened out of sight on top of the page. Now a pop-up (calFormOpen); a saved event always shows. OPEN: he has to confirm on his own phone; if it still fails, ask for the red message in the pop-up.
+
 ## ⭐ 2-Jan-2027 - ⏹ Stop on every voice + the two questions (READ FIRST, then 1-Jan below)
 **⭐ Davan 46 (2046, page p47) + staff widget w399, 2-Jan-2027 (his phone + test phones at once, both "-next" files for 9:15 pm):** all sentences of a voice message at the same volume, measured as a phone speaker plays them (all hvw/ packs and widget sounds). To check: he listens to "Word of the day". Open: recorded names in DB2 hv_names not levelled yet (needs his yes).
 
