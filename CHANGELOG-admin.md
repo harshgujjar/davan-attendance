@@ -2,6 +2,10 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2079 · 02-Jan-2027 IST
+User: "my degree principal says he can't edit nor add new calendar of events but he can delete it, fix that". His role was allowed all along; the form opened on top of the page, out of sight for someone down in the list (1,770 px above on a phone), so Edit looked dead. Add and Edit are now a pop-up on the screen. A saved event always shows (another filter, or a date before the semester, hid it), a failed save says so and leaves the list as it was, a To date before the From date is refused, no double save. Same for everyone who can edit.
+Data: same single Firestore write app_data/academic_calendar, no extra reads. Functions: calFormOpen, calShowAddForm, calEditEvent, calSaveEvent.
+
 ## v2078 · 02-Jan-2027 IST
 User: "once they login we ask two things, date of birth, if present don't ask; male or female, if present don't ask", "yes build both ... about 9pm for everyone". After login the birthday form is followed by one question, Sir or Madam, only when DB2 `davan_pub/hv_names/<name letters>/g` is missing; a person who has both sees nothing. For everyone from 2-Jan-2027 9:15 pm IST (`FAC_SEX_FROM`). Student questions has a new line "Staff: Sir or Madam?": list with photo, correct an answer, see the question without saving.
 Data: one tiny DB2 read per login until the answer is known (then remembered in the browser), one write; the list reads the keys and one letter per answered person, only when opened. A failed read never asks.
