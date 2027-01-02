@@ -2,6 +2,11 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2078 · 02-Jan-2027 IST
+User: "once they login we ask two things, date of birth, if present don't ask; male or female, if present don't ask", "yes build both ... about 9pm for everyone". After login the birthday form is followed by one question, Sir or Madam, only when DB2 `davan_pub/hv_names/<name letters>/g` is missing; a person who has both sees nothing. For everyone from 2-Jan-2027 9:15 pm IST (`FAC_SEX_FROM`). Student questions has a new line "Staff: Sir or Madam?": list with photo, correct an answer, see the question without saving.
+Data: one tiny DB2 read per login until the answer is known (then remembered in the browser), one write; the list reads the keys and one letter per answered person, only when opened. A failed read never asks.
+Pairs with staff widget w397 (same question on the widget) and Davan 43 (students: date of birth, boy / girl). Functions: facCheckOwnDob, facSexMissing / facSexAsk / facSexSave, facSaveDob, sqStaff / sqStaffDraw / sqStaffSet.
+
 ## v2077 · 01-Jan-2027 IST
 User: "I want to know in my app when the app is uninstalled", "build it, first my phone and test students". New Super Admin page 📵 Uninstalled: installed / uninstalled / came back totals, staff and students with photo, phone, last seen, when it was found removed and the last message before that; a list of phones silent for 7 days; Copy. Reads DB2 davan_pub/uninst (1 read per open), which the cloud job push_check.py (davan-scraper v119) writes at 12 noon and 7 pm; who takes part is in push-cfg.json. Pairs with staff app w396 and Davan 42. Functions: unsInit, unsLists, unsDraw, unsText.
 

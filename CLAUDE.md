@@ -94,6 +94,9 @@ app must never link them. The old Davan Hostel Staff app (com.davan.hostelstaff,
 ## NO public release until the user says (user, 18-Nov-2026 - overrides the nightly-release rules below)
 "We stop public release - we don't release till I tell. All updates pile up for me and testing. When we release we update only one number:
 now v100, after 68 fixes testers see v100.68, then we release v101 only - when I say, it may be any number of days."
+- **DEFAULT, every day (user, 2-Jan-2027: "whole day what all we build should be put tonight 9.15 update. If in between I ask in personal then only update, else 9.15"):** everything built in the day (student app
+  and staff widget) goes into the `-next` files the same day WITHOUT asking him, and everyone gets it as ONE update at 9:15 pm. Never ask "shall I put it in tonight's update?". Everyone gets it earlier ONLY when he himself asks for it in the chat.
+  His phone + the test phones still get each build at once. His "Stop until resume" switch still wins. Do not hold a build back from `-next` unless a test fails or he says hold.
 - **Newest rule (user, 1-Jan-2027: "it will go to test students and me immediately, rest all in the night 9 or 9.30, all in one update, whole day update at one time"):** a new Davan build goes
   at once to him + the test students (davan-app, davan-swap, student-widget-test json) AND into `Davan.Student-next.apk` + `student-widget-next.json`; the night job (9:15 pm, backup 9:45) gives
   everyone that day's newest build as ONE update. While his switch "Stop until resume" is ON nothing reaches the other students; only he presses Resume. Never raise `student-app-ver.json` /
