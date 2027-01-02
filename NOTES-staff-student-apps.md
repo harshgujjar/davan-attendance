@@ -6,6 +6,8 @@ Read this for work on index.src.html (staff app), student_portal.html, the widge
 Where: teacher = ☰ -> Attendance Analysis -> My Dashboard; Principal / admin = Dashboard (short) and Lesson Plan (full list). OPEN: he checks v2081 on a teacher's phone.
 v2081: the card is also on the Timetable page, and waits for a late allocation (it stayed empty before).
 Full discussion, status per teacher, what waits for his word: PRIVATE davan-scraper docs/EVEN-2027-DISCUSSION.md.
+- **Calendar class by class (v2083, 2-Jan-2027).** Event fields: cls ["BCA-4"] ([] = whole college), off true / false (classes stop / go on), types semstart / semend. Older entries are read from their names. Published: davan_pub/calendar (cls, who, stop, gap), staff_pub/calo (cl), fac/<name>/tto/Later, board/<day>/later. Tests: davan-scraper tests/sem/test_cal.py. Staff widgets get it only after an admin has opened staff app v2083+.
+- OPEN (calendar): II year BBA has no training entry for 4 to 8 Jan, so it shows "Classes start on 11 Jan": the user must confirm. The old Cloudflare faculty-alert worker script still ignores the calendar. Check on Mon 4 Jan that only I year shows.
 - Portal checks: 1:00 and 5:30 pm on college days, 1:00 pm only on a holiday or Saturday off, never Sunday.
 - Built: faculty dashboard card (topics planned, first topic, or "not updated yet" + next check time), Lesson Plan page + Principal / admin dashboard card (who has given / not). Goes away by itself; no notification (his word).
 - Plans now come in every run that logs in, also with 0 students (before the first attendance) and in the light run of an off day. Two real runs on 2-Jan: 48 plans, 9 teachers all given, 7 teachers none (19 of 67 subjects).
