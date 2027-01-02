@@ -2,6 +2,9 @@
 
 Newest first. The newest entries are also shown in the app (HTML_CHANGELOG in index.html, "What's new").
 
+## v2085 · 02-Jan-2027 IST
+User ("using timetable branding give option for calendar of events to download as Excel, PDF and print, portrait, one page", then logo size and black & white): three new buttons on the Academic Calendar page. Same heading, signatures and logo size lines as the timetable print; the letters get smaller until all events of the semester fit on one A4 page; Colour or Black & white for all three. Excel has the logos in it and prints on one page. Prints now use the still round logo (davan_logo_round.png), because the moving one could print half empty. No database reads or writes. Functions: calPrintRows, calPrintHtml, calPrint, calExcel, calXlsxFinish, brandPrintImg.
+
 ## v2084 · 02-Jan-2027 IST
 User ("it was so nice before the check boxes, it looks odd"): the Add event form has its compact look back. The 9-tick grid became two one-line rows (year, course) and Classes stop / go on became a small list. An older entry with a mix the rows cannot show keeps its classes until a tick is changed. No data change. Functions: calFormClasses, calClsPicked, calOffSet.
 

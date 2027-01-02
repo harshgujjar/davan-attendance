@@ -2,6 +2,11 @@
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
 
+## 2-Jan-2027 - Calendar of events: Print, PDF, Excel (staff app v2085)
+- Academic Calendar page: Colour / Black & white, Print, PDF, Excel. Code between `CAL-PRINT start / end` in index.src.html (calPrintRows = the list for all three). One A4 page always: the letters shrink (fit()). Excel: logos and page size are put into the finished file (calXlsxFinish), the Excel library cannot.
+- All prints use davan_logo_round.png instead of the moving logo.
+- OPEN: he said 14 April is a holiday, but the calendar has Ambedkar Jayanti as an event and IA-2 from 14 to 17 April. Asked twice, no dates yet.
+
 ## 📋 Lesson plan given / not given (2-Jan-2027, staff app v2080 + davan-scraper app.py v120) - LIVE
 Where: teacher = ☰ -> Attendance Analysis -> My Dashboard; Principal / admin = Dashboard (short) and Lesson Plan (full list). OPEN: he checks v2081 on a teacher's phone.
 v2081: the card is also on the Timetable page, and waits for a late allocation (it stayed empty before).
@@ -25,7 +30,7 @@ The degree Principal could delete but not add or edit: his role was allowed, the
 **Built and released to his phone + the 3 test students at once, and in BOTH "-next" files (everyone at the 9:15 pm release of 2-Jan; his words: "first my phone and test students and about 9pm for everyone by default"):** Davan 44 (2044, page p45 inside; also has the bell, strip and messages list of Davan 43), staff widget w397, staff app v2078. Davan 44 also carries PushTok of 42 (the college list push-cfg.json still decides who registers).
 - **⏹ / ▶ rule (NoteV):** every voice has ⏹ Stop while it speaks, ▶ Hear again after. A voice started by a button: `NoteV.tie(c, notification id)` before it; a voice without its own notification: `NoteV.small(c, words)` = small silent notification, id 7443, goes when the voice ends. A NEW voice must do one of the two. Launch greeting = `Launch.play` (message time AT = -7), coach = GrowNote's own buttons.
 - **The two questions:** students in Davan (Me.java, page/ask.js): date of birth and boy / girl, only what is missing in DB2 portal_students/<URN>/dob and sq_a/gender/<URN>, "Not now" = tomorrow again, never overwrites, never in "Open as". Staff: Sir or Madam, widget card (Me.java, w397) and staff app after login (v2078, from 9:15 pm of 2-Jan), stored in hv_names/<name letters>/g. Staff date of birth = the old form of the staff app. Nobody fills hv_names by hand any more; corrections: staff app, Student questions -> "Staff: Sir or Madam?" and the boy / girl question.
-- He can see the student card without saving: Me -> 🙂 The two questions (admin only); the staff one: Student questions -> Staff -> 👁 See the question.
+- He can see the student card without saving: Me -> 👁 Sample: the two questions (admin only; from Davan 47 the card itself says Sample, and an admin phone is never really asked); the staff one: Student questions -> Staff -> 👁 See the question.
 - **Check on 3-Jan:** how many answered (sq_a/gender was 355 of 688 on 2-Jan; hv_names had 18), errors "ERR me" in the phone logs.
 
 ## ⭐ 1-Jan-2027 - everything decided and built
