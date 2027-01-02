@@ -3,6 +3,7 @@ Read this for work on index.src.html (staff app), student_portal.html, the widge
 
 
 ## 📋 Lesson plan given / not given (2-Jan-2027, staff app v2080 + davan-scraper app.py v120) - LIVE
+Where: teacher = ☰ -> Attendance Analysis -> My Dashboard; Principal / admin = Dashboard (short) and Lesson Plan (full list). OPEN: he checks v2081 on a teacher's phone.
 v2081: the card is also on the Timetable page, and waits for a late allocation (it stayed empty before).
 Full discussion, status per teacher, what waits for his word: PRIVATE davan-scraper docs/EVEN-2027-DISCUSSION.md.
 - Portal checks: 1:00 and 5:30 pm on college days, 1:00 pm only on a holiday or Saturday off, never Sunday.
