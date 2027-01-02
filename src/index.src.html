@@ -5264,6 +5264,7 @@ try{window.__dvStuIdb=new Promise(function(res){try{var r=indexedDB.open('davan_
     <div class="panel" id="panel-tt-viewer">
       <div class="page-title">Timetable Viewer</div>
       <div class="page-sub">Full week timetable. Switch between Class View and Faculty View.</div>
+      <div id="ttv-lp-status"></div>   <!-- v2081: the teacher's own missing lesson plans -->
 
       <!-- View toggle tabs -->
       <div style="display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap;align-items:center;">
@@ -19593,6 +19594,7 @@ function switchPanel(name) {
   dvClarityPage(name);   // v2049: Microsoft Clarity recording tagged with the page opened
   if (name === 'students') setTimeout(() => { if (_stuPendingList) renderStudents(_stuPendingList); }, 0);   // v1930: drawn on open
   if (name === 'shortage') setTimeout(() => { if (_shPending) renderShortage(); }, 0);   // v1931
+  if (name === 'tt-viewer') setTimeout(() => { _lpFetch(false).then(lpStatusMine).catch(() => {}); }, 300);   // v2081
   if (name === 'tt-viewer') setTimeout(() => { if (_ttvPending) ttRenderViewer(); }, 0);   // v1935
   if (name === 'notify') setTimeout(() => { if (_ntPending) renderNotify(); }, 0);   // v1935
   // v1690 (user): "table is not opening" - Faculty Alerts loaded its table only from the side-menu click; reopened any other way (the app
@@ -19852,7 +19854,7 @@ function setTopbarVersion(text) {
 // does not, or vice versa -- they are one atomic edit, always made in the
 // same pass as the version bump itself, before the changelog entry is
 // written, not after.
-const CODE_BUILD = 2080;  // always = HTML footer version number
+const CODE_BUILD = 2081;  // always = HTML footer version number
 const BUILD_TIMESTAMP = { date: '29-Sep-2026', time: '13:00', full: '29-Sep-2026 13:00 IST' }; // hardcoded build time — do NOT use runtime time. Bump in lockstep with CODE_BUILD, every time -- see HARD RULE 13 above.
 // v999: the latest published APK versionCode + download URL — PWA-owned, written to
 // davan_pub/widget_latest on every login (wcpPublishLatestApk) so (a) this same PWA can
@@ -30971,6 +30973,7 @@ function updateDataStrip() {
 // ── Fetch version from backend and populate footer ──────────────
 // HTML-side changelog entries (prepended above backend entries)
 const HTML_CHANGELOG = [
+{ v: 'v2081', date: '02-Jan-2027 IST', note: '📋 The lesson plan message now also shows on the Timetable page, and it always appears on the dashboard, also when the phone is slow.' },
 { v: 'v2080', date: '02-Jan-2027 IST', note: '📋 Lesson plans: every teacher sees which plans have come from davandvg.com and which are not updated yet. The Principal and admins see who has given and who has not, on the dashboard and the Lesson Plan page.' },
 { v: 'v2079', date: '02-Jan-2027 IST', note: '📅 Academic Calendar: Add Event and Edit open as a pop-up in front of you (the form used to open far up on the page), and a saved event always shows in the list.' },
 { v: 'v2078', date: '02-Jan-2027 IST', note: '🙂 After login one short question, Sir or Madam, only when the college does not have it (everyone from tonight 9:15 pm). The Super Admin sees and corrects the answers in Student questions.' },
@@ -30985,7 +30988,6 @@ const HTML_CHANGELOG = [
 { v: 'v2069', date: '01-Jan-2027 IST', note: '👩‍🏫 Faculty allocation now comes from davandvg.com by itself. Assign subjects to faculty there once; the app takes it over after the next college scrape. A swap you make in Edit Allocation stays. Also fixed: an old teacher list of last year can no longer reach the students.' },
 { v: 'v2068', date: '01-Jan-2027 IST', note: '📅 Calendar for students: short names with a colour dot (🔴 holiday, 🟠 internal, 🟣 VACC, 🔵 event, 🟢 semester dates). Staff still see the full names. The student widget shows when the next internal is and who is in charge.' },
 { v: 'v2067', date: '01-Jan-2027 IST', note: '📅 Calendar import: the student website now also gets the new semester\'s holiday list. Before, last semester\'s list stayed there until the next attendance run.' },
-{ v: 'v2066', date: '01-Jan-2027 IST', note: '📋 Academic Calendar: events now have a Details button: who is in charge, support staff, what to keep ready by which date, and what is expected. Your home page shows the events you are in charge of, and the staff app reminds you before them. The details come from the same Excel when the calendar is imported. Students do not see them.' },
 ];
 
 function renderChangelogBody(backendRows, backendVersion) {
@@ -83486,18 +83488,22 @@ const LP_NEXT = 'It will show here after the next check: 1:00 pm or 5:30 pm on c
 function _lpChkTxt(at) { return at ? 'davandvg.com checked ' + new Date(at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : ''; }
 function _lpStReady() { return !_lpViewingArchive() && !(typeof isSemOver === 'function' && isSemOver()) && (LM_ALLOCATIONS || []).length && _lpData && Object.keys(_lpData).length && !_lpFetchError; }
 async function lpStatusMine() {
-  const el = document.getElementById('fdb-lp-status'); if (!el) return;
+  const el = document.getElementById('fdb-lp-status'), tv = document.getElementById('ttv-lp-status'); if (!el) return;
+  const clear = () => { el.innerHTML = ''; if (tv) tv.innerHTML = ''; };
   try {
-    if (!currentProfile || !_lpStReady()) { el.innerHTML = ''; return; }
+    // v2081: on a slow phone the allocation (or last semester's old copy of it) was not there yet and the card stayed empty for good - look again until it is
+    if (!currentProfile || !_lpStReady() || !lpStatusRows(_lpData).length) { clear(); if (currentProfile && (window._lpStTry = (window._lpStTry || 0) + 1) < 20) { clearTimeout(window._lpStT); window._lpStT = setTimeout(() => _lpFetch(false).then(lpStatusMine).catch(() => {}), 2000); } return; }
+    window._lpStTry = 0;
     const mine = new Set(getMyFacultyKeys().map(_afNorm)), rows = lpStatusRows(_lpData).filter(r => mine.has(_afNorm(r.fac))), miss = rows.filter(r => !r.key), have = rows.filter(r => r.key);
-    if (!rows.length || (!miss.length && have.some(r => r.begun))) { el.innerHTML = ''; return; }   // classes are running and nothing is missing: the normal pages take over
+    if (!rows.length || (!miss.length && have.some(r => r.begun))) { clear(); return; }   // classes are running and nothing is missing: the normal pages take over
     const at = await lpCheckedAt(), e = hcEsc, show = have.some(r => r.begun) ? miss : miss.concat(have);
-    el.innerHTML = '<div class="card" style="padding:14px 16px;margin-bottom:18px;border-left:4px solid ' + (miss.length ? '#f59e0b' : 'var(--ok)') + ';">' +
+    const draw = show => '<div class="card" style="padding:14px 16px;margin-bottom:18px;border-left:4px solid ' + (miss.length ? '#f59e0b' : 'var(--ok)') + ';">' +
       '<div style="font-size:15px;font-weight:700;margin-bottom:4px;">📋 ' + (!miss.length ? (rows.length > 1 ? 'All your ' + rows.length + ' lesson plans have come' : 'Your lesson plan has come') : have.length ? have.length + ' of your ' + rows.length + ' lesson plans have come' : 'Lesson plan not updated yet') + '</div>' +
       show.map(r => '<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--border);"><span style="line-height:1.5;">' + (r.key ? '✅' : '⏳') + '</span><div style="flex:1;min-width:0;"><div style="font-size:13.5px;font-weight:600;overflow-wrap:anywhere;">' + e(r.sub) + ' <span style="font-weight:400;color:var(--muted);font-size:12px;">' + e(r.cls) + '</span></div><div style="font-size:12.5px;line-height:1.5;overflow-wrap:anywhere;color:' + (r.key ? 'var(--muted)' : '#f59e0b') + ';">' +
         (r.key ? r.tot + ' topic' + (r.tot === 1 ? '' : 's') + ' planned' + (r.first ? ' · starts with ' + e(r.first) : '') : 'Lesson plan not updated yet') + '</div></div></div>').join('') +
       '<div style="font-size:12.5px;line-height:1.55;color:var(--muted);border-top:1px solid var(--border);padding-top:8px;">' + (miss.length ? 'Please add it on davandvg.com. <b style="color:var(--text);">Already given it?</b> ' + LP_NEXT + '<br>' : '') + e(_lpChkTxt(at)) + '</div></div>';
-  } catch (x) { console.warn('[lpStatusMine]', x); el.innerHTML = ''; }
+    el.innerHTML = draw(show); if (tv) tv.innerHTML = draw(miss);   // Timetable page: only what is missing, so the timetable stays near the top
+  } catch (x) { console.warn('[lpStatusMine]', x); clear(); }
 }
 function _lpStTeachers() {
   const by = {}; lpStatusRows(_lpData).forEach(r => { (by[r.fac] = by[r.fac] || { fac: r.fac, miss: [], have: [] })[r.key ? 'have' : 'miss'].push(r); });
@@ -83530,6 +83536,8 @@ async function lpStatusAll() {
 // dashboard of the Principal / admin: the plans are fetched once in the background, then the card is drawn
 function lpStatusDash() {
   if (!document.getElementById('dash-lp-status') || !['admin', 'manager', 'vp', 'principal'].includes(hcRole())) return;
+  if (!(LM_ALLOCATIONS || []).length || !lpStatusRows({}).length) { if ((window._lpStTryA = (window._lpStTryA || 0) + 1) < 20) { clearTimeout(window._lpStTA); window._lpStTA = setTimeout(lpStatusDash, 2000); } return; }   // v2081
+  window._lpStTryA = 0;
   if (window._lpStBusy) return; window._lpStBusy = 1; _lpFetch(false).then(() => lpStatusAll()).catch(() => {}).then(() => { window._lpStBusy = 0; });
 }
 
