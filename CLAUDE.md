@@ -322,6 +322,12 @@ Faster 1.2 / Fastest 1.4; Auto / Always Google Home / Phone only). Staff widget 
 ## On / Off buttons: green when On, yellow when Off (user, 13-Nov-2026 - rule for every build)
 Every on/off switch button in any app: the WHOLE button is green when On (staff app: `background:#1E7B3A;border-color:#1E7B3A;color:#fff;font-weight:800;` with a "✅ " before the label, the existing pattern) and the normal yellow button when Off. One pattern everywhere - copy the existing `b(lab, fn, on)` helpers.
 
+## ⏹ Stop / ▶ Hear again on every voice note (user, 2-Jan-2027 - rule)
+"Every voice note should have stop, once stop, hear again": in every app and widget a voice shows ⏹ Stop while it speaks and ▶ Hear again after it. Widgets and Davan: `NoteV.tie` / `NoteV.small` (NOTES-staff-student-apps.md, 2-Jan).
+
+## Two chats at the same time (2-Jan-2027, two chats both built "Davan 43")
+`git fetch origin main` before choosing a version number AND again just before pushing. If main has moved, join both works, take the NEXT number, build and test again. Never push over the other chat's APK or version file.
+
 ## My Kit marks (user, 24-Dec-2026)
 Code between `KIT:<model> start` / `end` comments belongs to the user's kit. Keep the marks, put new code of that model inside them, and in the
 same session run `python3 kit/build.py` in davan-scraper (see its CLAUDE.md).

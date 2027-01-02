@@ -2,6 +2,14 @@
 Read this for work on index.src.html (staff app), student_portal.html, the widgets, results.html, library.html, meter.html, placement, notifications. Rules for building: CLAUDE.md. History: CHANGELOG-admin.md / -portal.md / -results.md.
 
 
+## 📌 STATUS 2-Jan-2027, 4 pm (READ FIRST)
+**Built now:** staff app v2085 · website v11.143 · scraper v121 · Davan 47 (2047, page p48) · staff widget w401 · Davan Staff 7 (3007). His phone and the 3 test students have the newest at once; everyone gets Davan 47 and w401 at 9:15 pm (not if he pressed Stop until resume).
+**To check on 3-Jan:** release-state.json shows the 9:15 pm release · how many students and staff answered the two questions (before: 355 of 688 students, 18 staff) · "ERR me" in the phone logs · Stop / Hear again on a real phone: nobody has confirmed it yet, and the staff widget has no automatic tests.
+**Waits for his word (do not build before):** who removed the app for everyone (`"all": true` in push-cfg.json) and one line about it in the staff What's new · greeting and normal morning voice together · recorded names at the same volume · fee cards closing by themselves · Instagram 4 to 5 times a day.
+**Waits for something from him:** Dr. Shilpa's photo (never arrived) · the 14 April holiday dates.
+**Sir or Madam known from him (2-Jan):** list in davan-scraper widgets/HUMAN-VOICE.md. Vijayalakshmi P S is also madam.
+**Two chats built "Davan 43" within ten minutes on 2-Jan:** fetch main before choosing a number and again before pushing (rule in CLAUDE.md).
+
 ## 2-Jan-2027 - Calendar of events: Print, PDF, Excel (staff app v2085)
 - Academic Calendar page: Colour / Black & white, Print, PDF, Excel. Code between `CAL-PRINT start / end` in index.src.html (calPrintRows = the list for all three). One A4 page always: the letters shrink (fit()). Excel: logos and page size are put into the finished file (calXlsxFinish), the Excel library cannot.
 - All prints use davan_logo_round.png instead of the moving logo.
@@ -22,7 +30,7 @@ Full discussion, status per teacher, what waits for his word: PRIVATE davan-scra
 ## 📅 Academic Calendar: Add / Edit pop-up (2-Jan-2027, staff v2079) - LIVE
 The degree Principal could delete but not add or edit: his role was allowed, the form opened out of sight on top of the page. Now a pop-up (calFormOpen); a saved event always shows. OPEN: he has to confirm on his own phone; if it still fails, ask for the red message in the pop-up.
 
-## ⭐ 2-Jan-2027 - ⏹ Stop on every voice + the two questions (READ FIRST, then 1-Jan below)
+## ⭐ 2-Jan-2027 - ⏹ Stop on every voice + the two questions (then 1-Jan below)
 **⭐ Davan 46 (2046, page p47) + staff widget w399, 2-Jan-2027 (his phone + test phones at once, both "-next" files for 9:15 pm):** all sentences of a voice message at the same volume, measured as a phone speaker plays them (all hvw/ packs and widget sounds). To check: he listens to "Word of the day". Open: recorded names in DB2 hv_names not levelled yet (needs his yes).
 
 **⭐ Davan 45 (2045, page p46) + staff widget w398, 2-Jan-2027 (his phone + test phones at once, in both "-next" files for 9:15 pm):** the 🔔 rings while a message is unread and stays still when all are read; the recorded voice keeps one steady volume (the packing tool had changed the volume while a line was spoken; 1,500 lines repaired with davan-scraper widgets/human-voice/level.py, all hvw/ packs, nothing recorded again). To check: how it sounds on his phone.
